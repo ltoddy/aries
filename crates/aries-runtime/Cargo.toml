@@ -17,6 +17,7 @@ aries-filesystem = { version = "0.1.0", path = "../aries-filesystem" }
 aries-init = { version = "0.1.0", path = "../aries-init" }
 aries-logger = { version = "0.1.0", path = "../aries-logger" }
 aries-persistence = { version = "0.1.0", path = "../aries-persistence" }
+crossbeam-channel = "0.5"
 firecrawl = "2.21"
 futures.workspace = true
 git2 = { workspace = true }

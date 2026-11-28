@@ -5,7 +5,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct GlobArgs {
     pub pattern: String,
+
     pub base_dir: Option<PathBuf>,
+
+    #[serde(default)]
+    pub full_path: bool,
 
     #[serde(default)]
     pub hidden: bool,
@@ -19,16 +23,16 @@ pub struct GlobArgs {
 
 impl GlobArgs {
     pub fn title(&self) -> String {
-        match &self.base_dir {
-            Some(base_dir) => {
-                format!("Find files matching {} in {}", self.pattern, base_dir.display())
-            },
-            None => format!("Find files matching {}", self.pattern),
+        let mut title = format!("Find files matching {}", self.pattern);
+        if let Some(base_dir) = &self.base_dir {
+            title.push_str(&format!(" in {}", base_dir.display()));
         }
+        if self.full_path {
+            title.push_str(" by full path");
+        }
+        title
     }
-}
 
-impl GlobArgs {
     pub fn render_args(
         raw: impl AsRef<str>,
     ) -> Result<(String, Option<String>), serde_json::Error> {
@@ -37,6 +41,9 @@ impl GlobArgs {
         let mut first = args.pattern;
         if let Some(base_dir) = args.base_dir {
             first.push_str(&format!(", base_dir = {}", base_dir.display()));
+        }
+        if args.full_path {
+            first.push_str(", full_path = true");
         }
 
         Ok((first, None))

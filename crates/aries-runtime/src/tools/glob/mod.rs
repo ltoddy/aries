@@ -5,13 +5,10 @@ mod output;
 #[cfg(test)]
 mod tests;
 
-use std::path::Path;
-
 use rig::tool::{Tool, ToolContext};
 use serde_json::Value;
 
 pub use self::args::GlobArgs;
-use self::driver::{Collector, walk_parallel};
 pub use self::error::GlobError;
 pub use self::output::GlobOutput;
 
@@ -43,23 +40,28 @@ impl Tool for GlobTool {
             "properties": {
                 "pattern": {
                     "type": "string",
-                    "description": "Path glob relative to base_dir, e.g. **/*.rs or src/**/*.ts. Absolute patterns under base_dir are converted to relative patterns; prefer an explicit base_dir with a relative pattern."
+                    "description": "Glob pattern, like fd -g. Matched against the file name by default, so *.rs matches .rs files at any depth; set full_path to match the whole path instead. Case-sensitive only when the pattern contains an uppercase letter. An empty pattern matches every file."
                 },
                 "base_dir": {
                     "type": "string",
-                    "description": "Directory to search recursively. Defaults to the current working directory; relative directories resolve from there."
+                    "description": "Directory to search recursively, like fd's search path. Defaults to the current working directory; relative directories resolve from there."
+                },
+                "full_path": {
+                    "type": "boolean",
+                    "description": "Match the pattern against the whole path instead of the file name, like fd --full-path. The path is absolute, so patterns need a ** prefix, like **/src/**/*.ts. Defaults to false."
                 },
                 "hidden": {
                     "type": "boolean",
-                    "description": "Include hidden files and directories. Defaults to false; ignore rules still apply."
+                    "description": "Include hidden files and directories, like fd -H. Defaults to false; ignore rules still apply."
                 },
                 "respect_ignore": {
                     "type": "boolean",
-                    "description": "Honor .gitignore and other ignore rules. Defaults to true; independent of hidden-file filtering."
+                    "description": "Honor .gitignore, .fdignore and other ignore files, like fd without --no-ignore. Defaults to true; independent of hidden-file filtering."
                 },
                 "limit": {
                     "type": "integer",
-                    "description": "Maximum number of matching file paths to return. Defaults to 100; 0 is unlimited."
+                    "minimum": 0,
+                    "description": "Maximum number of matching files to return, like fd --max-results. Defaults to 100; 0 is unlimited; exceeding it sets truncated."
                 }
             },
             "required": ["pattern"]
@@ -71,33 +73,10 @@ impl Tool for GlobTool {
         _context: &mut ToolContext,
         args: Self::Args,
     ) -> Result<Self::Output, Self::Error> {
-        let current_dir = self.ctx.cwd();
-        let base_dir = match args.base_dir {
-            Some(base_dir) if base_dir.is_absolute() => base_dir,
-            Some(base_dir) => current_dir.join(base_dir),
-            None => current_dir,
-        };
+        let cwd = self.ctx.cwd();
 
-        let pattern = if Path::new(&args.pattern).is_absolute() {
-            match Path::new(&args.pattern).strip_prefix(&base_dir) {
-                Ok(rel) => rel.to_string_lossy().to_string(),
-                Err(_) => args.pattern,
-            }
-        } else {
-            args.pattern
-        };
-
-        let glob =
-            globset::Glob::new(&pattern).map_err(|err| GlobError::pattern(pattern.clone(), err))?;
-        let set = globset::GlobSetBuilder::new()
-            .add(glob)
-            .build()
-            .map_err(|err| GlobError::glob_set(pattern.clone(), err))?;
-        let collector = Collector::new(args.limit);
-
-        walk_parallel(&base_dir, args.hidden, args.respect_ignore, &set, &collector);
-        let (files, truncated) = collector.finish();
-
-        Ok(GlobOutput::new(files, truncated))
+        tokio::task::spawn_blocking(move || driver::run(&cwd, &args))
+            .await
+            .map_err(GlobError::task)?
     }
 }
