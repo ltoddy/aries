@@ -81,8 +81,9 @@ impl Ipc {
         let root = context.root_dir().to_path_buf();
         let endpoint = Endpoint::from_shared(format!("unix:{}", root.join("aries.sock").display()))
             .map_err(IpcError::endpoint)?;
+        let gctx = context.clone();
         runtime.spawn(async move {
-            let result = aries_ipc::serve(&root, future::pending()).await;
+            let result = aries_ipc::serve(gctx, future::pending()).await;
             if let Err(source) = result {
                 error::log("本地 IPC 服务退出", &source);
             }

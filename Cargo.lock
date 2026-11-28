@@ -543,6 +543,7 @@ dependencies = [
 name = "aries-ipc"
 version = "0.1.0"
 dependencies = [
+ "aries-init",
  "aries-persistence",
  "aries-proto",
  "jiff 0.2.46",

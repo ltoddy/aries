@@ -11,8 +11,9 @@ readme.workspace = true
 repository.workspace = true
 
 [dependencies]
-aries-persistence = { path = "../aries-persistence" }
-aries-proto = { path = "../aries-proto" }
+aries-init = { version = "0.1.0", path = "../aries-init" }
+aries-persistence = { version = "0.1.0", path = "../aries-persistence" }
+aries-proto = { version = "0.1.0", path = "../aries-proto" }
 jiff.workspace = true
 thiserror.workspace = true
 toasty.workspace = true
