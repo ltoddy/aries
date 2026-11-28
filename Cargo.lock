@@ -621,7 +621,6 @@ dependencies = [
  "serde_json",
  "similar 3.2.1",
  "tempfile",
- "termcolor",
  "thiserror 2.0.21",
  "toasty",
  "tokio",

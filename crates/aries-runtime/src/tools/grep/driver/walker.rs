@@ -64,11 +64,10 @@ pub fn search_parallel(
             }
             match args.output_mode {
                 OutputMode::Content | OutputMode::Count => {
-                    let output = searcher.take_output();
-                    collector.push_text(&String::from_utf8_lossy(&output));
+                    let output = String::from_utf8_lossy(search_result.output());
+                    collector.push_text(&output);
                 },
                 OutputMode::FilesWithMatches => {
-                    searcher.take_output();
                     let Some(modified) =
                         haystack.metadata().and_then(|value| value.modified().ok())
                     else {

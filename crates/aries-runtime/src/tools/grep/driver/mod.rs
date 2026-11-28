@@ -1,6 +1,5 @@
 mod collector;
 mod haystack;
-mod printer;
 mod search;
 mod walker;
 
