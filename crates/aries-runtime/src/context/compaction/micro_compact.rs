@@ -4,7 +4,8 @@ use rig::message::{AssistantContent, CallId, Message, ToolResultContent, UserCon
 
 use crate::tools::{agent, edit, multiedit, skill, update_plan, write};
 
-const TOOL_RESULT_PLACEHOLDER: &str = "[Old tool result content cleared]";
+const TOOL_RESULT_PLACEHOLDER: &str =
+    "[Old tool result content cleared — the tool can be re-invoked to get the result again]";
 const TOOL_CALL_PLACEHOLDER: &str = "[Old tool call content cleared — file can be re-read]";
 pub const KEEP_RECENT: usize = 8;
 
