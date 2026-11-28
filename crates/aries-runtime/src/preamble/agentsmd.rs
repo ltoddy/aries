@@ -9,7 +9,7 @@ pub fn section(cwd: impl AsRef<Path>) -> String {
 
     let Ok(instruction) = reader.read() else { return String::new() };
 
-    format!("{INSTRUCTION_HEADER}\n\n{}", instruction.render())
+    format!("{INSTRUCTION_HEADER}\n{}", instruction.render())
 }
 
 pub const FILENAME: &str = "AGENTS.md";
@@ -51,6 +51,10 @@ impl Agentsmd {
     }
 
     pub fn render(&self) -> String {
-        format!("以下内容来自 {} (项目指令):\n\n{}", self.file_path.display(), self.content)
+        format!(
+            "<AGENTS.md path=\"{}\">\n{}\n</AGENTS.md>",
+            self.file_path.display(),
+            self.content
+        )
     }
 }

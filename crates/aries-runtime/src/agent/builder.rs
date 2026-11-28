@@ -64,11 +64,11 @@ impl Builder {
             .name(&agent.frontmatter.name)
             .description(&agent.frontmatter.description)
             .preamble(&agent.body)
-            .append_preamble(&preamble::skill::section(&self.extensions.skills))
             .append_preamble(&preamble::env::section(&cwd, self.state.sandbox_mode()))
             .append_preamble(&preamble::memory::section(
                 self.gctx.memory_root_dir().join(path_to_slug(&cwd)),
             ))
+            .append_preamble(&preamble::skill::section(&self.extensions.skills))
             .append_preamble(&preamble::agentsmd::section(&cwd))
             .tool_server_handle(self.tool_server_handle)
             .add_hook(transcript_hook)
