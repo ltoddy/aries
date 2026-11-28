@@ -175,8 +175,10 @@ impl AgentConnection {
                     let _ = self.events.send(Event::SessionLoaded { session_id, result }).await;
                 },
                 Command::Prompt { session_id, content } => {
-                    if prompt::request(self, session_id, content).await? == ControlFlow::Break(()) {
-                        break;
+                    match prompt::request(self, session_id, content).await {
+                        Ok(ControlFlow::Break(())) => break,
+                        Ok(ControlFlow::Continue(())) => {},
+                        Err(error) => self.emit(Event::Finished(Err(error.into()))).await,
                     }
                 },
                 Command::SetSessionConfigOption(request) => {

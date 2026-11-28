@@ -15,7 +15,7 @@ pub enum RequestError {
     UnsupportedVersion,
     #[error("Agent 返回了重复的会话分页游标")]
     RepeatedCursor,
-    #[error("Agent 未响应停止请求，连接已关闭")]
+    #[error("Agent 未响应停止请求")]
     CancellationTimeout,
 }
 
