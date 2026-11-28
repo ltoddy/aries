@@ -1,4 +1,5 @@
 use agent_client_protocol::v1::schema::SessionId;
+use gpui_kit::base::SelectableText;
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::{ActiveTheme, WindowExt};
@@ -102,6 +103,7 @@ impl SessionView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let entity_id = cx.entity_id();
         window.open_dialog(cx, move |dialog, _, cx| {
             let prompt = prompt.clone();
             dialog
@@ -143,7 +145,10 @@ impl SessionView {
                                             .min_w_0()
                                             .text_xs()
                                             .font_family(cx.theme().mono_font_family.clone())
-                                            .child(prompt.clone()),
+                                            .child(SelectableText::new(
+                                                ("system-prompt-text", entity_id),
+                                                prompt.clone(),
+                                            )),
                                     ),
                             ),
                     )
