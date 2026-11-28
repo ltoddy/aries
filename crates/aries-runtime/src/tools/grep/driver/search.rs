@@ -1,14 +1,11 @@
 use std::io;
-use std::path::Path;
 
-use grep_matcher::{LineTerminator, Matcher};
+use grep_matcher::LineTerminator;
 use grep_printer::{StandardBuilder, SummaryBuilder, SummaryKind};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder};
-use termcolor::{NoColor, WriteColor};
 
 use crate::tools::grep::driver::haystack::Haystack;
-use crate::tools::grep::driver::printer::Printer;
 use crate::tools::grep::{BoundaryMode, CaseMode, GrepArgs, GrepError, OutputMode};
 
 pub struct SearchWorkerBuilder {
@@ -22,57 +19,76 @@ impl SearchWorkerBuilder {
 
     pub fn build(&self) -> Result<SearchWorker, GrepError> {
         Ok(SearchWorker {
+            args: self.args.clone(),
             matcher: build_matcher(&self.args)?,
             searcher: build_searcher(&self.args),
-            printer: build_printer(&self.args),
         })
     }
 }
 
 #[derive(Clone)]
 pub struct SearchWorker {
+    args: GrepArgs,
     matcher: RegexMatcher,
     searcher: Searcher,
-    printer: Printer<NoColor<Vec<u8>>>,
 }
 
 impl SearchWorker {
     pub fn search(&mut self, haystack: &Haystack) -> io::Result<SearchResult> {
-        search_path(&self.matcher, &mut self.searcher, &mut self.printer, haystack.path())
-    }
-
-    pub fn take_output(&mut self) -> Vec<u8> {
-        std::mem::take(self.printer.get_mut().get_mut())
+        let path = haystack.path();
+        match self.args.output_mode {
+            OutputMode::Content => {
+                let mut printer = StandardBuilder::new().build_no_color(Vec::new());
+                let has_match = {
+                    let mut sink = printer.sink_with_path(&self.matcher, path);
+                    self.searcher.search_path(&self.matcher, path, &mut sink)?;
+                    sink.has_match()
+                };
+                let output = printer.into_inner().into_inner();
+                Ok(SearchResult::new(has_match, output))
+            },
+            OutputMode::Count => {
+                let mut printer =
+                    SummaryBuilder::new().kind(SummaryKind::Count).build_no_color(Vec::new());
+                let has_match = {
+                    let mut sink = printer.sink_with_path(&self.matcher, path);
+                    self.searcher.search_path(&self.matcher, path, &mut sink)?;
+                    sink.has_match()
+                };
+                let output = printer.into_inner().into_inner();
+                Ok(SearchResult::new(has_match, output))
+            },
+            OutputMode::FilesWithMatches => {
+                let mut printer = SummaryBuilder::new()
+                    .kind(SummaryKind::PathWithMatch)
+                    .build_no_color(Vec::new());
+                let has_match = {
+                    let mut sink = printer.sink_with_path(&self.matcher, path);
+                    self.searcher.search_path(&self.matcher, path, &mut sink)?;
+                    sink.has_match()
+                };
+                Ok(SearchResult::new(has_match, Vec::new()))
+            },
+        }
     }
 }
 
 pub struct SearchResult {
     has_match: bool,
+    output: Vec<u8>,
 }
 
 impl SearchResult {
+    fn new(has_match: bool, output: Vec<u8>) -> Self {
+        Self { has_match, output }
+    }
+
     pub fn has_match(&self) -> bool {
         self.has_match
     }
-}
 
-fn search_path<M: Matcher, W: WriteColor>(
-    matcher: M,
-    searcher: &mut Searcher,
-    printer: &mut Printer<W>,
-    path: &Path,
-) -> io::Result<SearchResult> {
-    match printer {
-        Printer::Standard(printer) => {
-            let mut sink = printer.sink_with_path(&matcher, path);
-            searcher.search_path(&matcher, path, &mut sink)?;
-            Ok(SearchResult { has_match: sink.has_match() })
-        },
-        Printer::Summary(printer) => {
-            let mut sink = printer.sink_with_path(&matcher, path);
-            searcher.search_path(&matcher, path, &mut sink)?;
-            Ok(SearchResult { has_match: sink.has_match() })
-        },
+    pub fn output(&self) -> &[u8] {
+        &self.output
     }
 }
 
@@ -114,16 +130,4 @@ pub fn build_searcher(args: &GrepArgs) -> Searcher {
             .heap_limit(Some(10 * 1024 * 1024));
     }
     builder.build()
-}
-
-fn build_printer(args: &GrepArgs) -> Printer<NoColor<Vec<u8>>> {
-    match args.output_mode {
-        OutputMode::Content => Printer::Standard(StandardBuilder::new().build_no_color(Vec::new())),
-        OutputMode::Count => Printer::Summary(
-            SummaryBuilder::new().kind(SummaryKind::Count).build_no_color(Vec::new()),
-        ),
-        OutputMode::FilesWithMatches => Printer::Summary(
-            SummaryBuilder::new().kind(SummaryKind::PathWithMatch).build_no_color(Vec::new()),
-        ),
-    }
 }
