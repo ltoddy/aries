@@ -10,9 +10,11 @@ pub mod session;
 
 use std::sync::Arc;
 
+use agent_client_protocol::v1::schema::PromptRequest;
 use agent_client_protocol::{Agent, ConnectTo, on_receive_notification, on_receive_request};
 use aries_init::{GlobalContext, Setting};
 use tokio::sync::Mutex;
+use tracing::error;
 
 use self::auth::{auth_status, authenticate};
 use self::cancel::{cancel, cancel_request};
@@ -156,7 +158,17 @@ pub async fn run(
         .on_receive_request(
             {
                 let registry = registry.clone();
-                async move |req, responder, cx| prompt(req, responder, cx, &registry).await
+                async move |req: PromptRequest, responder, cx| {
+                    let session_id = req.session_id.to_string();
+                    let connection = cx.clone();
+                    let registry = registry.clone();
+                    cx.spawn(async move {
+                        if let Err(error) = prompt(req, responder, connection, &registry).await {
+                            error!(%session_id, error = ?error, "Failed to handle prompt request");
+                        }
+                        Ok(())
+                    })
+                }
             },
             on_receive_request!(),
         )

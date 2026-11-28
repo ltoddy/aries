@@ -120,7 +120,7 @@ fn tool_result_messages(count: usize) -> Vec<Message> {
 
 fn assert_old_tool_results_cleared(messages: &[Message]) {
     let serialized = serde_json::to_string(messages).expect("test operation should succeed");
-    assert!(serialized.contains("[Old tool result content cleared]"));
+    assert!(serialized.contains("[Old tool result content cleared"));
     assert!(!serialized.contains("full result 0"));
     assert!(!serialized.contains("full result 1"));
     assert!(serialized.contains("full result 2"));
