@@ -56,4 +56,9 @@ impl AriesAgent {
     pub fn set_model(&mut self, model: Model<OpenAiWire>) {
         self.inner.set_model(model);
     }
+
+    pub fn preamble(&self) -> String {
+        let spec = self.inner.run_spec();
+        spec.preamble.unwrap_or_default()
+    }
 }
