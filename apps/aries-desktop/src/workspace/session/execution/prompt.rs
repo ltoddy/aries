@@ -140,6 +140,12 @@ impl Execution {
                 || ui.composer.is_loading(),
         )
     }
+    pub fn can_start_new_chat_in(&self, blocked: bool, separate_tab: bool) -> bool {
+        if blocked || self.creating_session || self.choosing_directory {
+            return false;
+        }
+        separate_tab || (self.loading_session.is_none() && !self.conversation.is_busy())
+    }
     pub fn can_send(&self, ui: &SessionParts<'_>, cx: &App) -> bool {
         self.is_prompt_available(
             (ui.deletion.is_busy() || ui.management_pending)
