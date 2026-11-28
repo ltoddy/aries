@@ -4289,8 +4289,6 @@ dependencies = [
  "grep-matcher",
  "grep-searcher",
  "log",
- "serde",
- "serde_json",
  "termcolor",
 ]
 
