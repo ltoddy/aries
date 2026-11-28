@@ -597,6 +597,7 @@ dependencies = [
  "aries-init",
  "aries-logger",
  "aries-persistence",
+ "crossbeam-channel",
  "firecrawl",
  "futures",
  "git2",

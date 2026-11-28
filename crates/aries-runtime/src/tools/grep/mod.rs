@@ -49,7 +49,7 @@ impl Tool for GrepTool {
                 "globs": {
                     "type": "array",
                     "items": { "type": "string" },
-                    "description": "Globs relative to the search root, like rg -g. A leading ! excludes instead of includes, e.g. [\"**/*.rs\", \"!**/target\"]. Defaults to no filtering."
+                    "description": "Globs relative to the search root. A pattern without a prefix only keeps matching files; a leading ! excludes instead of includes, e.g. [\"**/*.rs\", \"!**/target\"]. Defaults to no filtering."
                 },
                 "output_mode": {
                     "type": "string",
@@ -59,16 +59,16 @@ impl Tool for GrepTool {
                 "case": {
                     "type": "string",
                     "enum": ["sensitive", "insensitive", "smart"],
-                    "description": "Case matching mode, like rg -s/-i/-S. smart ignores case unless the pattern has an uppercase letter. Defaults to sensitive."
+                    "description": "Case matching mode. smart ignores case unless the pattern has an uppercase letter. Defaults to sensitive."
                 },
                 "boundary": {
                     "type": "string",
                     "enum": ["word", "line"],
-                    "description": "Require matches on word boundaries (rg -w) or whole lines (rg -x). Defaults to no boundary."
+                    "description": "Require matches on word boundaries or on whole lines. Defaults to no boundary."
                 },
                 "fixed_strings": {
                     "type": "boolean",
-                    "description": "Treat the pattern as a literal string instead of a regular expression, like rg -F. Defaults to false."
+                    "description": "Treat the pattern as a literal string instead of a regular expression. Defaults to false."
                 },
                 "show_line_numbers": {
                     "type": "boolean",
@@ -91,7 +91,7 @@ impl Tool for GrepTool {
                 "max_count": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "Maximum matching lines per file, like rg -m. Unlimited when omitted."
+                    "description": "Maximum matching lines per file. Unlimited when omitted."
                 },
                 "max_results": {
                     "type": "integer",
