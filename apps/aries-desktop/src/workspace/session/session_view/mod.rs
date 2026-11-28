@@ -198,7 +198,12 @@ impl SessionView {
         )
     }
     pub fn can_start_new_chat(&self) -> bool {
-        self.is_session_idle()
+        self.execution.can_start_new_chat_in(
+            (self.deletion.is_busy() || self.management.is_pending())
+                || self.configuration.is_pending()
+                || self.composer.is_loading(),
+            self.tab_host.is_some(),
+        )
     }
     pub fn is_prompt_ready(&self) -> bool {
         self.execution.is_prompt_available(
