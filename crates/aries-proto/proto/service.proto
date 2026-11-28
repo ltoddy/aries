@@ -6,6 +6,7 @@ service AriesService {
   rpc ListTokenUsages(ListTokenUsagesRequest) returns (ListTokenUsagesResponse);
   rpc GetTodayTokenUsage(GetTodayTokenUsageRequest) returns (GetTodayTokenUsageResponse);
   rpc ListSessionSubagents(ListSessionSubagentsRequest) returns (ListSessionSubagentsResponse);
+  rpc GetSessionSystemPrompt(GetSessionSystemPromptRequest) returns (GetSessionSystemPromptResponse);
 }
 
 message Date {
@@ -56,4 +57,12 @@ message Subagent {
   string last_prompt = 5;
   string dir = 6;
   int64 created_at = 7;
+}
+
+message GetSessionSystemPromptRequest {
+  string session_id = 1;
+}
+
+message GetSessionSystemPromptResponse {
+  string system_prompt = 1;
 }

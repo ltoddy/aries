@@ -1,12 +1,15 @@
+mod get_session_system_prompt;
 mod get_today_token_usage;
 mod list_session_subagents;
 mod list_token_usages;
 
+use aries_init::GlobalContext;
 use aries_persistence::{SubagentRepository, TokenUsage as TokenUsageRecord, TokenUsageRepository};
 use aries_proto::aries_service_server::AriesService;
 use aries_proto::{
-    GetTodayTokenUsageRequest, GetTodayTokenUsageResponse, ListSessionSubagentsRequest,
-    ListSessionSubagentsResponse, ListTokenUsagesRequest, ListTokenUsagesResponse, TokenUsage,
+    GetSessionSystemPromptRequest, GetSessionSystemPromptResponse, GetTodayTokenUsageRequest,
+    GetTodayTokenUsageResponse, ListSessionSubagentsRequest, ListSessionSubagentsResponse,
+    ListTokenUsagesRequest, ListTokenUsagesResponse, TokenUsage,
 };
 use jiff::civil::Date;
 use toasty::Db;
@@ -14,16 +17,17 @@ use tonic::{Request, Response, Status};
 
 #[derive(Clone)]
 pub struct AriesServiceImpl {
+    gctx: GlobalContext,
     token_usage_repo: TokenUsageRepository,
     subagent_repo: SubagentRepository,
 }
 
 impl AriesServiceImpl {
-    pub fn new(db: Db) -> Self {
+    pub fn new(gctx: GlobalContext, db: Db) -> Self {
         let token_usage_repo = TokenUsageRepository::new(db.clone());
         let subagent_repo = SubagentRepository::new(db);
 
-        Self { token_usage_repo, subagent_repo }
+        Self { gctx, token_usage_repo, subagent_repo }
     }
 }
 
@@ -48,6 +52,13 @@ impl AriesService for AriesServiceImpl {
         request: Request<ListSessionSubagentsRequest>,
     ) -> Result<Response<ListSessionSubagentsResponse>, Status> {
         self.__list_session_subagents(request).await
+    }
+
+    async fn get_session_system_prompt(
+        &self,
+        request: Request<GetSessionSystemPromptRequest>,
+    ) -> Result<Response<GetSessionSystemPromptResponse>, Status> {
+        self.__get_session_system_prompt(request).await
     }
 }
 
