@@ -1,8 +1,9 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectableText;
 use gpui_kit::base::motion::{self, Transition};
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -157,6 +158,26 @@ pub fn render_execution_context(
                     )
                 }),
         )
+        .when(owner.system_prompt_available(), |row| {
+            let loading = owner.system_prompt().is_loading();
+            row.child(
+                Button::new(("open-system-prompt", cx.entity_id()))
+                    .icon(Icon::new(IconName::FileText).size(rems(0.875)))
+                    .tooltip(if loading {
+                        "正在读取系统提示词"
+                    } else {
+                        "查看系统提示词"
+                    })
+                    .accessibility_label("查看系统提示词")
+                    .ghost()
+                    .small()
+                    .text_color(p.muted())
+                    .disabled(loading)
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.open_system_prompt(window, cx)),
+                    ),
+            )
+        })
         .when_some(owner.execution().tokens(), |row, tokens| {
             row.child(TokenUsage {
                 id: ElementId::NamedChild(

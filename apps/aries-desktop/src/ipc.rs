@@ -4,8 +4,8 @@ use std::time::Duration;
 use aries_init::GlobalContext;
 use aries_proto::aries_service_client::AriesServiceClient;
 use aries_proto::{
-    GetTodayTokenUsageRequest, GetTodayTokenUsageResponse, ListTokenUsagesRequest,
-    ListTokenUsagesResponse,
+    GetSessionSystemPromptRequest, GetSessionSystemPromptResponse, GetTodayTokenUsageRequest,
+    GetTodayTokenUsageResponse, ListTokenUsagesRequest, ListTokenUsagesResponse,
 };
 use gpui_kit::{App, Global};
 use tokio::runtime::{Handle, Runtime};
@@ -24,6 +24,8 @@ pub enum IpcError {
     ListTokenUsages { source: tonic::Status },
     #[error("无法查询本地 IPC 服务的当日用量数据")]
     GetTodayTokenUsage { source: tonic::Status },
+    #[error("无法查询本地 IPC 服务的会话系统提示词")]
+    GetSessionSystemPrompt { source: tonic::Status },
 }
 
 impl IpcError {
@@ -37,6 +39,10 @@ impl IpcError {
 
     fn get_today_token_usage(source: tonic::Status) -> Self {
         Self::GetTodayTokenUsage { source }
+    }
+
+    fn get_session_system_prompt(source: tonic::Status) -> Self {
+        Self::GetSessionSystemPrompt { source }
     }
 }
 
@@ -65,6 +71,19 @@ impl Client {
             .block_on(service.get_today_token_usage(GetTodayTokenUsageRequest {}))
             .map(tonic::Response::into_inner)
             .map_err(IpcError::get_today_token_usage)
+    }
+
+    pub fn get_session_system_prompt(
+        &self,
+        session_id: String,
+    ) -> Result<GetSessionSystemPromptResponse, IpcError> {
+        let mut service = self.service.clone();
+        self.runtime
+            .block_on(
+                service.get_session_system_prompt(GetSessionSystemPromptRequest { session_id }),
+            )
+            .map(tonic::Response::into_inner)
+            .map_err(IpcError::get_session_system_prompt)
     }
 }
 
