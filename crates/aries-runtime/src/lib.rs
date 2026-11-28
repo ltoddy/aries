@@ -12,7 +12,7 @@ pub mod tools;
 use std::time::Duration;
 
 use aries_init::ModelConfig;
-use http::{HeaderMap, StatusCode, header};
+use http::{HeaderMap, StatusCode};
 use reqwest_retry::policies::ExponentialBackoff;
 use reqwest_retry::{RetryTransientMiddleware, Retryable, RetryableStrategy};
 use rig::Model;
@@ -21,9 +21,7 @@ use rig::providers::openai::wire::OpenAiWire;
 use rig::rig_reqwest::ReqwestMiddlewareClient;
 
 pub fn create_model(config: &ModelConfig) -> Result<Model<OpenAiWire>, session::SessionError> {
-    let mut default_headers = HeaderMap::new();
-    default_headers.insert("HTTP-Referer", header::HeaderValue::from_static("Aries"));
-    default_headers.insert("X-Title", header::HeaderValue::from_static("Aries"));
+    let default_headers = HeaderMap::new();
     let http_client = reqwest::Client::builder()
         .default_headers(default_headers)
         .connect_timeout(Duration::from_mins(1))

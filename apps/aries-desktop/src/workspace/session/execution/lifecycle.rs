@@ -170,7 +170,12 @@ impl Execution {
     }
 
     pub fn can_start_new_chat(&self, ui: &SessionParts<'_>) -> bool {
-        self.is_session_idle(ui)
+        self.can_start_new_chat_in(
+            (ui.deletion.is_busy() || ui.management_pending)
+                || ui.configuration.is_pending()
+                || ui.composer.is_loading(),
+            ui.tab_host.is_some(),
+        )
     }
 
     pub fn choose_session_directory(
@@ -281,7 +286,7 @@ impl Execution {
         window: &mut Window,
         cx: &mut Context<SessionView>,
     ) {
-        if !self.can_start_new_chat(ui) {
+        if !self.is_session_idle(ui) {
             return;
         }
         self.dismiss_permissions();
