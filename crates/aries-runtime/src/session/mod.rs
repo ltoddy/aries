@@ -203,6 +203,10 @@ impl Session {
             chat_context.append(&system_reminders(contexts)).await;
         }
 
+        let preamble = agent.preamble();
+        let file_path = state.session_dir().join("system-prompt.md");
+        let _ = tokio::fs::write(file_path, preamble).await;
+
         Ok(Self {
             gctx,
             setting,

@@ -11,7 +11,6 @@ pub fn section(cwd: impl AsRef<Path>, sandbox_mode: SandboxMode) -> String {
         format!("  Working directory: {}", cwd.display()),
         format!("  Platform: {OS}"),
         String::from("</env>"),
-        String::new(),
         format!("<sandbox mode=\"{sandbox_mode}\">"),
         String::from(
             "If the sandbox blocks a command, adapt instead of retrying — ask the user to switch mode only if truly necessary.",

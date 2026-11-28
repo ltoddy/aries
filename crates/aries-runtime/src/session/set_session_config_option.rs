@@ -88,6 +88,10 @@ impl Session {
 
         self.state.set_sandbox_mode(mode);
 
+        let preamble = self.agent.preamble();
+        let file_path = self.state.session_dir().join("system-prompt.md");
+        let _ = tokio::fs::write(file_path, preamble).await;
+
         Ok(())
     }
 }
