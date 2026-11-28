@@ -35,7 +35,9 @@ pub enum SessionRenderMode {
 
 pub mod management;
 mod plan;
+mod system_prompt;
 use self::management::SessionManagement;
+use self::system_prompt::SystemPrompt;
 
 pub struct SessionView {
     execution: Execution,
@@ -45,6 +47,7 @@ pub struct SessionView {
     composer: Composer,
     timeline: Timeline,
     plan_collapsed: bool,
+    system_prompt: SystemPrompt,
     git_panel: GitPanel,
     sidebar: Sidebar,
     tab_host: Option<WeakEntity<WorkspaceView>>,
@@ -103,6 +106,7 @@ impl SessionView {
             composer,
             timeline: Timeline::new(cx),
             plan_collapsed: false,
+            system_prompt: SystemPrompt::new(),
             sidebar: Sidebar::new(),
             tab_host: None,
             render_mode: SessionRenderMode::Full,
