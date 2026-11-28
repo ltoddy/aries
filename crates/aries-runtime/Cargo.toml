@@ -21,8 +21,11 @@ firecrawl = "2.21"
 futures.workspace = true
 git2 = { workspace = true }
 globset = "0.4"
+grep-matcher = "0.1"
+grep-printer = "0.3"
 grep-regex = "0.1"
 grep-searcher = "0.1"
+termcolor = "1.4"
 http.workspace = true
 ignore.workspace = true
 itertools.workspace = true
