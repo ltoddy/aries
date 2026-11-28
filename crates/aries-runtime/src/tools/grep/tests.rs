@@ -12,14 +12,18 @@ fn tool(cwd: impl Into<PathBuf>) -> GrepTool {
 fn grep_args(pattern: &str) -> GrepArgs {
     GrepArgs {
         pattern: pattern.to_owned(),
-        include: None,
+        path: None,
+        globs: Vec::new(),
+        boundary: None,
+        fixed_strings: false,
         output_mode: OutputMode::default(),
-        case_insensitive: false,
+        case: CaseMode::Sensitive,
         show_line_numbers: true,
         context: 0,
         hidden: false,
         respect_ignore: true,
-        limit: 250,
+        max_count: None,
+        max_results: 1000,
     }
 }
 
@@ -29,8 +33,8 @@ fn test_grep_args_title() {
     assert_eq!(args.title(), "Search for fn main in files");
 
     let mut args = grep_args("fn main");
-    args.include = Some("src/**/*.rs".to_string());
-    assert_eq!(args.title(), "Search for fn main in src/**/*.rs");
+    args.globs = vec!["src/**/*.rs".to_string()];
+    assert_eq!(args.title(), "Search for fn main in files matching src/**/*.rs");
 }
 
 #[test]
@@ -38,11 +42,12 @@ fn test_grep_args_serde_defaults() {
     let args: GrepArgs =
         serde_json::from_str(r#"{"pattern": "foo"}"#).expect("test operation should succeed");
     assert_eq!(args.output_mode, OutputMode::FilesWithMatches);
-    assert!(!args.case_insensitive);
+    assert_eq!(args.case, CaseMode::Sensitive);
     assert!(args.show_line_numbers);
     assert!(!args.hidden);
     assert!(args.respect_ignore);
-    assert_eq!(args.limit, 250);
+    assert!(args.max_count.is_none());
+    assert_eq!(args.max_results, 1000);
     let serialized = serde_json::to_value(&args).expect("test operation should succeed");
     assert_eq!(serialized["context"], 0);
     assert!(serialized.get("context_before").is_none());
@@ -88,7 +93,7 @@ async fn test_grep_case_insensitive() {
 
     let mut insensitive = grep_args("hello");
     insensitive.output_mode = OutputMode::Content;
-    insensitive.case_insensitive = true;
+    insensitive.case = CaseMode::Insensitive;
     assert_eq!(
         tool.call(&mut context, insensitive)
             .await
@@ -172,7 +177,7 @@ async fn test_grep_files_with_matches_keeps_newest_file_under_limit() {
     let mut context = ToolContext::new();
     let tool = tool(tmp.path());
     let mut args = grep_args("needle");
-    args.limit = 1;
+    args.max_results = 1;
     let result = tool.call(&mut context, args).await.expect("test operation should succeed");
     assert_eq!(result.matches, vec!["new.rs".to_string()]);
     assert!(result.truncated);
@@ -227,7 +232,7 @@ async fn test_grep_context_saturates_no_overflow() {
 }
 
 #[tokio::test]
-async fn test_grep_limit_truncates_match_groups() {
+async fn test_grep_max_results_truncates_matches() {
     let tmp = tempfile::TempDir::new().expect("test operation should succeed");
     for i in 0..10 {
         tokio::fs::write(tmp.path().join(format!("f{i}.rs")), format!("needle-{i}\n"))
@@ -239,7 +244,7 @@ async fn test_grep_limit_truncates_match_groups() {
     let tool = tool(tmp.path());
     let mut args = grep_args("needle");
     args.output_mode = OutputMode::Content;
-    args.limit = 3;
+    args.max_results = 3;
     let result = tool.call(&mut context, args).await.expect("test operation should succeed");
     assert_eq!(result.matches.len(), 3);
     assert!(result.truncated);
@@ -247,7 +252,7 @@ async fn test_grep_limit_truncates_match_groups() {
 }
 
 #[tokio::test]
-async fn test_grep_content_limit_drops_context_for_truncated_match() {
+async fn test_grep_content_max_count_drops_later_matches() {
     let tmp = tempfile::TempDir::new().expect("test operation should succeed");
     tokio::fs::write(tmp.path().join("a.rs"), "a\nneedle\nc\nd\ne\nneedle\ng\n")
         .await
@@ -258,15 +263,14 @@ async fn test_grep_content_limit_drops_context_for_truncated_match() {
     let mut args = grep_args("needle");
     args.output_mode = OutputMode::Content;
     args.context = 1;
-    args.limit = 1;
+    args.max_count = Some(1);
     let result = tool.call(&mut context, args).await.expect("test operation should succeed");
 
     assert_eq!(result.matches, ["a.rs-1-a", "a.rs:2:needle", "a.rs-3-c"]);
-    assert!(result.truncated);
 }
 
 #[tokio::test]
-async fn test_grep_content_limit_keeps_shared_context_once() {
+async fn test_grep_content_max_count_keeps_shared_context_once() {
     let tmp = tempfile::TempDir::new().expect("test operation should succeed");
     tokio::fs::write(tmp.path().join("a.rs"), "a\nneedle\nb\nneedle\nc\n")
         .await
@@ -277,15 +281,14 @@ async fn test_grep_content_limit_keeps_shared_context_once() {
     let mut args = grep_args("needle");
     args.output_mode = OutputMode::Content;
     args.context = 1;
-    args.limit = 1;
+    args.max_count = Some(1);
     let result = tool.call(&mut context, args).await.expect("test operation should succeed");
 
     assert_eq!(result.matches, ["a.rs-1-a", "a.rs:2:needle", "a.rs-3-b"]);
-    assert!(result.truncated);
 }
 
 #[tokio::test]
-async fn test_grep_content_limit_drops_touching_surrounding_context() {
+async fn test_grep_content_max_count_drops_touching_surrounding_context() {
     let tmp = tempfile::TempDir::new().expect("test operation should succeed");
     tokio::fs::write(tmp.path().join("a.rs"), "a\nneedle\nb\nc\nneedle\nd\n")
         .await
@@ -293,27 +296,25 @@ async fn test_grep_content_limit_drops_touching_surrounding_context() {
 
     let mut context = ToolContext::new();
     let tool = tool(tmp.path());
-    for (limit, expected, truncated) in [
-        (1, vec!["a.rs-1-a", "a.rs:2:needle", "a.rs-3-b"], true),
+    for (max_count, expected) in [
+        (Some(1), vec!["a.rs-1-a", "a.rs:2:needle", "a.rs-3-b"]),
         (
-            0,
+            None,
             vec!["a.rs-1-a", "a.rs:2:needle", "a.rs-3-b", "a.rs-4-c", "a.rs:5:needle", "a.rs-6-d"],
-            false,
         ),
     ] {
         let mut args = grep_args("needle");
         args.output_mode = OutputMode::Content;
         args.context = 1;
-        args.limit = limit;
+        args.max_count = max_count;
         let result = tool.call(&mut context, args).await.expect("test operation should succeed");
 
-        assert_eq!(result.matches, expected, "limit={limit}");
-        assert_eq!(result.truncated, truncated, "limit={limit}");
+        assert_eq!(result.matches, expected, "max_count={max_count:?}");
     }
 }
 
 #[tokio::test]
-async fn test_grep_content_limit_applies_within_single_file() {
+async fn test_grep_content_max_count_applies_within_single_file() {
     let tmp = tempfile::TempDir::new().expect("test operation should succeed");
     let mut body = String::new();
     for i in 0..1000 {
@@ -325,11 +326,10 @@ async fn test_grep_content_limit_applies_within_single_file() {
     let tool = tool(tmp.path());
     let mut args = grep_args("needle");
     args.output_mode = OutputMode::Content;
-    args.limit = 3;
+    args.max_count = Some(3);
     let result = tool.call(&mut context, args).await.expect("test operation should succeed");
 
     assert_eq!(result.matches.len(), 3);
-    assert!(result.truncated);
 }
 
 #[tokio::test]
@@ -414,7 +414,7 @@ async fn test_grep_can_disable_gitignore_filtering() {
 }
 
 #[tokio::test]
-async fn test_grep_include_filters_files() {
+async fn test_grep_globs_filter_files() {
     let tmp = tempfile::TempDir::new().expect("test operation should succeed");
     tokio::fs::create_dir_all(tmp.path().join("src")).await.expect("test operation should succeed");
     tokio::fs::create_dir_all(tmp.path().join("docs"))
@@ -430,14 +430,14 @@ async fn test_grep_include_filters_files() {
     let mut context = ToolContext::new();
     let tool = tool(tmp.path());
     let mut args = grep_args("needle");
-    args.include = Some("src/**/*.rs".to_string());
+    args.globs = vec!["src/**/*.rs".to_string()];
     let result = tool.call(&mut context, args).await.expect("test operation should succeed");
 
     assert_eq!(result.matches, vec!["src/main.rs".to_string()]);
 }
 
 #[tokio::test]
-async fn test_grep_include_keeps_nested_target_subtree() {
+async fn test_grep_globs_keep_nested_subtree() {
     let tmp = tempfile::TempDir::new().expect("test operation should succeed");
     tokio::fs::create_dir_all(tmp.path().join("src").join("nested"))
         .await
@@ -455,21 +455,21 @@ async fn test_grep_include_keeps_nested_target_subtree() {
     let mut context = ToolContext::new();
     let tool = tool(tmp.path());
     let mut args = grep_args("needle");
-    args.include = Some("src/**/*.rs".to_string());
+    args.globs = vec!["src/**/*.rs".to_string()];
     let result = tool.call(&mut context, args).await.expect("test operation should succeed");
 
     assert_eq!(result.matches, vec!["src/nested/lib.rs".to_string()]);
 }
 
 #[tokio::test]
-async fn test_grep_content_exact_limit_is_not_truncated() {
+async fn test_grep_content_exact_max_count_is_not_truncated() {
     let tmp = tempfile::TempDir::new().expect("test operation should succeed");
     tokio::fs::write(tmp.path().join("a.rs"), "needle\nneedle\nneedle\n")
         .await
         .expect("test operation should succeed");
     let mut args = grep_args("needle");
     args.output_mode = OutputMode::Content;
-    args.limit = 3;
+    args.max_count = Some(3);
 
     let result = tool(tmp.path())
         .call(&mut ToolContext::new(), args)
@@ -481,14 +481,14 @@ async fn test_grep_content_exact_limit_is_not_truncated() {
 }
 
 #[tokio::test]
-async fn test_grep_count_exact_limit_is_not_truncated() {
+async fn test_grep_count_exact_max_results_is_not_truncated() {
     let tmp = tempfile::TempDir::new().expect("test operation should succeed");
     tokio::fs::write(tmp.path().join("a.rs"), "needle\nneedle\n")
         .await
         .expect("test operation should succeed");
     let mut args = grep_args("needle");
     args.output_mode = OutputMode::Count;
-    args.limit = 1;
+    args.max_results = 1;
 
     let result = tool(tmp.path())
         .call(&mut ToolContext::new(), args)
@@ -524,14 +524,14 @@ async fn test_grep_reports_file_search_errors() {
 }
 
 #[tokio::test]
-async fn test_grep_include_accepts_dot_prefix() {
+async fn test_grep_globs_accept_dot_prefix() {
     let tmp = tempfile::TempDir::new().expect("test operation should succeed");
     tokio::fs::create_dir(tmp.path().join("src")).await.expect("test operation should succeed");
     tokio::fs::write(tmp.path().join("src/lib.rs"), "needle\n")
         .await
         .expect("test operation should succeed");
     let mut args = grep_args("needle");
-    args.include = Some("./src/**/*.rs".to_owned());
+    args.globs = vec!["./src/**/*.rs".to_owned()];
 
     let result = tool(tmp.path())
         .call(&mut ToolContext::new(), args)
@@ -542,7 +542,7 @@ async fn test_grep_include_accepts_dot_prefix() {
 }
 
 #[tokio::test]
-async fn test_grep_limit_preserves_after_context_containing_matches() {
+async fn test_grep_max_count_stops_at_limit() {
     let tmp = tempfile::TempDir::new().expect("test operation should succeed");
     tokio::fs::write(tmp.path().join("a.rs"), "needle\nneedle\nafter\nexcluded\n")
         .await
@@ -550,7 +550,7 @@ async fn test_grep_limit_preserves_after_context_containing_matches() {
     let mut args = grep_args("needle");
     args.output_mode = OutputMode::Content;
     args.context = 2;
-    args.limit = 1;
+    args.max_count = Some(1);
 
     let result = tool(tmp.path())
         .call(&mut ToolContext::new(), args)
@@ -558,7 +558,6 @@ async fn test_grep_limit_preserves_after_context_containing_matches() {
         .expect("test operation should succeed");
 
     assert_eq!(result.matches, ["a.rs:1:needle", "a.rs-2-needle", "a.rs-3-after"]);
-    assert!(result.truncated);
 }
 
 #[tokio::test]
@@ -593,7 +592,7 @@ async fn test_grep_rejects_multiline_patterns() {
 }
 
 #[tokio::test]
-async fn test_grep_limits_across_many_files_in_all_modes() {
+async fn test_grep_max_results_across_many_files_in_all_modes() {
     let tmp = tempfile::TempDir::new().expect("test operation should succeed");
     for index in 0..24 {
         let path = tmp.path().join(format!("f{index:02}.rs"));
@@ -604,7 +603,7 @@ async fn test_grep_limits_across_many_files_in_all_modes() {
         for limit in [0, 1, 7, 24, 25, usize::MAX] {
             let mut args = grep_args("needle");
             args.output_mode = mode;
-            args.limit = limit;
+            args.max_results = limit;
             let result = tool(tmp.path())
                 .call(&mut ToolContext::new(), args)
                 .await
@@ -636,7 +635,7 @@ async fn test_grep_hidden_files_and_directories() {
         let mut args = grep_args("needle");
         args.hidden = hidden;
         args.respect_ignore = false;
-        args.include = Some("**/*.rs".to_owned());
+        args.globs = vec!["**/*.rs".to_owned()];
         let mut result = tool(tmp.path())
             .call(&mut ToolContext::new(), args)
             .await
@@ -692,9 +691,9 @@ async fn test_grep_reports_invalid_patterns() {
     let result = tool(tmp.path()).call(&mut ToolContext::new(), grep_args("(")).await;
     assert!(matches!(result, Err(GrepError::Regex { pattern: _, source: _ })));
     let mut args = grep_args("needle");
-    args.include = Some("[".to_owned());
+    args.globs = vec!["[".to_owned()];
     let result = tool(tmp.path()).call(&mut ToolContext::new(), args).await;
-    assert!(matches!(result, Err(GrepError::IncludeGlob { pattern: _, source: _ })));
+    assert!(matches!(result, Err(GrepError::Glob { pattern: _, source: _ })));
 }
 
 #[tokio::test]

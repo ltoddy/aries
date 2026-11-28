@@ -1,53 +1,61 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
 use parking_lot::Mutex;
 
-use super::state::ResultLimit;
 use crate::tools::grep::{GrepOutput, OutputMode};
 
 pub struct Collector {
     mode: OutputMode,
-    pub limit: ResultLimit,
+    max_results: usize,
+    truncated: AtomicBool,
     lines: Mutex<Vec<String>>,
     files: Mutex<BinaryHeap<Reverse<(SystemTime, PathBuf)>>>,
 }
 
 impl Collector {
-    pub fn new(mode: OutputMode, limit: usize) -> Self {
+    pub fn new(mode: OutputMode, max_results: usize) -> Self {
         Self {
             mode,
-            limit: ResultLimit::new(limit),
+            max_results,
+            truncated: AtomicBool::new(false),
             lines: Mutex::new(Vec::new()),
             files: Mutex::new(BinaryHeap::new()),
         }
     }
 
-    pub fn push(&self, result: FileMatch) {
-        match result {
-            FileMatch::Content(lines) => self.lines.lock().extend(lines),
-            FileMatch::Count(line) => {
-                if self.limit.try_acquire() {
-                    self.lines.lock().push(line);
-                }
-            },
-            FileMatch::Path { path, modified } => {
-                let entry = Reverse((modified, path));
-                let limit = self.limit.limit();
-                let mut files = self.files.lock();
-                if limit == 0 || files.len() < limit {
-                    files.push(entry);
-                } else {
-                    self.limit.mark_truncated();
-                    if let Some(mut oldest) = files.peek_mut()
-                        && entry < *oldest
-                    {
-                        *oldest = entry;
-                    }
-                }
-            },
+    pub fn truncated(&self) -> bool {
+        self.truncated.load(Ordering::Relaxed)
+    }
+
+    pub fn push_text(&self, text: &str) {
+        let mut lines = self.lines.lock();
+        if self.max_results != 0 && lines.len() >= self.max_results {
+            self.truncated.store(true, Ordering::Relaxed);
+            return;
+        }
+        lines.extend(text.lines().map(str::to_owned));
+        if self.max_results != 0 && lines.len() > self.max_results {
+            lines.truncate(self.max_results);
+            self.truncated.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn push_path(&self, path: PathBuf, modified: SystemTime) {
+        let entry = Reverse((modified, path));
+        let mut files = self.files.lock();
+        if self.max_results == 0 || files.len() < self.max_results {
+            files.push(entry);
+            return;
+        }
+        self.truncated.store(true, Ordering::Relaxed);
+        if let Some(mut oldest) = files.peek_mut()
+            && entry < *oldest
+        {
+            *oldest = entry;
         }
     }
 
@@ -62,12 +70,6 @@ impl Collector {
                 .map(|Reverse((_, path))| path.display().to_string())
                 .collect(),
         };
-        GrepOutput::new(matches, self.limit.truncated())
+        GrepOutput::new(matches, self.truncated.into_inner())
     }
-}
-
-pub enum FileMatch {
-    Content(Vec<String>),
-    Path { path: PathBuf, modified: SystemTime },
-    Count(String),
 }

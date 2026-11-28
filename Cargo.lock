@@ -601,6 +601,8 @@ dependencies = [
  "futures",
  "git2",
  "globset",
+ "grep-matcher",
+ "grep-printer",
  "grep-regex",
  "grep-searcher",
  "http",
@@ -619,6 +621,7 @@ dependencies = [
  "serde_json",
  "similar 3.2.1",
  "tempfile",
+ "termcolor",
  "thiserror 2.0.21",
  "toasty",
  "tokio",
@@ -4275,6 +4278,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2749f3ee57cd8e3ec525b1e7767303128ee83bd19b3ea2e878e3be793f6484c3"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "grep-printer"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e148af16ed31893495bae2ccb7caf8fab26f50f7244a491fca9f9233dedf3619"
+dependencies = [
+ "bstr",
+ "grep-matcher",
+ "grep-searcher",
+ "log",
+ "serde",
+ "serde_json",
+ "termcolor",
 ]
 
 [[package]]
