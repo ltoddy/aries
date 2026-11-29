@@ -1,7 +1,8 @@
 mod acp;
 mod error;
-pub mod ipc;
+mod ipc;
 mod keymap;
+mod panic;
 mod pet;
 mod startup;
 mod terminal;
@@ -28,32 +29,9 @@ gpui_kit::actions!(
     ]
 );
 
-impl OpenWorkspace {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl ShowSessionsSidebar {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl ShowFilesSidebar {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl ShowGitSidebar {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
 fn main() -> std::process::ExitCode {
     error::init();
+    panic::install();
     match startup::run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {

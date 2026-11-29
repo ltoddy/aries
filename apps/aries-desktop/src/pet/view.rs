@@ -785,7 +785,7 @@ impl Render for PetView {
                     )
                     .children(sprite.map(|sprite| img(sprite).size_full()))
                     .context_menu(|menu, _, _| {
-                        menu.menu("打开 Aries…", Box::new(OpenWorkspace::new()))
+                        menu.menu("打开 Aries…", Box::new(OpenWorkspace))
                             .separator()
                             .menu("退出 Aries", Box::new(Quit))
                     }),

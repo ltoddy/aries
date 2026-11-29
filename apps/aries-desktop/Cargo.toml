@@ -19,7 +19,6 @@ aries-init = { path = "../../crates/aries-init" }
 aries-ipc = { path = "../../crates/aries-ipc" }
 aries-proto = { path = "../../crates/aries-proto" }
 base64.workspace = true
-dirs = "7.0"
 git2 = { workspace = true, default-features = false }
 gpui-kit = { version = "0.11", features = [
     "profiler",
