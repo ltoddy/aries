@@ -52,7 +52,7 @@ image = { version = "0.25", default-features = false, features = [
 ] }
 jiff.workspace = true
 libc = "0.2"
-notify = "8.2"
+notify = "9.0"
 portable-pty = "0.9"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
