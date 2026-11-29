@@ -1,12 +1,9 @@
-use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use headmatter::{Kind, split};
+use headmatter::Kind;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use thiserror::Error;
-
-const DELIMITER: &str = "---";
 
 #[derive(Clone, Debug)]
 pub struct FrontmatterDocument<F> {
@@ -23,100 +20,50 @@ impl<F> FrontmatterDocument<F> {
         Self { location, frontmatter, body }
     }
 
-    pub async fn read(file_path: impl Into<PathBuf>) -> Result<Self, DocumentError>
+    pub async fn read(file_path: impl AsRef<Path>) -> Result<Self, DocumentError>
     where
         F: DeserializeOwned,
     {
-        let location = file_path.into();
-        let content = tokio::fs::read_to_string(&location)
+        let location = file_path.as_ref().to_path_buf();
+        let document = headmatter::read::<F>(&location)
             .await
-            .map_err(|err| DocumentError::io(&location, err))?;
+            .map_err(|err| DocumentError::new(&location, err))?;
+        let (frontmatter, body) = document.into_parts();
 
-        Self::parse(location, &content)
+        Ok(Self::new(location, frontmatter, body))
     }
 
-    pub fn parse(location: impl Into<PathBuf>, content: &str) -> Result<Self, DocumentError>
+    pub fn parse(location: impl AsRef<Path>, content: &str) -> Result<Self, DocumentError>
     where
         F: DeserializeOwned,
     {
-        let location = location.into();
-        let matter = split(content).map_err(|err| DocumentError::parse(&location, err))?;
+        let location = location.as_ref().to_path_buf();
+        let (frontmatter, body) =
+            headmatter::parse::<F>(content).map_err(|err| DocumentError::new(&location, err))?;
 
-        if matter.kind() != Some(Kind::Yaml) {
-            return Err(DocumentError::missing_frontmatter(&location));
-        }
-
-        let frontmatter = matter.yaml::<F>().map_err(|err| DocumentError::yaml(&location, err))?;
-
-        Ok(Self::new(location, frontmatter, matter.body()))
+        Ok(Self::new(location, frontmatter, body))
     }
 
     pub async fn write(&self) -> Result<(), DocumentError>
     where
         F: Serialize,
     {
-        let mut frontmatter =
-            yaml_serde::to_string(&self.frontmatter).map_err(DocumentError::yaml_serialize)?;
-        if !frontmatter.ends_with('\n') {
-            frontmatter.push('\n');
-        }
-
-        let content = [DELIMITER, "\n", &frontmatter, DELIMITER, "\n", &self.body].concat();
-        tokio::fs::write(&self.location, content)
+        headmatter::write(&self.location, Kind::Yaml, &self.frontmatter, &self.body)
             .await
-            .map_err(|err| DocumentError::io(&self.location, err))?;
-        Ok(())
+            .map_err(|err| DocumentError::new(&self.location, err))
     }
 }
 
 #[derive(Debug, Error)]
-pub enum DocumentError {
-    #[error("{}: {err}", .file_path.display())]
-    Io {
-        file_path: PathBuf,
-        #[source]
-        err: io::Error,
-    },
-    #[error("{}: {err}", .file_path.display())]
-    Parse {
-        file_path: PathBuf,
-        #[source]
-        err: headmatter::Error,
-    },
-    #[error("{}: invalid YAML frontmatter — {err}", .file_path.display())]
-    Yaml {
-        file_path: PathBuf,
-        #[source]
-        err: yaml_serde::Error,
-    },
-    #[error("failed to serialize frontmatter to YAML: {0}")]
-    YamlSerialize(#[source] yaml_serde::Error),
-    #[error("{}: missing YAML frontmatter — expected content wrapped in '---' delimiters", .file_path.display())]
-    MissingFrontmatter { file_path: PathBuf },
+#[error("{}: {source}", .file_path.display())]
+pub struct DocumentError {
+    pub file_path: PathBuf,
+    pub source: headmatter::Error,
 }
 
 impl DocumentError {
-    pub fn io(file_path: impl Into<PathBuf>, err: io::Error) -> Self {
-        let file_path = file_path.into();
-        Self::Io { file_path, err }
-    }
-
-    pub fn parse(file_path: impl Into<PathBuf>, err: headmatter::Error) -> Self {
-        let file_path = file_path.into();
-        Self::Parse { file_path, err }
-    }
-
-    pub fn yaml(file_path: impl Into<PathBuf>, err: yaml_serde::Error) -> Self {
-        let file_path = file_path.into();
-        Self::Yaml { file_path, err }
-    }
-
-    pub fn yaml_serialize(err: yaml_serde::Error) -> Self {
-        Self::YamlSerialize(err)
-    }
-
-    pub fn missing_frontmatter(file_path: impl Into<PathBuf>) -> Self {
-        let file_path = file_path.into();
-        Self::MissingFrontmatter { file_path }
+    pub fn new(file_path: impl AsRef<Path>, source: headmatter::Error) -> Self {
+        let file_path = file_path.as_ref().to_path_buf();
+        Self { file_path, source }
     }
 }
