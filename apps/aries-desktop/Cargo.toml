@@ -11,7 +11,7 @@ categories.workspace = true
 
 [dependencies]
 agent-client-protocol = { workspace = true, features = ["process", "unstable"] }
-alacritty_terminal = "0.26"
+alacritty_terminal = { version = "0.26", default-features = false }
 async-channel = "2.5"
 aries-extension = { path = "../../crates/aries-extension" }
 aries-filesystem = { path = "../../crates/aries-filesystem" }
@@ -63,7 +63,7 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "sy
 toml.workspace = true
 tonic.workspace = true
 tracing.workspace = true
-tracing-subscriber = { workspace = true, features = ["fmt"] }
+tracing-subscriber = { workspace = true, features = ["fmt", "ansi"] }
 url.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
