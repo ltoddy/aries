@@ -58,7 +58,8 @@ fn launch(cx: &mut App, cwd: PathBuf, ipc: Ipc, context: GlobalContext) {
     crate::keymap::init(cx);
     #[cfg(target_os = "macos")]
     install_menu(cx);
-    let agent = AcpAgentConfig::new("aries").arg("acp");
+    let agent =
+        AcpAgentConfig::new(context.home_dir().join(".cargo").join("bin").join("aries")).arg("acp");
     let position_file = context.desktop_root_dir().join("pet-position.json");
     let window = gpui_kit::open_window(window_options(cx), cx, |window, cx| {
         cx.new(|cx| WorkspaceView::new(cwd, context, agent, window, cx))
