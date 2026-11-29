@@ -214,6 +214,7 @@ impl GitPanel {
                     .await;
                 let again = view.update(cx, |this, cx| {
                     this.with_git_panel(|panel| {
+                        let loading = panel.loading;
                         if accept_result(&panel.cwd, panel.revision, &directory, revision)
                             && !panel.index_busy
                         {
@@ -226,7 +227,9 @@ impl GitPanel {
                             panel.reading = false;
                             panel.loading = false;
                         }
-                        cx.notify();
+                        if panel.loading != loading {
+                            cx.notify();
+                        }
                         again
                     })
                 });

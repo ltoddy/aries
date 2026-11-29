@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -26,9 +27,8 @@ impl GitWatch {
         executor: BackgroundExecutor,
     ) -> Result<Self, WatchError> {
         let (paths, repository_path) = watch_paths(cwd.as_ref())?;
-        Self::start_filtered(paths, sender, executor, move |event| {
-            should_refresh(event, repository_path.as_deref())
-        })
+        let mut filter = WorkdirFilter::new(repository_path);
+        Self::start_filtered(paths, sender, executor, move |event| filter.accepts(event))
     }
 
     pub fn start_file(
@@ -99,7 +99,7 @@ impl GitWatch {
         paths: Vec<PathBuf>,
         sender: Sender<()>,
         executor: BackgroundExecutor,
-        should_refresh: impl Fn(&notify::Event) -> bool + Send + 'static,
+        mut should_refresh: impl FnMut(&notify::Event) -> bool + Send + 'static,
     ) -> Result<Self, WatchError> {
         let error = Arc::new(Mutex::new(None));
         let watch_error = error.clone();
@@ -151,52 +151,96 @@ impl Drop for GitWatch {
     }
 }
 
-fn should_refresh(event: &notify::Event, repository_path: Option<&Path>) -> bool {
-    if event.need_rescan() || event.paths.is_empty() {
-        return true;
+struct WorkdirFilter {
+    repository_path: Option<PathBuf>,
+    repository: Option<Repository>,
+    ignored_dirs: HashMap<PathBuf, bool>,
+}
+
+impl WorkdirFilter {
+    fn new(repository_path: Option<PathBuf>) -> Self {
+        Self { repository_path, repository: None, ignored_dirs: HashMap::new() }
     }
-    let Some(repository_path) = repository_path else {
-        return true;
-    };
-    let Ok(repository) = Repository::open(repository_path) else {
-        return true;
-    };
-    let Some(workdir) = repository.workdir() else {
-        return true;
-    };
-    event.paths.iter().any(|path| {
-        if path.starts_with(repository.path())
-            || path.starts_with(repository.commondir())
-            || path.file_name().is_some_and(|name| name == ".gitignore" || name == ".git")
-        {
+
+    fn accepts(&mut self, event: &notify::Event) -> bool {
+        if event.need_rescan() || event.paths.is_empty() {
             return true;
         }
-        let Ok(relative_path) = path.strip_prefix(workdir) else {
+        let Some(repository_path) = self.repository_path.clone() else {
             return true;
         };
-        if repository.is_path_ignored(relative_path) != Ok(true)
-            && (!matches!(
-                event.kind,
-                EventKind::Create(CreateKind::Folder) | EventKind::Remove(RemoveKind::Folder)
-            ) || repository.is_path_ignored(relative_path.join("")) != Ok(true))
-        {
+        if self.repository.as_ref().is_none_or(|repository| !repository.path().exists()) {
+            self.repository = Repository::open(&repository_path).ok();
+            self.ignored_dirs.clear();
+        }
+        let Some(repository) = self.repository.as_ref() else {
             return true;
-        }
-        match repository.status_file(relative_path) {
-            Ok(status) => !status.intersects(Status::IGNORED | Status::WT_NEW),
-            Err(error) if error.code() == ErrorCode::Ambiguous => {
-                let Ok(index) = repository.index() else {
-                    return true;
-                };
-                index.iter().any(|entry| {
-                    std::str::from_utf8(&entry.path)
-                        .map(|path| Path::new(path).starts_with(relative_path))
-                        .unwrap_or(true)
+        };
+        let Some(workdir) = repository.workdir() else {
+            return true;
+        };
+        for path in &event.paths {
+            if path.starts_with(repository.path())
+                || path.starts_with(repository.commondir())
+                || path.file_name().is_some_and(|name| name == ".gitignore" || name == ".git")
+            {
+                self.ignored_dirs.clear();
+                return true;
+            }
+            let Ok(relative_path) = path.strip_prefix(workdir) else {
+                return true;
+            };
+            if relative_path
+                .ancestors()
+                .skip(1)
+                .filter(|directory| !directory.as_os_str().is_empty())
+                .any(|directory| {
+                    is_ignored_directory(repository, &mut self.ignored_dirs, directory)
                 })
-            },
-            Err(error) => error.code() != ErrorCode::NotFound,
+            {
+                continue;
+            }
+            if repository.is_path_ignored(relative_path) != Ok(true)
+                && (!matches!(
+                    event.kind,
+                    EventKind::Create(CreateKind::Folder) | EventKind::Remove(RemoveKind::Folder)
+                ) || repository.is_path_ignored(relative_path.join("")) != Ok(true))
+            {
+                return true;
+            }
+            let refresh = match repository.status_file(relative_path) {
+                Ok(status) => !status.intersects(Status::IGNORED | Status::WT_NEW),
+                Err(error) if error.code() == ErrorCode::Ambiguous => {
+                    let Ok(index) = repository.index() else {
+                        return true;
+                    };
+                    index.iter().any(|entry| {
+                        std::str::from_utf8(&entry.path)
+                            .map(|path| Path::new(path).starts_with(relative_path))
+                            .unwrap_or(true)
+                    })
+                },
+                Err(error) => error.code() != ErrorCode::NotFound,
+            };
+            if refresh {
+                return true;
+            }
         }
-    })
+        false
+    }
+}
+
+fn is_ignored_directory(
+    repository: &Repository,
+    cache: &mut HashMap<PathBuf, bool>,
+    relative: &Path,
+) -> bool {
+    if let Some(ignored) = cache.get(relative) {
+        return *ignored;
+    }
+    let ignored = repository.is_path_ignored(relative.join("")) == Ok(true);
+    cache.insert(relative.to_owned(), ignored);
+    ignored
 }
 
 fn watch_paths(cwd: &Path) -> Result<(Vec<PathBuf>, Option<PathBuf>), WatchError> {
