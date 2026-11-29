@@ -1,6 +1,6 @@
 pub const MAX_SCAN_SIZE: usize = 1024;
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ContentType {
     Binary,
     Utf8,

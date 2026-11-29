@@ -1,8 +1,9 @@
 use aries_init::SettingError;
+use thiserror::Error;
 
 use crate::session::SessionError;
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum RegistryError {
     #[error("session {0} is already active")]
     SessionAlreadyActive(String),

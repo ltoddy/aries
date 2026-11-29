@@ -6,12 +6,13 @@ use gpui_kit::assets::AllAssets;
 use gpui_kit::base::Root;
 use gpui_kit::component::{ActiveTheme, TitleBar};
 use gpui_kit::*;
+use thiserror::Error;
 
 use crate::ipc::{Ipc, IpcError};
 use crate::workspace::WorkspaceView;
 use crate::{OpenWorkspace, Quit, error, pet};
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum StartupError {
     #[error("无法启动 Tokio 运行时")]
     Runtime { source: std::io::Error },

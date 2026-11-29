@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct AgentDefinition {
     pub location: PathBuf,
     pub frontmatter: Frontmatter,
@@ -23,7 +23,7 @@ impl AgentDefinition {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Frontmatter {
     pub name: String,
     pub description: String,

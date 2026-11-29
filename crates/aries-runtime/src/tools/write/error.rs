@@ -1,9 +1,11 @@
 use std::fmt;
 use std::path::PathBuf;
 
+use thiserror::Error;
+
 use crate::tools::context::GuardWriteError;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum WriteOperation {
     CreateParentDirectory,
     ReadMetadata,
@@ -22,7 +24,7 @@ impl fmt::Display for WriteOperation {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum WriteError {
     #[error("failed to {operation} {path}: {source}")]
     Io { operation: WriteOperation, path: PathBuf, source: std::io::Error },

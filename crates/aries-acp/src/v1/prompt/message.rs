@@ -4,7 +4,7 @@ use base64::engine::general_purpose::STANDARD;
 use rig::completion::Message;
 use rig::message::{AudioMediaType, DocumentMediaType, ImageMediaType, MimeType, UserContent};
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct UserMessage(Message);
 
 impl UserMessage {

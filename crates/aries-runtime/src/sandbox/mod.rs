@@ -9,9 +9,11 @@ use std::fmt::{Display, Formatter};
 use std::path::Path;
 use std::str::FromStr;
 
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
 use tokio::process::Command;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
 pub enum SandboxMode {
     ReadOnly,
     #[default]
@@ -25,7 +27,7 @@ impl Display for SandboxMode {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, Eq, Error, PartialEq)]
 #[error("invalid sandbox mode `{0}`: expected `read-only`, `workspace-write`, or `unrestricted`")]
 pub struct ParseSandboxModeError(String);
 

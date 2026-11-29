@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use parking_lot::RwLock;
 
-#[derive(Debug, Default, Clone)]
+#[derive(Clone, Debug, Default)]
 pub struct AutoCompactBreaker {
     inner: Arc<RwLock<Inner>>,
 }
@@ -66,7 +66,7 @@ impl AutoCompactBreaker {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Decision {
     Allow { half_open: bool },
     Skip { wait: Duration, consecutive_failures: usize },

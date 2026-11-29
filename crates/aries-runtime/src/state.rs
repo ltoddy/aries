@@ -106,7 +106,7 @@ impl State {
     }
 }
 
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum MaxTurn {
     Turns100,
     Turns200,

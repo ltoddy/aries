@@ -15,6 +15,7 @@ mod session_status;
 mod set_session_config_option;
 mod set_session_mode;
 mod set_session_title;
+mod state;
 
 use std::io;
 use std::path::PathBuf;

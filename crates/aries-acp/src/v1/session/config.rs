@@ -7,6 +7,7 @@ use aries_init::Setting;
 use aries_runtime::sandbox::SandboxMode;
 use aries_runtime::session::SessionConfig;
 use rig::completion::Effort;
+use thiserror::Error;
 
 pub fn config_options(
     setting: &Setting,
@@ -109,7 +110,7 @@ fn sandbox_mode_option(current: SandboxMode) -> SessionConfigOption {
         .category(SessionConfigOptionCategory::ThoughtLevel)
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 #[error("session mode `{0}` not found")]
 pub struct SessionModeError(String);
 

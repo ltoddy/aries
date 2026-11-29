@@ -16,6 +16,7 @@ use alacritty_terminal::term::{Config, Osc52};
 use alacritty_terminal::vte::ansi::Processor;
 #[cfg(unix)]
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+use thiserror::Error;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -64,7 +65,7 @@ impl GridDimensions for Dimensions {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 #[error(
     "终端尺寸超出允许范围：{columns} 列、{lines} 行（列数须为 2–1000，行数须为 1–1000）",
     columns = .dimensions.columns,
@@ -80,7 +81,7 @@ impl InvalidDimensions {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 #[error("terminal {resource} lock poisoned")]
 pub struct LockError {
     resource: &'static str,

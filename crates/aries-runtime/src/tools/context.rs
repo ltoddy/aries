@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use aries_communicate::Notifier;
+use thiserror::Error;
 use tokio::fs;
 
 use crate::tools::read_state::SharedReadState;
@@ -24,7 +25,7 @@ impl std::fmt::Debug for ToolContext {
     }
 }
 
-#[derive(thiserror::Error, Debug)]
+#[derive(Debug, Error)]
 pub enum GuardWriteError {
     #[error("file has not been read yet. read it first before writing to it")]
     NotRead,

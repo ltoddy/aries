@@ -2,11 +2,12 @@ use std::io;
 use std::path::PathBuf;
 
 use aries_init::SettingError;
+use thiserror::Error;
 
 use crate::sandbox::ParseSandboxModeError;
 use crate::session::ParseSessionConfigError;
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum SessionError {
     #[error("session {0} is busy")]
     Busy(String),

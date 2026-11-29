@@ -10,6 +10,7 @@ use aries_communicate::Notifier;
 use jiff::Timestamp;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 use tokio::io::{AsyncReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{oneshot, watch};
@@ -20,7 +21,7 @@ const MAX_TASK_OUTPUT_BYTES: usize = 256 * 1024;
 const MAX_FINISHED_TASKS: usize = 50;
 const STOP_GRACE_PERIOD: Duration = Duration::from_secs(2);
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskKind {
     Shell,
@@ -36,7 +37,7 @@ impl Display for TaskKind {
     }
 }
 
-#[derive(Debug, Default, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskStatus {
     #[default]
@@ -105,7 +106,7 @@ impl TaskState {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct TaskSnapshot {
     pub task_id: String,
     pub kind: TaskKind,
@@ -351,7 +352,7 @@ impl TaskRegistry {
     }
 }
 
-#[derive(thiserror::Error, Debug)]
+#[derive(Debug, Error)]
 #[error(
     "failed to start {kind} task using shell '{shell}' in {cwd} for command {command:?}: {source}"
 )]
@@ -376,7 +377,7 @@ impl SpawnTaskError {
     }
 }
 
-#[derive(thiserror::Error, Debug)]
+#[derive(Debug, Error)]
 pub enum StopTaskError {
     #[error("task not found: {task_id}")]
     NotFound { task_id: String },
@@ -442,7 +443,7 @@ fn pipe_output(
     })
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 struct BoundedOutput {
     max_bytes: usize,
     chunks: BinaryHeap<OutputChunk>,
@@ -479,7 +480,7 @@ impl BoundedOutput {
     }
 }
 
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct OutputChunk {
     seq: u64,
     text: String,

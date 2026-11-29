@@ -2,7 +2,7 @@ use jiff::Timestamp;
 use toasty::Db;
 use toasty::stmt::{Assign, IntoExpr};
 
-#[derive(Debug, Clone, toasty::Model)]
+#[derive(Clone, Debug, toasty::Model)]
 #[table = "subagents"]
 pub struct Subagent {
     #[key]

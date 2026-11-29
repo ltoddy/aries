@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::tool::ToolList;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct CommandDefinition {
     location: PathBuf,
     pub frontmatter: Frontmatter,
@@ -59,7 +59,7 @@ impl CommandDefinition {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Frontmatter {
     pub name: String,
     pub description: String,

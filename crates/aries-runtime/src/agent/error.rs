@@ -1,7 +1,8 @@
 use rig::ProviderError;
 use rig::completion::PromptError;
+use thiserror::Error;
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum AriesError {
     #[error("session {0} is busy")]
     SessionBusy(String),

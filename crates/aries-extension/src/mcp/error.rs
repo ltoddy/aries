@@ -1,6 +1,7 @@
 use rig::tool::rmcp::McpClientError;
+use thiserror::Error;
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum McpParseError {
     #[error("failed to read mcp.json: {0}")]
     Io(#[from] std::io::Error),
@@ -18,7 +19,7 @@ impl McpParseError {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum McpConnectError {
     #[error("failed to start MCP stdio server process: {0}")]
     Spawn(#[source] std::io::Error),

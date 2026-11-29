@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::mcp::{McpLoadResult, McpParseError};
 
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct McpDefinition {
     #[serde(rename = "mcpServers", default)]
     pub mcp_servers: HashMap<String, McpServerConfig>,
@@ -33,7 +33,7 @@ impl McpDefinition {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum McpServerConfig {
     Stdio(Stdio),
@@ -65,7 +65,7 @@ impl McpServerConfig {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Stdio {
     pub command: String,
     #[serde(default)]
@@ -85,7 +85,7 @@ impl Stdio {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Sse {
     pub url: String,
     #[serde(default)]
@@ -102,7 +102,7 @@ impl Sse {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Http {
     pub url: String,
     #[serde(default)]

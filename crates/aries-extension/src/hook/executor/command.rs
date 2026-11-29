@@ -76,7 +76,7 @@ pub async fn execute_bash_command_hook(
     Ok(BashHookOutcome::new(exit_code, stdout, stderr, blocked))
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct BashHookOutcome {
     pub exit_code: Option<i32>,
     pub stdout: String,
@@ -132,7 +132,7 @@ impl BashHookOutcome {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub enum BashHookOutput {
     Continue { context: Option<String> },
     Terminate { reason: String },

@@ -1,9 +1,11 @@
 use std::fmt;
 use std::path::PathBuf;
 
+use thiserror::Error;
+
 use crate::tools::context::GuardWriteError;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum MultiEditIoOperation {
     ReadFile,
     CreateParentDirectory,
@@ -22,7 +24,7 @@ impl fmt::Display for MultiEditIoOperation {
     }
 }
 
-#[derive(thiserror::Error, Debug)]
+#[derive(Debug, Error)]
 pub enum MultiEditError {
     #[error("failed to {operation} {path}: {source}")]
     Io { operation: MultiEditIoOperation, path: PathBuf, source: std::io::Error },

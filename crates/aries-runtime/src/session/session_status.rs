@@ -1,6 +1,6 @@
 use crate::session::Session;
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub enum SessionStatus {
     Open,
     Saved,

@@ -3,7 +3,7 @@ use toasty::Db;
 use toasty::codegen_support::{FieldExprTarget, List};
 use toasty::stmt::{Assign, IntoExpr};
 
-#[derive(Debug, Clone, toasty::Model)]
+#[derive(Clone, Debug, toasty::Model)]
 #[table = "sessions"]
 pub struct Session {
     #[key]

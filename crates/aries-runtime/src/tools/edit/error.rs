@@ -1,9 +1,11 @@
 use std::fmt;
 use std::path::PathBuf;
 
+use thiserror::Error;
+
 use crate::tools::context::GuardWriteError;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum EditIoOperation {
     ReadFile,
     WriteFile,
@@ -20,7 +22,7 @@ impl fmt::Display for EditIoOperation {
     }
 }
 
-#[derive(thiserror::Error, Debug)]
+#[derive(Debug, Error)]
 pub enum EditError {
     #[error("failed to {operation} {path}: {source}")]
     Io { operation: EditIoOperation, path: PathBuf, source: std::io::Error },

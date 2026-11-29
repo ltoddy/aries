@@ -25,7 +25,7 @@ pub fn diff(original: impl AsRef<str>, updated: impl AsRef<str>) -> (Vec<Hunk>, 
     (hunks, additions, deletions)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Hunk {
     pub old_start: usize,
     pub old_lines: usize,

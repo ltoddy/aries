@@ -2,7 +2,7 @@ use std::fmt::{Display, Formatter};
 
 use serde::Serialize;
 
-#[derive(Debug, Default, Clone, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 /// TODO: 能需要手动的为 Effort 实现序列化, 因为需要序列化成 {"level": "xxx"} 这种格式
 pub enum Effort {
@@ -26,7 +26,7 @@ impl Display for Effort {
     }
 }
 
-#[derive(Debug, Default, Clone, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PostCompactTrigger {
     #[default]

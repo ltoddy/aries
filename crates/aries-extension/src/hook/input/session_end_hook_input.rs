@@ -7,7 +7,7 @@ use crate::hook::input::HookInput;
 
 const HOOK_EVENT_NAME: &str = "SessionEnd";
 
-#[derive(Debug, Default, Clone, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct SessionEndHookInput {
     pub session_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -46,7 +46,7 @@ fn serialize_hook_event_name<S: Serializer>(_: &String, s: S) -> Result<S::Ok, S
     s.serialize_str(HOOK_EVENT_NAME)
 }
 
-#[derive(Debug, Default, Clone, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionEndReason {
     Clear,

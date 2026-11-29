@@ -1,7 +1,7 @@
 use agent_client_protocol::v1::schema;
 use aries_runtime::tools::update_plan::{self, PlanEntryPriority, PlanEntryStatus};
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct PlanEntry(update_plan::PlanEntry);
 
 impl PlanEntry {

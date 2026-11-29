@@ -10,7 +10,7 @@ use itertools::Itertools;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct MemoryStore {
     dir: PathBuf,
 }
@@ -77,7 +77,7 @@ impl MemoryStore {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct Memory {
     pub location: PathBuf,
     pub file_name: String,
@@ -107,7 +107,7 @@ impl Memory {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct MemoryFrontmatter {
     pub name: String,
     pub description: String,
@@ -115,7 +115,7 @@ pub struct MemoryFrontmatter {
     pub memory_type: MemoryType,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MemoryType {
     User,

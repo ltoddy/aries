@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SkillOutput {
     pub output: String,
     pub metadata: SkillMetadata,
@@ -21,7 +21,7 @@ impl SkillOutput {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SkillMetadata {
     pub name: String,
     pub dir: PathBuf,

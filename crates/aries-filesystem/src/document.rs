@@ -7,7 +7,7 @@ use thiserror::Error;
 
 const DELIMITER: &str = "---";
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct FrontmatterDocument<F> {
     pub location: PathBuf,
     pub frontmatter: F,
@@ -66,7 +66,7 @@ impl<F> FrontmatterDocument<F> {
     }
 }
 
-#[derive(Error, Debug)]
+#[derive(Debug, Error)]
 pub enum DocumentError {
     #[error("{}: {err}", .file_path.display())]
     Io {

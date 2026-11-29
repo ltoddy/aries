@@ -1,7 +1,9 @@
 use std::fmt;
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Copy)]
+use thiserror::Error;
+
+#[derive(Clone, Copy, Debug)]
 pub enum ReadOperation {
     OpenFile,
     ReadMetadata,
@@ -26,7 +28,7 @@ impl fmt::Display for ReadOperation {
     }
 }
 
-#[derive(thiserror::Error, Debug)]
+#[derive(Debug, Error)]
 pub enum ReadError {
     #[error("failed to {operation} {path}: {source}")]
     Io { operation: ReadOperation, path: PathBuf, source: std::io::Error },

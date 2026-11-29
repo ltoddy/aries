@@ -1,7 +1,9 @@
 use std::fmt::{Display, Formatter};
 use std::str::FromStr;
 
-#[derive(Debug, Copy, Clone)]
+use thiserror::Error;
+
+#[derive(Clone, Copy, Debug)]
 pub enum SessionConfig {
     Mode,
     Model,
@@ -9,7 +11,7 @@ pub enum SessionConfig {
     SandboxMode,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, Eq, Error, PartialEq)]
 #[error("invalid session config ID `{0}`: expected `mode`, `model`, or `thought level`")]
 pub struct ParseSessionConfigError(String);
 

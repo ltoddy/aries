@@ -8,7 +8,7 @@ pub mod uri;
 
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct AgentExtensions {
     pub agents: Vec<agent::AgentDefinition>,
     pub commands: Vec<command::CommandDefinition>,
@@ -58,7 +58,7 @@ impl AgentExtensions {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct AvailableCommand {
     pub name: String,
     pub description: String,

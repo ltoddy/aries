@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::tools::update_plan::PlanEntry;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct UpdatePlanOutput {
     pub items: Vec<PlanEntry>,
 }

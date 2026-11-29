@@ -3,7 +3,7 @@ use toasty::Db;
 use toasty::codegen_support::List;
 use toasty::stmt::IntoExpr;
 
-#[derive(Debug, Clone, toasty::Model)]
+#[derive(Clone, Debug, toasty::Model)]
 #[table = "token_usage"]
 pub struct TokenUsage {
     #[key]

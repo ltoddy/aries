@@ -35,7 +35,7 @@ impl AgentsmdReader {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct Agentsmd {
     pub file_path: PathBuf,
     pub content: String,

@@ -1,4 +1,6 @@
-#[derive(thiserror::Error, Debug)]
+use thiserror::Error;
+
+#[derive(Debug, Error)]
 pub enum CodeSearchError {
     #[error("failed to send code search request for query {query:?}: {source}")]
     Request { query: String, source: reqwest::Error },

@@ -1,7 +1,9 @@
 use std::io;
 use std::path::PathBuf;
 
-#[derive(thiserror::Error, Debug)]
+use thiserror::Error;
+
+#[derive(Debug, Error)]
 pub enum AgentError {
     #[error("subagent execution failed: {0}")]
     Execution(#[from] Box<rig::completion::PromptError>),

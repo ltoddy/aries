@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct HookOutput {
     #[serde(rename = "continue", default = "default_true")]
     pub should_continue: bool,
@@ -30,7 +30,7 @@ pub struct HookOutput {
     pub hook_specific_output: Option<HookSpecificOutput>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct HookSpecificOutput {
     #[serde(rename = "hookEventName", default, skip_serializing_if = "Option::is_none")]
     pub hook_event_name: Option<String>,

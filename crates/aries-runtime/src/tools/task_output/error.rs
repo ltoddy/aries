@@ -1,4 +1,6 @@
-#[derive(thiserror::Error, Debug)]
+use thiserror::Error;
+
+#[derive(Debug, Error)]
 pub enum TaskOutputError {
     #[error("task not found: {0}")]
     NotFound(String),

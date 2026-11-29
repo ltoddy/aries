@@ -1,6 +1,8 @@
 use std::io;
 
-#[derive(thiserror::Error, Debug)]
+use thiserror::Error;
+
+#[derive(Debug, Error)]
 pub enum SkillError {
     #[error("failed to load skills: {0}")]
     Load(#[from] io::Error),

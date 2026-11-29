@@ -9,11 +9,12 @@ use agent_client_protocol::Error;
 use agent_client_protocol::v1::schema::{
     CreateTerminalRequest, SessionId, TerminalExitStatus, TerminalId, TerminalOutputResponse,
 };
+use thiserror::Error;
 use tokio::io::AsyncReadExt;
 use tokio::process::{Child, ChildStderr, ChildStdout, Command};
 use tokio::sync::{mpsc, watch};
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum TerminalError {
     #[error("终端工作目录必须为绝对路径")]
     InvalidCwd,

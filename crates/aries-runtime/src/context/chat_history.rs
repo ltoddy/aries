@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use rig::completion::Message;
 use tracing::error;
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct ChatHistory {
     file_path: PathBuf,
 }
