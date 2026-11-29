@@ -1,15 +1,14 @@
 use std::path::PathBuf;
 
+use agent_client_protocol::AcpAgentConfig;
 use aries_init::GlobalContext;
 use gpui_kit::assets::AllAssets;
 use gpui_kit::base::Root;
 use gpui_kit::component::{ActiveTheme, TitleBar};
 use gpui_kit::*;
 
-use crate::acp::aries_config;
 use crate::ipc::{Ipc, IpcError};
 use crate::workspace::WorkspaceView;
-use crate::workspace::settings::Preferences;
 use crate::{OpenWorkspace, Quit, error, pet};
 
 #[derive(Debug, thiserror::Error)]
@@ -42,23 +41,26 @@ pub fn run() -> Result<(), StartupError> {
         .build()
         .map_err(StartupError::runtime)?;
     let context = runtime.block_on(GlobalContext::new());
+    crate::panic::install(context.desktop_root_dir().join("logs").join("desktop-panic.log"));
     let directory = context.current_dir().to_path_buf();
     let cwd = directory.canonicalize().map_err(|source| StartupError::access(directory, source))?;
     let ipc = Ipc::start(runtime, &context).map_err(StartupError::ipc)?;
     let app = gpui_kit::application().with_assets(AllAssets);
     app.on_reopen(pet::open_workspace);
-    app.run(move |cx| launch(cx, cwd, ipc));
+    app.run(move |cx| launch(cx, cwd, ipc, context));
     Ok(())
 }
 
-fn launch(cx: &mut App, cwd: PathBuf, ipc: Ipc) {
+fn launch(cx: &mut App, cwd: PathBuf, ipc: Ipc, context: GlobalContext) {
     gpui_kit::init(cx);
     ipc.init(cx);
     crate::keymap::init(cx);
     #[cfg(target_os = "macos")]
     install_menu(cx);
+    let agent = AcpAgentConfig::new("aries").arg("acp");
+    let position_file = context.desktop_root_dir().join("pet-position.json");
     let window = gpui_kit::open_window(window_options(cx), cx, |window, cx| {
-        cx.new(|cx| WorkspaceView::new(cwd, Preferences::path(), aries_config(), window, cx))
+        cx.new(|cx| WorkspaceView::new(cwd, context, agent, window, cx))
     });
     let (handle, workspace) = match window {
         Ok(opened) => opened,
@@ -71,7 +73,7 @@ fn launch(cx: &mut App, cwd: PathBuf, ipc: Ipc) {
     install_quit(handle, &workspace, cx);
     configure_window(handle, &workspace, cx);
     cx.on_action(|_: &OpenWorkspace, cx| pet::open_workspace(cx));
-    pet::init(&workspace, handle, cx);
+    pet::init(&workspace, handle, position_file, cx);
     cx.activate(true);
 }
 

@@ -239,14 +239,16 @@ impl WorkspaceView {
     pub fn create_chat_view(
         cwd: impl AsRef<Path>,
         agent: &AcpAgentConfig,
+        backups_dir: impl AsRef<Path>,
         mode: SessionRenderMode,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<SessionView> {
         let host = cx.weak_entity();
         let cwd = cwd.as_ref().to_owned();
+        let backups_dir = backups_dir.as_ref().to_path_buf();
         let agent = agent.clone();
-        let view = cx.new(|cx| SessionView::new(cwd, agent, window, cx));
+        let view = cx.new(|cx| SessionView::new(cwd, backups_dir, agent, window, cx));
         view.update(cx, |view, _| {
             view.set_tab_host(host);
             view.set_render_mode(mode);

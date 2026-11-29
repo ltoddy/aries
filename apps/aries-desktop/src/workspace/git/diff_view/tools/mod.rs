@@ -142,6 +142,7 @@ impl GitDiffView {
             return;
         }
         let directory = self.directory.clone();
+        let backups_dir = self.backups_dir.clone();
         let revision = self.revision;
         self.backup_task = Some(cx.spawn_in(window, async move |view, cx| {
             let result = cx
@@ -156,7 +157,7 @@ impl GitDiffView {
                     .map_err(GitOperationError::resolving_repository_workdir)?;
                     let mut backups = Vec::new();
                     let mut errors = Vec::new();
-                    for entry in DiscardBackup::entries()? {
+                    for entry in DiscardBackup::entries(&backups_dir)? {
                         match entry {
                             Ok(backup) if backup.root() == root => backups.push(backup),
                             Ok(_) => {},

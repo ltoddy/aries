@@ -40,14 +40,21 @@ pub struct DiffRequest {
 
 impl DiffRequest {
     pub fn new(
-        directory: PathBuf,
-        path: PathBuf,
+        directory: impl Into<PathBuf>,
+        path: impl Into<PathBuf>,
         group: ChangeGroup,
-        patch: Arc<String>,
+        patch: impl Into<Arc<String>>,
         scope: PatchScope,
         action: DiffAction,
     ) -> Self {
-        Self { directory, path, group, patch, scope, action }
+        Self {
+            directory: directory.into(),
+            path: path.into(),
+            group,
+            patch: patch.into(),
+            scope,
+            action,
+        }
     }
 
     pub fn directory(&self) -> &Path {
@@ -62,9 +69,17 @@ impl DiffRequest {
         self.action
     }
 
-    pub fn execute(&self) -> Result<Option<DiscardBackup>> {
+    pub fn execute(&self, backups_dir: impl AsRef<Path>) -> Result<Option<DiscardBackup>> {
         with_git_write(|| {
-            execute(&self.directory, &self.path, self.group, &self.patch, &self.scope, self.action)
+            execute(
+                &self.directory,
+                &self.path,
+                self.group,
+                self.patch.as_str(),
+                &self.scope,
+                self.action,
+                backups_dir.as_ref(),
+            )
         })
     }
 }
@@ -90,7 +105,13 @@ impl DiffAction {
     }
 }
 
-pub fn read_file_patch(cwd: &Path, path: &Path, group: ChangeGroup) -> Result<String> {
+pub fn read_file_patch(
+    cwd: impl AsRef<Path>,
+    path: impl AsRef<Path>,
+    group: ChangeGroup,
+) -> Result<String> {
+    let cwd = cwd.as_ref();
+    let path = path.as_ref();
     let repository = Repository::discover(cwd)
         .map_err(|source| RepositoryError::git("discovering Git repository", cwd, source))?;
     let mut options = DiffOptions::new();
@@ -144,13 +165,18 @@ pub fn read_file_patch(cwd: &Path, path: &Path, group: ChangeGroup) -> Result<St
 }
 
 pub fn execute(
-    cwd: &Path,
-    path: &Path,
+    cwd: impl AsRef<Path>,
+    path: impl AsRef<Path>,
     group: ChangeGroup,
-    expected_patch: &str,
+    expected_patch: impl AsRef<str>,
     scope: &PatchScope,
     action: DiffAction,
+    backups_dir: impl AsRef<Path>,
 ) -> Result<Option<DiscardBackup>> {
+    let cwd = cwd.as_ref();
+    let path = path.as_ref();
+    let expected_patch = expected_patch.as_ref();
+    let backups_dir = backups_dir.as_ref();
     if !matches!(
         (group, action),
         (ChangeGroup::Unstaged, DiffAction::Stage | DiffAction::Discard)
@@ -190,10 +216,10 @@ pub fn execute(
     let patch = model.selected_patch(scope, direction)?;
     let cached = action != DiffAction::Discard;
     run_apply(&root, &patch, cached, true)?;
-    let original = FileSnapshot::read(&root.join(path))?;
+    let original = FileSnapshot::read(root.join(path))?;
     let backup = if action == DiffAction::Discard {
         Some(
-            DiscardBackup::prepare(&root, path, original.clone(), &patch)
+            DiscardBackup::prepare(backups_dir, &root, path, original.clone(), &patch)
                 .map_err(GitOperationError::prepare_backup)?,
         )
     } else {
@@ -203,7 +229,7 @@ pub fn execute(
     if read_file_patch(&root, path, group)? != current {
         return Err(GitOperationError::diff_changed_before_apply());
     }
-    if FileSnapshot::read(&root.join(path))? != original {
+    if FileSnapshot::read(root.join(path))? != original {
         return Err(GitOperationError::worktree_changed_before_apply());
     }
     run_apply(&root, &patch, cached, false).map_err(|source| match &backup {
@@ -218,7 +244,14 @@ pub fn execute(
     Ok(backup)
 }
 
-fn run_apply(root: &Path, patch: &str, cached: bool, check: bool) -> Result<()> {
+fn run_apply(
+    root: impl AsRef<Path>,
+    patch: impl AsRef<str>,
+    cached: bool,
+    check: bool,
+) -> Result<()> {
+    let root = root.as_ref();
+    let patch = patch.as_ref();
     let mut command = Command::new("git");
     for (key, _) in std::env::vars_os() {
         if key.as_encoded_bytes().starts_with(b"GIT_") {
@@ -264,7 +297,8 @@ fn run_apply(root: &Path, patch: &str, cached: bool, check: bool) -> Result<()> 
     Ok(())
 }
 
-fn hunk_has_offset(line: &str) -> bool {
+fn hunk_has_offset(line: impl AsRef<str>) -> bool {
+    let line = line.as_ref();
     let Some(rest) = line.strip_prefix("Hunk #") else { return false };
     let Some((number, rest)) = rest.split_once(" succeeded at ") else { return false };
     let Some((position, diagnostic)) = rest.split_once(" (offset ") else { return false };

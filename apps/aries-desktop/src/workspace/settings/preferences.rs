@@ -222,10 +222,6 @@ impl Preferences {
         self.pet.visible = visible;
     }
 
-    pub fn path() -> Option<PathBuf> {
-        dirs::home_dir().map(|path| path.join(".local/share/aries-desktop/settings.toml"))
-    }
-
     pub fn load(path: impl AsRef<Path>) -> Result<Self, LoadPreferencesError> {
         let path = path.as_ref();
         let text =

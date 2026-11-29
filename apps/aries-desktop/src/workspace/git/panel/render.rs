@@ -133,6 +133,7 @@ impl GitPanel {
 
     pub fn open_discard_backups(&self, window: &mut Window, cx: &mut Context<SessionView>) {
         let directory = self.cwd.clone();
+        let backups_dir = self.backups_dir.clone();
         cx.spawn_in(window, async move |view, cx| {
             let result = cx
                 .background_executor()
@@ -146,7 +147,7 @@ impl GitPanel {
                     .map_err(GitOperationError::resolving_repository_workdir)?;
                     let mut backups = Vec::new();
                     let mut errors = Vec::new();
-                    for entry in DiscardBackup::entries()? {
+                    for entry in DiscardBackup::entries(&backups_dir)? {
                         match entry {
                             Ok(entry) if entry.root() == root => backups.push(entry),
                             Ok(_) => {},

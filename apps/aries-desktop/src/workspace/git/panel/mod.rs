@@ -26,6 +26,7 @@ mod render;
 
 pub struct GitPanel {
     cwd: PathBuf,
+    backups_dir: PathBuf,
     info: Option<GitInfo>,
     info_task: Option<Task<()>>,
     refresh_task: Option<Task<()>>,
@@ -44,13 +45,19 @@ pub struct GitPanel {
 }
 
 impl GitPanel {
-    pub fn new(cwd: impl Into<PathBuf>, cx: &mut Context<SessionView>) -> Self {
-        let cwd = cwd.into();
+    pub fn new(
+        cwd: impl AsRef<Path>,
+        backups_dir: impl AsRef<Path>,
+        cx: &mut Context<SessionView>,
+    ) -> Self {
+        let cwd = cwd.as_ref().to_path_buf();
+        let backups_dir = backups_dir.as_ref().to_path_buf();
         let owner = cx.weak_entity();
-        let diff = cx.new(|cx| GitDiffView::new(owner, cwd.clone(), cx));
+        let diff = cx.new(|cx| GitDiffView::new(owner, &cwd, &backups_dir, cx));
         let diff_subscription = cx.subscribe(&diff, |_, _, _: &DiffTargetChanged, cx| cx.notify());
         Self {
             cwd,
+            backups_dir,
             info: None,
             info_task: None,
             refresh_task: None,
@@ -76,11 +83,12 @@ impl GitPanel {
     }
     pub fn open_diff(
         &mut self,
-        path: PathBuf,
+        path: impl Into<PathBuf>,
         group: ChangeGroup,
         window: &mut Window,
         cx: &mut Context<SessionView>,
     ) {
+        let path = path.into();
         self.diff.update(cx, |diff, cx| {
             diff.set_targets(self.info.as_ref(), cx);
             diff.open(path, group, window, cx);

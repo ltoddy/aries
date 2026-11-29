@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use agent_client_protocol::AcpAgentConfig;
 use agent_client_protocol::v1::schema::{SessionId, SessionInfo};
+use aries_init::GlobalContext;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::GlobalState;
 use gpui_kit::base::actions::Confirm;
@@ -251,6 +252,7 @@ impl FileConfirmation {
 
 pub struct WorkspaceView {
     cwd: PathBuf,
+    backups_dir: PathBuf,
     window: AnyWindowHandle,
     sidebar_pane: Pane,
     file_tree: Entity<FileTree>,
@@ -301,15 +303,25 @@ impl fmt::Debug for WorkspaceView {
 impl WorkspaceView {
     pub fn new(
         cwd: impl Into<PathBuf>,
-        preferences_path: Option<PathBuf>,
+        context: GlobalContext,
         agent: AcpAgentConfig,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let cwd = cwd.into();
         let host = cx.weak_entity();
+        let desktop_root_dir = context.desktop_root_dir().to_path_buf();
+        let preferences_path = Some(desktop_root_dir.join("settings.toml"));
+        let backups_dir = desktop_root_dir.join("diff-backups");
         let settings = cx.new(|cx| SettingsState::new(preferences_path, host, window, cx));
-        let sidebar = Self::create_chat_view(&cwd, &agent, SessionRenderMode::Sidebar, window, cx);
+        let sidebar = Self::create_chat_view(
+            &cwd,
+            &agent,
+            &backups_dir,
+            SessionRenderMode::Sidebar,
+            window,
+            cx,
+        );
         let sidebar_subscription = Self::observe_tab(&sidebar, window, cx);
         let file_tree = cx.new(|cx| FileTree::new(cwd.clone(), window, cx));
         let file_subscription =
@@ -324,11 +336,12 @@ impl WorkspaceView {
                 });
             });
         let usage = cx.new(|cx| UsageView::new(window, cx));
-        let extensions = cx.new(ExtensionsView::new);
+        let extensions = cx.new(|cx| ExtensionsView::new(context.root_dir().to_path_buf(), cx));
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         Self {
             cwd,
+            backups_dir,
             window: window.window_handle(),
             sidebar_pane: Pane::sessions(),
             file_tree,

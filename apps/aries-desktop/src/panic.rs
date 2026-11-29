@@ -1,23 +1,22 @@
 use std::backtrace::Backtrace;
 use std::io::Write;
 use std::panic::PanicHookInfo;
-use std::path::PathBuf;
+use std::path::Path;
 
-pub fn install() {
+pub fn install(log_file: impl AsRef<Path>) {
+    let log_file = log_file.as_ref().to_path_buf();
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        if let Some(path) = record(info) {
-            tracing::error!(path = %path.display(), "已记录崩溃信息");
+        if record(info, &log_file).is_some() {
+            tracing::error!(path = %log_file.display(), "已记录崩溃信息");
         }
         previous(info);
     }));
 }
 
-fn record(info: &PanicHookInfo<'_>) -> Option<PathBuf> {
-    let directory = dirs::home_dir()?.join(".local/share/aries/logs");
-    std::fs::create_dir_all(&directory).ok()?;
-    let path = directory.join("desktop-panic.log");
-    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&path).ok()?;
+fn record(info: &PanicHookInfo<'_>, path: &Path) -> Option<()> {
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path).ok()?;
     let location = match info.location() {
         Some(location) => {
             format!("{}:{}:{}", location.file(), location.line(), location.column())
@@ -44,5 +43,5 @@ fn record(info: &PanicHookInfo<'_>) -> Option<PathBuf> {
         backtrace
     )
     .ok()?;
-    Some(path)
+    Some(())
 }

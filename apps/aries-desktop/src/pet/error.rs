@@ -3,8 +3,6 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PetError {
-    #[error("未找到用户主目录，无法加载宠物")]
-    MissingHome,
     #[error("无法访问宠物文件 {}", path.display())]
     Io { path: PathBuf, source: io::Error },
     #[error("无法解析宠物文件 {}", path.display())]
@@ -26,10 +24,6 @@ pub enum PetError {
 }
 
 impl PetError {
-    pub fn missing_home() -> Self {
-        Self::MissingHome
-    }
-
     pub fn io(path: &Path, source: io::Error) -> Self {
         Self::Io { path: path.to_owned(), source }
     }

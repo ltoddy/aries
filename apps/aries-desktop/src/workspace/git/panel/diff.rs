@@ -14,7 +14,14 @@ impl GitPanel {
         let navigation = (request.action() == DiffAction::stage())
             .then(|| self.diff.read(cx).stage_navigation(&path))
             .flatten();
-        self.run_diff_operation(path, move || request.execute(), navigation, window, cx);
+        let backups_dir = self.backups_dir.clone();
+        self.run_diff_operation(
+            path,
+            move || request.execute(&backups_dir),
+            navigation,
+            window,
+            cx,
+        );
     }
 
     pub fn restore_diff(
