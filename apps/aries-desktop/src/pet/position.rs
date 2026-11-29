@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gpui_kit::component::ActiveTheme;
@@ -31,7 +31,8 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn new(origin: Point<Pixels>, display_uuid: String) -> Self {
+    pub fn new(origin: Point<Pixels>, display_uuid: impl Into<String>) -> Self {
+        let display_uuid = display_uuid.into();
         Self { x: f32::from(origin.x), y: f32::from(origin.y), display_uuid }
     }
 
@@ -44,36 +45,31 @@ impl Position {
         Ok(Self::new(origin, uuid.to_string()))
     }
 
-    fn path() -> Result<PathBuf, PetError> {
-        let home = dirs::home_dir().ok_or_else(PetError::missing_home)?;
-        Ok(home.join(".local/share/aries-desktop/pet-position.json"))
-    }
-
-    pub fn load() -> Result<Option<Self>, PetError> {
-        let path = Self::path()?;
-        let bytes = match fs::read(&path) {
+    pub fn load(path: impl AsRef<Path>) -> Result<Option<Self>, PetError> {
+        let path = path.as_ref();
+        let bytes = match fs::read(path) {
             Ok(bytes) => bytes,
             Err(source) if source.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(source) => return Err(PetError::io(&path, source)),
+            Err(source) => return Err(PetError::io(path, source)),
         };
         let position: Self =
-            serde_json::from_slice(&bytes).map_err(|source| PetError::metadata(&path, source))?;
+            serde_json::from_slice(&bytes).map_err(|source| PetError::metadata(path, source))?;
         if !position.x.is_finite() || !position.y.is_finite() || position.display_uuid.is_empty() {
             return Err(PetError::unsupported("宠物保存的位置无效".into()));
         }
         Ok(Some(Self::new(point(px(position.x), px(position.y)), position.display_uuid)))
     }
 
-    pub fn save(&self) -> Result<(), PetError> {
-        let path = Self::path()?;
-        let bytes = serde_json::to_vec(self).map_err(|source| PetError::metadata(&path, source))?;
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<(), PetError> {
+        let path = path.as_ref();
+        let bytes = serde_json::to_vec(self).map_err(|source| PetError::metadata(path, source))?;
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|source| PetError::io(parent, source))?;
         }
         let nonce = SAVE_NONCE.fetch_add(1, Ordering::Relaxed);
         let temporary = path.with_extension(format!("json.{}.{nonce}.tmp", std::process::id()));
         fs::write(&temporary, bytes).map_err(|source| PetError::io(&temporary, source))?;
-        fs::rename(&temporary, &path).map_err(|source| PetError::io(&path, source))?;
+        fs::rename(&temporary, path).map_err(|source| PetError::io(path, source))?;
         Ok(())
     }
 

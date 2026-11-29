@@ -73,6 +73,7 @@ impl DiffTargetChanged {
 pub struct GitDiffView {
     owner: WeakEntity<SessionView>,
     directory: PathBuf,
+    backups_dir: PathBuf,
     target: Option<DiffTarget>,
     targets: Vec<DiffTarget>,
     state: Entity<DiffState>,
@@ -112,7 +113,14 @@ impl EventEmitter<DiffTargetChanged> for GitDiffView {}
 mod render;
 
 impl GitDiffView {
-    pub fn new(owner: WeakEntity<SessionView>, directory: PathBuf, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        owner: WeakEntity<SessionView>,
+        directory: impl AsRef<Path>,
+        backups_dir: impl AsRef<Path>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let directory = directory.as_ref().to_path_buf();
+        let backups_dir = backups_dir.as_ref().to_path_buf();
         let state = cx.new(|cx| DiffState::new(Vec::new(), cx));
         let subscription = cx.observe(&state, |this, _, cx| {
             this.selection_changed(cx);
@@ -121,6 +129,7 @@ impl GitDiffView {
         Self {
             owner,
             directory,
+            backups_dir,
             target: None,
             targets: Vec::new(),
             state,
@@ -173,11 +182,13 @@ impl GitDiffView {
         self.state.read(cx).focus_handle(cx).is_focused(window)
     }
 
-    pub fn is_selected(&self, path: &Path, group: ChangeGroup) -> bool {
+    pub fn is_selected(&self, path: impl AsRef<Path>, group: ChangeGroup) -> bool {
+        let path = path.as_ref();
         self.target.as_ref().is_some_and(|target| target.path == path && target.group == group)
     }
 
-    pub fn set_directory(&mut self, directory: &Path, cx: &mut Context<Self>) {
+    pub fn set_directory(&mut self, directory: impl AsRef<Path>, cx: &mut Context<Self>) {
+        let directory = directory.as_ref();
         if self.directory == directory {
             return;
         }
@@ -194,11 +205,12 @@ impl GitDiffView {
 
     pub fn open(
         &mut self,
-        path: PathBuf,
+        path: impl Into<PathBuf>,
         group: ChangeGroup,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let path = path.into();
         if !self.is_open() {
             self.previous_focus = window.focused(cx);
         }
@@ -366,7 +378,8 @@ impl GitDiffView {
         }
     }
 
-    pub fn stage_navigation(&self, path: &Path) -> Option<StageNavigation> {
+    pub fn stage_navigation(&self, path: impl AsRef<Path>) -> Option<StageNavigation> {
+        let path = path.as_ref();
         let target = self.target.as_ref()?;
         if target.group != ChangeGroup::Unstaged || target.path != path {
             return None;

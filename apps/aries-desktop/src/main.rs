@@ -31,7 +31,6 @@ gpui_kit::actions!(
 
 fn main() -> std::process::ExitCode {
     error::init();
-    panic::install();
     match startup::run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {

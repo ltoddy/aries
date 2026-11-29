@@ -34,14 +34,23 @@ struct ExtensionEntry {
 }
 
 impl ExtensionEntry {
-    fn new(name: &str, description: &str, metadata: String, location: &Path) -> Self {
+    fn new(
+        name: impl AsRef<str>,
+        description: impl AsRef<str>,
+        metadata: impl Into<SharedString>,
+        location: impl AsRef<Path>,
+    ) -> Self {
+        let name = name.as_ref();
+        let description = description.as_ref();
+        let location = location.as_ref();
+        let metadata = metadata.into();
         let path = location.to_owned();
         let location = location.display().to_string();
         let details = format!("{name}\n{description}\n{metadata}\n{location}").into();
         Self {
             name: name.to_owned().into(),
             description: description.to_owned().into(),
-            metadata: metadata.into(),
+            metadata,
             location: location.into(),
             details,
             is_skill: false,
@@ -297,6 +306,7 @@ mod render;
 
 pub struct ExtensionsView {
     directory: Option<PathBuf>,
+    agent_root: PathBuf,
     data: Option<ExtensionData>,
     category: usize,
     loading: bool,
@@ -309,8 +319,9 @@ pub struct ExtensionsView {
 }
 
 impl ExtensionsView {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(agent_root: impl Into<PathBuf>, cx: &mut Context<Self>) -> Self {
         Self {
+            agent_root: agent_root.into(),
             directory: None,
             data: None,
             category: 0,
@@ -324,7 +335,13 @@ impl ExtensionsView {
         }
     }
 
-    pub fn open(&mut self, directory: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open(
+        &mut self,
+        directory: impl Into<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let directory = directory.into();
         if let Some(editor) = &self.editor {
             editor.update(cx, |editor, cx| editor.focus(window, cx));
         } else {
@@ -344,7 +361,9 @@ impl ExtensionsView {
         self._task = None;
         self.loading = true;
         self.error = None;
-        let background = cx.background_executor().spawn(async move { load_extensions(&directory) });
+        let agent_root = self.agent_root.clone();
+        let background =
+            cx.background_executor().spawn(async move { load_extensions(&directory, &agent_root) });
         self._task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = background.await;
             let _ = this.update_in(cx, |this, _, cx| {
@@ -362,7 +381,13 @@ impl ExtensionsView {
         cx.notify();
     }
 
-    pub fn edit_skill(&mut self, location: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn edit_skill(
+        &mut self,
+        location: impl Into<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let location = location.into();
         let editor = cx.new(|cx| SkillEditor::new(location, window, cx));
         editor.update(cx, |editor, cx| editor.focus(window, cx));
         self._editor_subscription =
@@ -384,8 +409,9 @@ impl ExtensionsView {
         cx.notify();
     }
 }
-fn summary(text: &str) -> String {
-    text.split(['\r', '\n'])
+fn summary(text: impl AsRef<str>) -> String {
+    text.as_ref()
+        .split(['\r', '\n'])
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .collect::<Vec<_>>()
@@ -394,8 +420,6 @@ fn summary(text: &str) -> String {
 
 #[derive(Debug, Error)]
 enum LoadExtensionsError {
-    #[error("无法确定 Aries 数据目录")]
-    HomeUnavailable,
     #[error("无法启动扩展加载运行时")]
     Runtime { source: std::io::Error },
     #[error("无法读取 Hook 配置")]
@@ -403,10 +427,6 @@ enum LoadExtensionsError {
 }
 
 impl LoadExtensionsError {
-    fn home_unavailable() -> Self {
-        Self::HomeUnavailable
-    }
-
     fn runtime(source: std::io::Error) -> Self {
         Self::Runtime { source }
     }
@@ -416,12 +436,15 @@ impl LoadExtensionsError {
     }
 }
 
-fn load_extensions(directory: &Path) -> Result<ExtensionData, LoadExtensionsError> {
-    let home = std::env::home_dir().ok_or_else(LoadExtensionsError::home_unavailable)?;
-    let root = home.join(".local/share/aries");
+fn load_extensions(
+    directory: impl AsRef<Path>,
+    agent_root: impl AsRef<Path>,
+) -> Result<ExtensionData, LoadExtensionsError> {
+    let directory = directory.as_ref();
+    let agent_root = agent_root.as_ref();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(LoadExtensionsError::runtime)?;
-    ExtensionData::new(runtime.block_on(AgentExtensions::new(directory, root)))
+    ExtensionData::new(runtime.block_on(AgentExtensions::new(directory, agent_root)))
 }

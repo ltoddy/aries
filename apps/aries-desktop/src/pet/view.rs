@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -76,6 +77,7 @@ struct PetView {
     font_size: Pixels,
     transient: bool,
     position: Option<Position>,
+    position_file: PathBuf,
     press: Option<Point<Pixels>>,
     waiting_focus: FocusHandle,
     dragged: bool,
@@ -110,13 +112,15 @@ impl PetView {
     fn new(
         workspace: &Entity<WorkspaceView>,
         main_window: AnyWindowHandle,
+        position_file: impl Into<PathBuf>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let position_file = position_file.into();
         let sessions = workspace.read(cx).pet_sessions(cx);
         let completions =
             sessions.iter().map(|session| (session.id(), session.completion())).collect();
         let usages = sessions.iter().map(|session| (session.id(), session.usage())).collect();
-        let position = match Position::load() {
+        let position = match Position::load(&position_file) {
             Ok(position) => position,
             Err(error) => {
                 tracing::debug!(%error, "无法恢复宠物位置");
@@ -142,17 +146,17 @@ impl PetView {
         });
         let weak = cx.weak_entity();
         let quit = App::on_app_quit(cx, move |cx| {
-            let position = weak.upgrade().and_then(|view| {
+            let saved = weak.upgrade().and_then(|view| {
                 view.update(cx, |this, _| {
                     this.timer = None;
                     this.sleep_task = None;
                     this.save_task = None;
-                    this.position.clone()
+                    this.position.clone().map(|position| (position, this.position_file.clone()))
                 })
             });
             cx.background_spawn(async move {
-                if let Some(position) = position
-                    && let Err(error) = position.save()
+                if let Some((position, position_file)) = saved
+                    && let Err(error) = position.save(&position_file)
                 {
                     tracing::debug!(%error, "无法保存宠物位置");
                 }
@@ -176,6 +180,7 @@ impl PetView {
             font_size,
             transient: false,
             position,
+            position_file,
             press: None,
             waiting_focus: cx.focus_handle().tab_stop(true),
             dragged: false,
@@ -480,9 +485,10 @@ impl PetView {
         let Some(position) = self.position.clone() else {
             return;
         };
+        let position_file = self.position_file.clone();
         self.save_task = Some(cx.spawn(async move |_, cx| {
             cx.background_executor().timer(Duration::from_millis(300)).await;
-            let result = cx.background_spawn(async move { position.save() }).await;
+            let result = cx.background_spawn(async move { position.save(&position_file) }).await;
             if let Err(error) = result {
                 tracing::debug!(%error, "无法保存宠物位置");
             }
@@ -1049,12 +1055,18 @@ fn restore_display(view: &Entity<PetView>, cx: &mut App) {
     }
 }
 
-pub fn init(workspace: &Entity<WorkspaceView>, main_window: AnyWindowHandle, cx: &mut App) {
+pub fn init(
+    workspace: &Entity<WorkspaceView>,
+    main_window: AnyWindowHandle,
+    position_file: impl Into<PathBuf>,
+    cx: &mut App,
+) {
+    let position_file = position_file.into();
     if cx.has_global::<PetState>() {
         return;
     }
     let visible = workspace.read(cx).preferences(cx).pet_visible();
-    let view = cx.new(|cx| PetView::new(workspace, main_window, cx));
+    let view = cx.new(|cx| PetView::new(workspace, main_window, position_file, cx));
     cx.set_global(PetState::new(view.clone()));
     if !visible {
         return;

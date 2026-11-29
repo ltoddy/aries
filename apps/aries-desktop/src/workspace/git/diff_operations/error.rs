@@ -98,8 +98,6 @@ pub enum GitOperationError {
     NoWorkdir,
     #[error("git apply stdin unavailable")]
     ApplyStdinUnavailable,
-    #[error("local data directory is unavailable")]
-    NoLocalDataDirectory,
     #[error("reading discard backup summary")]
     ReadingDiscardBackupSummary { source: serde_json::Error },
     #[error("opening backup repository")]
@@ -304,9 +302,6 @@ impl GitOperationError {
     }
     pub fn apply_stdin_unavailable() -> Self {
         Self::ApplyStdinUnavailable
-    }
-    pub fn no_local_data_directory() -> Self {
-        Self::NoLocalDataDirectory
     }
     pub fn reading_discard_backup_summary(source: serde_json::Error) -> Self {
         Self::ReadingDiscardBackupSummary { source }

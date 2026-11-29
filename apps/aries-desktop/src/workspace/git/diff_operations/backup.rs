@@ -27,7 +27,8 @@ impl FileSnapshot {
         Self { bytes, mode }
     }
 
-    pub fn read(path: &Path) -> Result<Self> {
+    pub fn read(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref();
         match fs::symlink_metadata(path) {
             Ok(metadata) => {
                 if !metadata.is_file() || metadata.file_type().is_symlink() {
@@ -57,8 +58,12 @@ pub struct DiscardBackupEntry {
 }
 
 impl DiscardBackupEntry {
-    pub fn new(directory: PathBuf, root: PathBuf, path: PathBuf) -> Self {
-        Self { directory, root, path }
+    pub fn new(
+        directory: impl Into<PathBuf>,
+        root: impl Into<PathBuf>,
+        path: impl Into<PathBuf>,
+    ) -> Self {
+        Self { directory: directory.into(), root: root.into(), path: path.into() }
     }
 
     pub fn directory(&self) -> &Path {
@@ -84,7 +89,8 @@ impl DiscardBackupEntry {
         Ok(backup)
     }
 
-    fn read(directory: &Path) -> Result<Self> {
+    fn read(directory: impl AsRef<Path>) -> Result<Self> {
+        let directory = directory.as_ref();
         let summary: Self = serde_json::from_reader(BufReader::new(backup_manifest(directory)?))
             .map_err(GitOperationError::reading_discard_backup_summary)?;
         if !summary.root.is_absolute() {
@@ -112,13 +118,19 @@ pub struct DiscardBackup {
 
 impl DiscardBackup {
     fn new(
-        directory: PathBuf,
-        root: PathBuf,
-        path: PathBuf,
+        directory: impl Into<PathBuf>,
+        root: impl Into<PathBuf>,
+        path: impl Into<PathBuf>,
         original: FileSnapshot,
         resulting: FileSnapshot,
     ) -> Self {
-        Self { directory, root, path, original, resulting }
+        Self {
+            directory: directory.into(),
+            root: root.into(),
+            path: path.into(),
+            original,
+            resulting,
+        }
     }
 
     pub fn directory(&self) -> &Path {
@@ -133,7 +145,8 @@ impl DiscardBackup {
         &self.path
     }
 
-    pub fn load(directory: &Path) -> Result<Self> {
+    pub fn load(directory: impl AsRef<Path>) -> Result<Self> {
+        let directory = directory.as_ref();
         let mut backup: Self = serde_json::from_reader(BufReader::new(backup_manifest(directory)?))
             .map_err(|source| GitOperationError::read_backup(directory, source))?;
         backup.directory = fs::canonicalize(directory)
@@ -145,16 +158,16 @@ impl DiscardBackup {
         Ok(backup)
     }
 
-    pub fn entries() -> Result<Vec<Result<DiscardBackupEntry>>> {
-        let base = backup_base()?;
+    pub fn entries(base: impl AsRef<Path>) -> Result<Vec<Result<DiscardBackupEntry>>> {
+        let base = base.as_ref();
         if !base.exists() {
             return Ok(Vec::new());
         }
-        let mut directories = fs::read_dir(&base)
-            .map_err(|source| GitIoError::new("listing discard backups", &base, source))?
+        let mut directories = fs::read_dir(base)
+            .map_err(|source| GitIoError::new("listing discard backups", base, source))?
             .map(|entry| entry.map(|entry| entry.path()))
             .collect::<std::io::Result<Vec<_>>>()
-            .map_err(|source| GitIoError::new("reading discard backup entries", &base, source))?;
+            .map_err(|source| GitIoError::new("reading discard backup entries", base, source))?;
         directories.sort();
         let mut backups = Vec::new();
         for directory in directories {
@@ -243,9 +256,18 @@ impl DiscardBackup {
         Ok(())
     }
 
-    pub fn prepare(root: &Path, path: &Path, original: FileSnapshot, patch: &str) -> Result<Self> {
-        let base = backup_base()?;
-        create_private_directory(&base)?;
+    pub fn prepare(
+        base: impl AsRef<Path>,
+        root: impl AsRef<Path>,
+        path: impl AsRef<Path>,
+        original: FileSnapshot,
+        patch: impl AsRef<str>,
+    ) -> Result<Self> {
+        let base = base.as_ref();
+        let root = root.as_ref();
+        let path = path.as_ref();
+        let patch = patch.as_ref();
+        create_private_directory(base)?;
         let directory = base.join(unique_name()?);
         create_private_directory(&directory)?;
         let preview = directory.join("preview");
@@ -265,14 +287,15 @@ impl DiscardBackup {
             resulting = FileSnapshot::read(&target)?;
         }
         let backup = Self::new(directory, root.to_owned(), path.to_owned(), original, resulting);
-        write_private(&backup.directory.join("backup.json"), &serde_json::to_vec(&backup)?)?;
+        write_private(backup.directory.join("backup.json"), &serde_json::to_vec(&backup)?)?;
         sync_directory(&backup.directory)?;
-        sync_directory(&base)?;
+        sync_directory(base)?;
         Ok(backup)
     }
 }
 
-fn backup_manifest(directory: &Path) -> Result<File> {
+fn backup_manifest(directory: impl AsRef<Path>) -> Result<File> {
+    let directory = directory.as_ref();
     let metadata = fs::symlink_metadata(directory)
         .map_err(|source| GitIoError::new("reading backup directory", directory, source))?;
     if !metadata.is_dir() || metadata.file_type().is_symlink() {
@@ -289,13 +312,6 @@ fn backup_manifest(directory: &Path) -> Result<File> {
         .map_err(GitOperationError::from)
 }
 
-fn backup_base() -> Result<PathBuf> {
-    Ok(dirs::data_local_dir()
-        .ok_or_else(GitOperationError::no_local_data_directory)?
-        .join("aries-desktop")
-        .join("diff-backups"))
-}
-
 fn unique_name() -> Result<String> {
     let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     Ok(format!(
@@ -305,7 +321,8 @@ fn unique_name() -> Result<String> {
     ))
 }
 
-fn create_private_directory(path: &Path) -> Result<()> {
+fn create_private_directory(path: impl AsRef<Path>) -> Result<()> {
+    let path = path.as_ref();
     fs::create_dir_all(path)
         .map_err(|source| GitIoError::new("creating private directory", path, source))?;
     let metadata = fs::symlink_metadata(path)
@@ -316,7 +333,8 @@ fn create_private_directory(path: &Path) -> Result<()> {
     set_mode(path, 0o700)
 }
 
-fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
+fn write_private(path: impl AsRef<Path>, bytes: &[u8]) -> Result<()> {
+    let path = path.as_ref();
     let mut file = private_file(path)?;
     file.write_all(bytes)
         .map_err(|source| GitIoError::new("writing snapshot content", path, source))?;
@@ -324,7 +342,8 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn private_file(path: &Path) -> Result<File> {
+fn private_file(path: impl AsRef<Path>) -> Result<File> {
+    let path = path.as_ref();
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -350,7 +369,8 @@ fn file_mode(metadata: &fs::Metadata) -> u32 {
     }
 }
 
-fn set_mode(path: &Path, mode: u32) -> Result<()> {
+fn set_mode(path: impl AsRef<Path>, mode: u32) -> Result<()> {
+    let path = path.as_ref();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -369,7 +389,8 @@ fn set_mode(path: &Path, mode: u32) -> Result<()> {
     Ok(())
 }
 
-fn sync_directory(path: &Path) -> Result<()> {
+fn sync_directory(path: impl AsRef<Path>) -> Result<()> {
+    let path = path.as_ref();
     #[cfg(unix)]
     File::open(path)
         .and_then(|file| file.sync_all())

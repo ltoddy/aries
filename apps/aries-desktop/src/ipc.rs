@@ -97,9 +97,11 @@ impl Global for Ipc {}
 
 impl Ipc {
     pub fn start(runtime: Runtime, context: &GlobalContext) -> Result<Self, IpcError> {
-        let root = context.root_dir().to_path_buf();
-        let endpoint = Endpoint::from_shared(format!("unix:{}", root.join("aries.sock").display()))
-            .map_err(IpcError::endpoint)?;
+        let endpoint = Endpoint::from_shared(format!(
+            "unix:{}",
+            context.root_dir().join("aries.sock").display()
+        ))
+        .map_err(IpcError::endpoint)?;
         let gctx = context.clone();
         runtime.spawn(async move {
             let result = aries_ipc::serve(gctx, future::pending()).await;

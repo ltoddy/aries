@@ -118,8 +118,14 @@ impl WorkspaceView {
         self.file_navigation_revision = self.file_navigation_revision.wrapping_add(1);
         let id = self.next_id;
         self.next_id += 1;
-        let view =
-            Self::create_chat_view(&directory, &self.agent, SessionRenderMode::Main, window, cx);
+        let view = Self::create_chat_view(
+            &directory,
+            &self.agent,
+            &self.backups_dir,
+            SessionRenderMode::Main,
+            window,
+            cx,
+        );
         let subscription = Self::observe_tab(&view, window, cx);
         self.tabs.push(WorkspaceTab::new_session(id, view.clone(), subscription));
         self.file_tree.update(cx, |tree, cx| tree.set_directory(directory.clone(), cx));
@@ -188,8 +194,14 @@ impl WorkspaceView {
         }
         let id = self.next_id;
         self.next_id += 1;
-        let view =
-            Self::create_chat_view(&session.cwd, &self.agent, SessionRenderMode::Main, window, cx);
+        let view = Self::create_chat_view(
+            &session.cwd,
+            &self.agent,
+            &self.backups_dir,
+            SessionRenderMode::Main,
+            window,
+            cx,
+        );
         let subscription = Self::observe_tab(&view, window, cx);
         view.update(cx, |view, cx| view.queue_session_load(session, cx));
         self.tabs.push(WorkspaceTab::new_session(id, view, subscription));
