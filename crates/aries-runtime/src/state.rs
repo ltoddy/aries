@@ -104,29 +104,7 @@ impl State {
     pub fn sandbox_mode(&self) -> SandboxMode {
         self.inner.read().sandbox_mode
     }
-}
 
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub enum MaxTurn {
-    Turns100,
-    Turns200,
-    #[default]
-    Turns400,
-    Turns800,
-}
-
-impl MaxTurn {
-    pub fn as_usize(self) -> usize {
-        match self {
-            MaxTurn::Turns100 => 100,
-            MaxTurn::Turns200 => 200,
-            MaxTurn::Turns400 => 400,
-            MaxTurn::Turns800 => 800,
-        }
-    }
-}
-
-impl State {
     pub fn set_agent(&self, agent: AgentDefinition) {
         self.inner.write().agent = agent;
     }
@@ -150,5 +128,25 @@ impl State {
 
     pub fn set_sandbox_mode(&self, sandbox_mode: SandboxMode) {
         self.inner.write().sandbox_mode = sandbox_mode;
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum MaxTurn {
+    Turns100,
+    Turns200,
+    #[default]
+    Turns400,
+    Turns800,
+}
+
+impl MaxTurn {
+    pub fn as_usize(self) -> usize {
+        match self {
+            MaxTurn::Turns100 => 100,
+            MaxTurn::Turns200 => 200,
+            MaxTurn::Turns400 => 400,
+            MaxTurn::Turns800 => 800,
+        }
     }
 }
