@@ -102,12 +102,13 @@ fn path_to_slug_replaces_non_alphanumeric_characters() {
 }
 
 #[tokio::test]
-async fn rejects_frontmatter_not_at_start_of_file() {
+async fn treats_document_without_frontmatter_as_null_frontmatter() {
     let (_dir, file_path) = write_document("prefix---\nname: test\n---\nbody").await;
 
-    let result = FrontmatterDocument::<Value>::read(&file_path).await;
+    let document = FrontmatterDocument::<Value>::read(&file_path).await.unwrap();
 
-    assert!(matches!(result, Err(DocumentError::MissingFrontmatter { file_path: _ })));
+    assert!(document.frontmatter.is_null());
+    assert_eq!(document.body, "prefix---\nname: test\n---\nbody");
 }
 
 #[tokio::test]
@@ -116,7 +117,10 @@ async fn rejects_missing_closing_delimiter() {
 
     let result = FrontmatterDocument::<Value>::read(&file_path).await;
 
-    assert!(matches!(result, Err(DocumentError::Parse { file_path: _, err: _ })));
+    assert!(matches!(
+        result,
+        Err(DocumentError { source: headmatter::Error::Unclosed { .. }, .. })
+    ));
 }
 
 #[tokio::test]
@@ -125,7 +129,7 @@ async fn rejects_invalid_yaml_frontmatter() {
 
     let result = FrontmatterDocument::<Value>::read(&file_path).await;
 
-    assert!(matches!(result, Err(DocumentError::Yaml { file_path: _, err: _ })));
+    assert!(matches!(result, Err(DocumentError { source: headmatter::Error::Yaml(_), .. })));
 }
 
 #[tokio::test]
