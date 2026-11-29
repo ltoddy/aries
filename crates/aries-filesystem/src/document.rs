@@ -1,6 +1,7 @@
 use std::io;
 use std::path::PathBuf;
 
+use headmatter::{Kind, split};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use thiserror::Error;
@@ -39,26 +40,28 @@ impl<F> FrontmatterDocument<F> {
         F: DeserializeOwned,
     {
         let location = location.into();
-        let content =
-            content.strip_prefix("---\n").ok_or_else(|| DocumentError::wrong_format(&location))?;
+        let matter = split(content).map_err(|err| DocumentError::parse(&location, err))?;
 
-        let (frontmatter, body) =
-            content.split_once("\n---\n").ok_or_else(|| DocumentError::wrong_format(&location))?;
+        if matter.kind() != Some(Kind::Yaml) {
+            return Err(DocumentError::missing_frontmatter(&location));
+        }
 
-        let frontmatter = yaml_serde::from_str::<F>(frontmatter)
-            .map_err(|err| DocumentError::yaml(&location, err))?;
+        let frontmatter = matter.yaml::<F>().map_err(|err| DocumentError::yaml(&location, err))?;
 
-        Ok(Self::new(location, frontmatter, body))
+        Ok(Self::new(location, frontmatter, matter.body()))
     }
 
     pub async fn write(&self) -> Result<(), DocumentError>
     where
         F: Serialize,
     {
-        let frontmatter =
+        let mut frontmatter =
             yaml_serde::to_string(&self.frontmatter).map_err(DocumentError::yaml_serialize)?;
+        if !frontmatter.ends_with('\n') {
+            frontmatter.push('\n');
+        }
 
-        let content = [DELIMITER, &frontmatter, DELIMITER, &self.body].join("\n");
+        let content = [DELIMITER, "\n", &frontmatter, DELIMITER, "\n", &self.body].concat();
         tokio::fs::write(&self.location, content)
             .await
             .map_err(|err| DocumentError::io(&self.location, err))?;
@@ -74,6 +77,12 @@ pub enum DocumentError {
         #[source]
         err: io::Error,
     },
+    #[error("{}: {err}", .file_path.display())]
+    Parse {
+        file_path: PathBuf,
+        #[source]
+        err: headmatter::Error,
+    },
     #[error("{}: invalid YAML frontmatter — {err}", .file_path.display())]
     Yaml {
         file_path: PathBuf,
@@ -83,13 +92,18 @@ pub enum DocumentError {
     #[error("failed to serialize frontmatter to YAML: {0}")]
     YamlSerialize(#[source] yaml_serde::Error),
     #[error("{}: missing YAML frontmatter — expected content wrapped in '---' delimiters", .file_path.display())]
-    WrongFormat { file_path: PathBuf },
+    MissingFrontmatter { file_path: PathBuf },
 }
 
 impl DocumentError {
     pub fn io(file_path: impl Into<PathBuf>, err: io::Error) -> Self {
         let file_path = file_path.into();
         Self::Io { file_path, err }
+    }
+
+    pub fn parse(file_path: impl Into<PathBuf>, err: headmatter::Error) -> Self {
+        let file_path = file_path.into();
+        Self::Parse { file_path, err }
     }
 
     pub fn yaml(file_path: impl Into<PathBuf>, err: yaml_serde::Error) -> Self {
@@ -101,8 +115,8 @@ impl DocumentError {
         Self::YamlSerialize(err)
     }
 
-    pub fn wrong_format(file_path: impl Into<PathBuf>) -> Self {
+    pub fn missing_frontmatter(file_path: impl Into<PathBuf>) -> Self {
         let file_path = file_path.into();
-        Self::WrongFormat { file_path }
+        Self::MissingFrontmatter { file_path }
     }
 }
