@@ -95,11 +95,9 @@ impl Pane {
         let button = match self {
             Self::Sessions => button
                 .track_focus(&host.sidebar_sessions_focus_handle)
-                .tooltip_with_action(self.tooltip(), &ShowSessionsSidebar::new(), None),
-            Self::Files => {
-                button.tooltip_with_action(self.tooltip(), &ShowFilesSidebar::new(), None)
-            },
-            Self::Git => button.tooltip_with_action(self.tooltip(), &ShowGitSidebar::new(), None),
+                .tooltip_with_action(self.tooltip(), &ShowSessionsSidebar, None),
+            Self::Files => button.tooltip_with_action(self.tooltip(), &ShowFilesSidebar, None),
+            Self::Git => button.tooltip_with_action(self.tooltip(), &ShowGitSidebar, None),
         };
         button.into_any_element()
     }

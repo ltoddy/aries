@@ -10,6 +10,7 @@ pub struct GlobalContext {
 struct Inner {
     home_dir: PathBuf,
     root_dir: PathBuf,
+    desktop_root_dir: PathBuf,
     memory_root_dir: PathBuf,
     worktree_dir: PathBuf,
     user: String,
@@ -21,7 +22,12 @@ impl Inner {
         let home_dir = std::env::home_dir().expect("failed to determine home directory");
 
         let root_dir = home_dir.join(".local").join("share").join("aries");
-        tokio::fs::create_dir_all(&root_dir).await.expect("failed to create Aries root directory");
+        tokio::fs::create_dir_all(&root_dir).await.expect("failed to create aries root directory");
+
+        let desktop_root_dir = home_dir.join(".local").join("share").join("aries-desktop");
+        tokio::fs::create_dir_all(&desktop_root_dir)
+            .await
+            .expect("failed to create aries-desktop root directory");
 
         let memory_root_dir = root_dir.join("projects");
         let worktree_dir = root_dir.join("worktrees");
@@ -30,7 +36,15 @@ impl Inner {
 
         let current_dir = std::env::current_dir().expect("failed to determine current directory");
 
-        Self { home_dir, root_dir, memory_root_dir, worktree_dir, user, current_dir }
+        Self {
+            home_dir,
+            root_dir,
+            desktop_root_dir,
+            memory_root_dir,
+            worktree_dir,
+            user,
+            current_dir,
+        }
     }
 }
 
@@ -45,6 +59,10 @@ impl GlobalContext {
 
     pub fn root_dir(&self) -> &Path {
         &self.inner.root_dir
+    }
+
+    pub fn desktop_root_dir(&self) -> &Path {
+        &self.inner.desktop_root_dir
     }
 
     pub fn memory_root_dir(&self) -> &Path {

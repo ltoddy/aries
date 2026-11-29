@@ -66,11 +66,11 @@ const DELETE: &str = if MACOS { "cmd-backspace" } else { "ctrl-backspace" };
 pub fn init(cx: &mut App) {
     let mut bindings = vec![
         KeyBinding::new(QUIT, Quit, None),
-        KeyBinding::new(OPEN_WORKSPACE, OpenWorkspace::new(), None),
+        KeyBinding::new(OPEN_WORKSPACE, OpenWorkspace, None),
         KeyBinding::new(TOGGLE_SIDEBAR, ToggleSidebar, None),
-        KeyBinding::new(SHOW_SESSIONS_SIDEBAR, ShowSessionsSidebar::new(), None),
-        KeyBinding::new(SHOW_FILES_SIDEBAR, ShowFilesSidebar::new(), None),
-        KeyBinding::new(SHOW_GIT_SIDEBAR, ShowGitSidebar::new(), None),
+        KeyBinding::new(SHOW_SESSIONS_SIDEBAR, ShowSessionsSidebar, None),
+        KeyBinding::new(SHOW_FILES_SIDEBAR, ShowFilesSidebar, None),
+        KeyBinding::new(SHOW_GIT_SIDEBAR, ShowGitSidebar, None),
         KeyBinding::new(CLOSE_TAB, CloseTab, None),
         KeyBinding::new(PREVIOUS_TAB, PreviousTab, None),
         KeyBinding::new(NEXT_TAB, NextTab, None),

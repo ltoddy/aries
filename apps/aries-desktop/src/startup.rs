@@ -81,11 +81,11 @@ fn install_menu(cx: &mut App) {
 
     cx.on_action(|_: &Hide, cx| cx.hide());
     cx.set_menus([Menu::new("Aries Desktop").items([
-        MenuItem::action("打开 Aries…", OpenWorkspace::new()),
+        MenuItem::action("打开 Aries…", OpenWorkspace),
         MenuItem::action("设置…", OpenSettings),
-        MenuItem::action("显示会话列表", ShowSessionsSidebar::new()),
-        MenuItem::action("显示文件树", ShowFilesSidebar::new()),
-        MenuItem::action("显示 Git 变更", ShowGitSidebar::new()),
+        MenuItem::action("显示会话列表", ShowSessionsSidebar),
+        MenuItem::action("显示文件树", ShowFilesSidebar),
+        MenuItem::action("显示 Git 变更", ShowGitSidebar),
         MenuItem::separator(),
         MenuItem::action("隐藏 Aries Desktop", Hide),
         MenuItem::separator(),
