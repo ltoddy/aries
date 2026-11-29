@@ -35,7 +35,9 @@ itertools = "0.15"
 jiff = "0.2"
 nanoid = "0.5"
 parking_lot = "0.13"
-prettytable = { package = "prettytable-rs", version = "0.10" }
+prettytable = { package = "prettytable-rs", version = "0.10", default-features = false, features = [
+    "win_crlf",
+] }
 regex-lite = "0.1"
 reqwest = "0.13"
 rig = { version = "0.47", default-features = false, features = [
@@ -52,7 +54,11 @@ git2 = "0.21"
 similar = "3.2"
 toml = "1.1"
 tracing = "0.1"
-tracing-subscriber = "0.3"
+tracing-subscriber = { version = "0.3", default-features = false, features = [
+    "registry",
+    "smallvec",
+    "tracing-log",
+] }
 yaml_serde = "0.10"
 url = "2.5"
 

@@ -25,7 +25,7 @@ aries-persistence = { version = "0.1.0", path = "../../crates/aries-persistence"
 aries-runtime = { version = "0.1.0", path = "../../crates/aries-runtime" }
 clap = { version = "4.6", features = ["derive"] }
 colored.workspace = true
-dialoguer = "0.12"
+dialoguer = { version = "0.12", default-features = false }
 ferris-says = "0.3"
 futures.workspace = true
 itertools.workspace = true
@@ -34,7 +34,7 @@ mimalloc = "0.1"
 nanoid.workspace = true
 prettytable.workspace = true
 rig.workspace = true
-rustyline = "19.0"
+rustyline = { version = "19.0", default-features = false, features = ["with-file-history"] }
 rustyline-derive = "0.13"
 serde_json.workspace = true
 thiserror.workspace = true
