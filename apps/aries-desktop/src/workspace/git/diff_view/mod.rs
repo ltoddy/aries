@@ -306,6 +306,7 @@ impl GitDiffView {
                 }
                 this.loading = false;
                 let spinner = std::mem::take(&mut this.spinner);
+                let mut changed = false;
                 match result {
                     Ok(result) => {
                         if let Some((patch, display_patch, files, model)) = result {
@@ -345,15 +346,22 @@ impl GitDiffView {
                             this.selected_count = 0;
                             this.selection_changed(cx);
                             this.update_search(cx);
+                            changed = true;
                         }
-                        this.error = None;
+                        changed |= this.error.take().is_some();
                     },
-                    Err(error) => this.error = Some(details(&error)),
+                    Err(error) => {
+                        let message = details(&error);
+                        changed |= this.error.as_deref() != Some(&message);
+                        this.error = Some(message);
+                    },
                 }
                 if std::mem::take(&mut this.pending) {
                     this.reload(spinner, cx);
                 }
-                cx.notify();
+                if changed {
+                    cx.notify();
+                }
             });
         }));
         if show_loading {

@@ -41,6 +41,7 @@ impl FileView {
                     this.refresh_from_disk(window, cx);
                     return;
                 }
+                let dirty = this.dirty;
                 if identity.is_some()
                     && this.watch_identity.as_ref().is_some_and(|watched| watched != &identity)
                 {
@@ -52,9 +53,10 @@ impl FileView {
                         .as_ref()
                         .is_some_and(|document| document.content != this.editor.read(cx).value());
                 }
+                let mut changed = this.dirty != dirty;
                 match result {
                     Ok(FileContent::Text(document)) => {
-                        this.refresh_error = None;
+                        changed |= this.refresh_error.take().is_some();
                         let disk_changed =
                             this.document.as_ref().is_none_or(|old| !old.same_original(&document));
                         if disk_changed || !this.is_ready() || !this.dirty {
@@ -63,6 +65,7 @@ impl FileView {
                                 this.editor.update(cx, |editor, cx| {
                                     update_editor(editor, document.content.clone(), window, cx);
                                 });
+                                changed = true;
                             }
                             if !this.is_ready() {
                                 let language = this
@@ -73,13 +76,16 @@ impl FileView {
                                     editor.set_highlighter(language, cx);
                                     editor.set_readonly(false, cx);
                                 });
+                                changed = true;
                             }
                             this.dirty = false;
-                            this.save_error = None;
-                            this.feedback = None;
+                            changed |= this.save_error.take().is_some();
+                            changed |= this.feedback.take().is_some();
                         }
                         this.document = Some(document);
-                        this.image = None;
+                        if this.image.take().is_some() {
+                            changed = true;
+                        }
                         this.state = FileLoadState::text();
                         this.status = EditorStatus::new(this.editor.read(cx));
                     },
@@ -95,12 +101,15 @@ impl FileView {
                         this.document = None;
                         this.image = Some(document);
                         this.state = FileLoadState::image();
+                        changed = true;
                     },
                     Err(error)
                         if matches!(&error, ReadFileError::Io(source) if source.kind() != std::io::ErrorKind::NotFound)
                             && (this.is_ready() || this.is_image()) =>
                     {
-                        this.refresh_error = Some(error.to_string());
+                        let message = error.to_string();
+                        changed |= this.refresh_error.as_deref() != Some(&message);
+                        this.refresh_error = Some(message);
                     },
                     Err(error) => {
                         this.refresh_error = None;
@@ -114,6 +123,7 @@ impl FileView {
                         this.document = None;
                         this.image = None;
                         this.state = FileLoadState::failed(error);
+                        changed = true;
                     },
                 }
                 if this.refresh_pending {
@@ -121,7 +131,9 @@ impl FileView {
                 } else if this.save_error.is_none() {
                     this.schedule_auto_save(window, cx);
                 }
-                cx.notify();
+                if changed {
+                    cx.notify();
+                }
             });
         }));
     }

@@ -1,8 +1,8 @@
 use gpui_kit::{AppContext, Context};
 
 use crate::error;
-use crate::workspace::files::file_tree::FileTree;
-use crate::workspace::git::{GitWatch, WATCH_DELAY, WatchError};
+use crate::workspace::files::file_tree::{FileTree, TREE_WATCH_DELAY};
+use crate::workspace::git::{GitWatch, WatchError};
 
 impl FileTree {
     pub fn start_watch(&mut self, cx: &mut Context<Self>) {
@@ -40,19 +40,19 @@ impl FileTree {
                 return;
             }
             while receiver.recv().await.is_ok() {
-                cx.background_executor().timer(WATCH_DELAY).await;
+                cx.background_executor().timer(TREE_WATCH_DELAY).await;
                 while receiver.try_recv().is_ok() {}
                 let (error, poisoned) = match watcher.take_error() {
                     Ok(error) => (error, false),
                     Err(error) => (Some(error), true),
                 };
-                let _ = watcher.take_paths();
+                let changed = watcher.take_paths();
                 if !this
                     .update(cx, |this, cx| {
                         if this.root != root {
                             return false;
                         }
-                        this.load(cx);
+                        this.refresh_paths(&changed, cx);
                         if let Some(error) = error {
                             this.report_watch_error(error, cx);
                         }

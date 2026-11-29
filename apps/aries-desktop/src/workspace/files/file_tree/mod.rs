@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{fs, io};
 
 use gpui_kit::assets::IconName;
@@ -34,6 +34,8 @@ mod watch;
 
 const SEARCH_RESULT_LIMIT: usize = 200;
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(150);
+const TREE_WATCH_DELAY: Duration = Duration::from_millis(150);
+const GIT_STATUS_DELAY: Duration = Duration::from_millis(500);
 
 gpui_kit::actions!(
     file_tree,
@@ -118,7 +120,7 @@ impl FileTreeError {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DiskEntry {
     path: PathBuf,
     directory: bool,
@@ -229,6 +231,16 @@ impl DirectoryStatus {
     fn failed(error: FileTreeError) -> Self {
         Self::Failed(error)
     }
+
+    fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Unloaded, Self::Unloaded)
+            | (Self::Loading, Self::Loading)
+            | (Self::Loaded, Self::Loaded) => true,
+            (Self::Failed(left), Self::Failed(right)) => left.to_string() == right.to_string(),
+            (Self::Unloaded | Self::Loading | Self::Loaded | Self::Failed(_), _) => false,
+        }
+    }
 }
 
 struct DirectoryContents {
@@ -239,6 +251,17 @@ struct DirectoryContents {
 impl DirectoryContents {
     fn new() -> Self {
         Self { entries: Vec::new(), status: DirectoryStatus::unloaded() }
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        if self.entries != other.entries {
+            return false;
+        }
+        if self.entries.is_empty() {
+            return self.status.same(&other.status);
+        }
+        !matches!(self.status, DirectoryStatus::Failed(_))
+            && !matches!(other.status, DirectoryStatus::Failed(_))
     }
 
     fn read(path: &Path, root: bool) -> Self {
@@ -414,6 +437,9 @@ pub struct FileTree {
     git_status: TreeGitStatus,
     git_error: Option<String>,
     git_task: Option<Task<()>>,
+    git_queued: bool,
+    git_pending: Option<Task<()>>,
+    git_refreshed: Option<Instant>,
     watch_task: Option<Task<()>>,
     watch_error: Option<String>,
     search: FileSearch,
@@ -431,6 +457,9 @@ pub struct FileTree {
     reveal_task: Option<Task<()>>,
     generation: u64,
     tasks: HashMap<PathBuf, Task<()>>,
+    pending_reads: usize,
+    dirty: bool,
+    requeue: HashSet<PathBuf>,
     focus: FocusHandle,
     _tree_subscription: Subscription,
     focus_subscription: Option<Subscription>,

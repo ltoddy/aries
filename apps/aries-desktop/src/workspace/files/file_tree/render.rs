@@ -215,12 +215,11 @@ pub fn build_items(
         })
         .collect();
     let status = match &contents.status {
-        DirectoryStatus::Unloaded => Some("等待加载目录".into()),
-        DirectoryStatus::Loading => Some("正在读取目录…".into()),
-        DirectoryStatus::Loaded if items.is_empty() => {
-            Some("没有可显示的条目（已过滤忽略项）".into())
+        DirectoryStatus::Unloaded => items.is_empty().then(|| "等待加载目录".into()),
+        DirectoryStatus::Loading => items.is_empty().then(|| "正在读取目录…".into()),
+        DirectoryStatus::Loaded => {
+            items.is_empty().then(|| "没有可显示的条目（已过滤忽略项）".into())
         },
-        DirectoryStatus::Loaded => None,
         DirectoryStatus::Failed(error) => Some(error.to_string()),
     };
     if let Some(status) = status {

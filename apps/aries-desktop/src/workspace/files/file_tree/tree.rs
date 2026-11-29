@@ -77,6 +77,9 @@ impl FileTree {
             git_status: TreeGitStatus::new(),
             git_error: None,
             git_task: None,
+            git_queued: false,
+            git_pending: None,
+            git_refreshed: None,
             watch_task: None,
             watch_error: None,
             search: FileSearch::new(input),
@@ -94,6 +97,9 @@ impl FileTree {
             reveal_task: None,
             generation: 0,
             tasks: HashMap::new(),
+            pending_reads: 0,
+            dirty: false,
+            requeue: HashSet::new(),
             focus: cx.focus_handle().tab_stop(true),
             _tree_subscription: tree_subscription,
             focus_subscription: None,
@@ -120,6 +126,14 @@ impl FileTree {
         self.cancel_reveal();
         self.reveal_error = None;
         self.state.update(cx, |state, cx| state.set_items(Vec::new(), cx));
+        self.tasks.clear();
+        self.pending_reads = 0;
+        self.dirty = false;
+        self.requeue.clear();
+        self.git_task = None;
+        self.git_queued = false;
+        self.git_pending = None;
+        self.git_refreshed = None;
         self.start_watch(cx);
         self.load(cx);
     }
@@ -136,11 +150,14 @@ impl FileTree {
             self.schedule_search(cx);
         }
         self.tasks.clear();
+        self.pending_reads = 0;
         self.reveal_task = None;
         if let Some(request) = self.pending_reveal.as_mut() {
             request.target = None;
         }
         self.reveal_error = None;
+        self.dirty = false;
+        self.requeue.clear();
         for contents in self.directories.values_mut() {
             contents.status = DirectoryStatus::unloaded();
         }
@@ -149,12 +166,78 @@ impl FileTree {
         self.rebuild(cx);
     }
 
-    pub fn request_directory(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let contents = self.directories.entry(path.clone()).or_insert_with(DirectoryContents::new);
-        if !matches!(contents.status, DirectoryStatus::Unloaded) {
+    pub fn refresh_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        self.remember_selection(cx);
+        self.refresh_git_status(cx);
+        let mut targets: Vec<PathBuf> = Vec::new();
+        for path in paths {
+            let path = map_root_path(path, &self.root, self.resolved_root.as_deref());
+            for target in [path.parent(), Some(path.as_path())].into_iter().flatten() {
+                if !target.starts_with(&self.root) {
+                    continue;
+                }
+                if target != self.root && !self.expanded.contains(target) {
+                    continue;
+                }
+                if !self.directories.contains_key(target)
+                    || targets.iter().any(|known| known == target)
+                {
+                    continue;
+                }
+                targets.push(target.to_owned());
+            }
+        }
+        for target in targets {
+            self.refresh_directory(target, cx);
+        }
+    }
+
+    pub fn refresh_git_status(&mut self, cx: &mut Context<Self>) {
+        let remaining = self
+            .git_refreshed
+            .map_or(Duration::ZERO, |at| GIT_STATUS_DELAY.saturating_sub(at.elapsed()));
+        if remaining.is_zero() {
+            self.load_git_status(cx);
             return;
         }
-        contents.status = DirectoryStatus::loading();
+        if self.git_pending.is_some() {
+            return;
+        }
+        self.git_pending = Some(cx.spawn(async move |view, cx| {
+            cx.background_executor().timer(remaining).await;
+            let _ = view.update(cx, |this, cx| {
+                this.git_pending = None;
+                this.load_git_status(cx);
+            });
+        }));
+    }
+
+    pub fn request_directory(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.spawn_read(path, false, cx);
+    }
+
+    pub fn refresh_directory(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.spawn_read(path, true, cx);
+    }
+
+    fn readable(&self, path: &Path, reload: bool) -> bool {
+        match self.directories.get(path) {
+            None => true,
+            Some(contents) if reload => !matches!(contents.status, DirectoryStatus::Loading),
+            Some(contents) => matches!(contents.status, DirectoryStatus::Unloaded),
+        }
+    }
+
+    fn spawn_read(&mut self, path: PathBuf, reload: bool, cx: &mut Context<Self>) {
+        if self.tasks.contains_key(&path) || !self.readable(&path, reload) {
+            if reload {
+                self.requeue.insert(path);
+            }
+            return;
+        }
+        self.directories.entry(path.clone()).or_insert_with(DirectoryContents::new).status =
+            DirectoryStatus::loading();
+        self.pending_reads += 1;
         let generation = self.generation;
         let root = path == self.root;
         let request_path = path.clone();
@@ -163,11 +246,12 @@ impl FileTree {
             let contents =
                 cx.background_spawn(async move { DirectoryContents::read(&read_path, root) }).await;
             let _ = view.update(cx, |this, cx| {
+                this.tasks.remove(&request_path);
+                this.pending_reads = this.pending_reads.saturating_sub(1);
                 if this.generation != generation {
                     return;
                 }
                 this.remember_selection(cx);
-                this.tasks.remove(&request_path);
                 let mut contents = contents;
                 if matches!(
                     contents.status,
@@ -179,13 +263,32 @@ impl FileTree {
                 {
                     contents.entries = std::mem::take(&mut previous.entries);
                 }
+                let changed = this
+                    .directories
+                    .get(&request_path)
+                    .is_none_or(|previous| !previous.same(&contents));
                 this.directories.insert(request_path, contents);
+                if changed {
+                    this.dirty = true;
+                }
                 this.request_expanded(cx);
                 this.advance_reveal(cx);
-                this.rebuild(cx);
+                this.flush(cx);
             });
         });
         self.tasks.insert(path, task);
+    }
+
+    fn flush(&mut self, cx: &mut Context<Self>) {
+        if self.pending_reads > 0 {
+            return;
+        }
+        if std::mem::take(&mut self.dirty) {
+            self.rebuild(cx);
+        }
+        for path in std::mem::take(&mut self.requeue) {
+            self.refresh_directory(path, cx);
+        }
     }
 
     pub fn request_expanded(&mut self, cx: &mut Context<Self>) {
@@ -222,6 +325,7 @@ impl FileTree {
     }
 
     pub fn rebuild(&mut self, cx: &mut Context<Self>) {
+        self.dirty = false;
         self.paths.clear();
         let items = if self.search.has_query() {
             let mut items: Vec<_> = self
@@ -268,6 +372,12 @@ impl FileTree {
     }
 
     pub fn load_git_status(&mut self, cx: &mut Context<Self>) {
+        self.git_refreshed = Some(Instant::now());
+        if self.git_task.is_some() {
+            self.git_queued = true;
+            return;
+        }
+        self.git_queued = false;
         let root = self.root.clone();
         let generation = self.generation;
         self.git_error = None;
@@ -278,23 +388,25 @@ impl FileTree {
                 })
                 .await;
             let _ = view.update(cx, |this, cx| {
-                if this.generation != generation {
-                    return;
-                }
                 this.git_task = None;
-                this.resolved_root = resolved;
-                this.current_file = this
-                    .current_file
-                    .take()
-                    .map(|path| map_root_path(&path, &this.root, this.resolved_root.as_deref()));
-                match status {
-                    Ok(status) => this.git_status = status,
-                    Err(error) => {
-                        this.git_status = TreeGitStatus::new();
-                        this.git_error = Some(format!("Git 状态读取失败：{error}。刷新可重试。"));
-                    },
+                if this.generation == generation {
+                    this.resolved_root = resolved;
+                    this.current_file = this.current_file.take().map(|path| {
+                        map_root_path(&path, &this.root, this.resolved_root.as_deref())
+                    });
+                    match status {
+                        Ok(status) => this.git_status = status,
+                        Err(error) => {
+                            this.git_status = TreeGitStatus::new();
+                            this.git_error =
+                                Some(format!("Git 状态读取失败：{error}。刷新可重试。"));
+                        },
+                    }
+                    cx.notify();
                 }
-                cx.notify();
+                if std::mem::take(&mut this.git_queued) {
+                    this.load_git_status(cx);
+                }
             });
         }));
     }
