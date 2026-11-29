@@ -1,7 +1,7 @@
 use rig::catalog::Catalog;
 use rig::providers::registry::{Format, ProviderId};
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct ContextWindow {
     pub context_window: u64,
 }

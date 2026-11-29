@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct BatchOutput {
     pub results: Vec<ToolOutput>,
 }
@@ -16,7 +16,7 @@ impl BatchOutput {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ToolOutput {
     success: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

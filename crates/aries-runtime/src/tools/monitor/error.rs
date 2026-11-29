@@ -1,6 +1,8 @@
+use thiserror::Error;
+
 use crate::tools::task::SpawnTaskError;
 
-#[derive(thiserror::Error, Debug)]
+#[derive(Debug, Error)]
 pub enum MonitorError {
     #[error(transparent)]
     SpawnTask(#[from] SpawnTaskError),

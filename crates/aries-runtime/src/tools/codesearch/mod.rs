@@ -26,20 +26,20 @@ impl CodeSearchTool {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 struct McpCodeRequestArgs {
     query: String,
     #[serde(rename = "tokensNum")]
     tokens_num: i32,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 struct McpCodeRequestParams {
     name: String,
     arguments: McpCodeRequestArgs,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 struct McpCodeRequest {
     jsonrpc: String,
     id: i32,
@@ -72,19 +72,19 @@ impl McpCodeRequest {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 struct McpCodeResponseContent {
     #[serde(rename = "type")]
     content_type: String,
     text: String,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 struct McpCodeResponseResult {
     content: Vec<McpCodeResponseContent>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 struct McpCodeResponse {
     jsonrpc: String,
     result: Option<McpCodeResponseResult>,

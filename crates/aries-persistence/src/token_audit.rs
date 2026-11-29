@@ -4,7 +4,7 @@ use toasty::codegen_support::List;
 use toasty::stmt::IntoExpr;
 
 // 用于记录节省了多少 token
-#[derive(Debug, Clone, toasty::Model)]
+#[derive(Clone, Debug, toasty::Model)]
 #[table = "token_audit"]
 pub struct TokenAudit {
     #[key]

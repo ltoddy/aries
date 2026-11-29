@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub enum HookDecision {
     Continue { contexts: VecDeque<String> },
     Terminate { reason: String },

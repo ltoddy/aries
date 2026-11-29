@@ -1,4 +1,6 @@
-#[derive(thiserror::Error, Debug)]
+use thiserror::Error;
+
+#[derive(Debug, Error)]
 pub enum BatchError {
     #[error("nested batch calls are not allowed")]
     NestedBatch,

@@ -10,7 +10,7 @@ use aries_extension::mcp::{McpDefinition, McpServerConfig};
 use serde_json::{Map, Value};
 use tracing::info;
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct McpServers(pub Vec<McpServer>);
 
 impl McpServers {

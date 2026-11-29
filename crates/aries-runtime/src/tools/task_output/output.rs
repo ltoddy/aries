@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::tools::task::{TaskKind, TaskSnapshot, TaskStatus};
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RetrievalStatus {
     NotReady,
@@ -20,7 +20,7 @@ impl Display for RetrievalStatus {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct TaskOutputOutput {
     pub retrieval_status: RetrievalStatus,
     pub task_id: String,

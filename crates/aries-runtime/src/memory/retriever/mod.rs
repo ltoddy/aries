@@ -16,7 +16,7 @@ const PREAMBLE: &str = include_str!("preamble.md");
 
 const MAX_SELECTED: usize = 5;
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 pub struct RetrievedMemories {
     pub file_names: Vec<String>,
 }

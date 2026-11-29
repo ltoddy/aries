@@ -1,6 +1,8 @@
+use thiserror::Error;
+
 use crate::tools::task::StopTaskError;
 
-#[derive(thiserror::Error, Debug)]
+#[derive(Debug, Error)]
 pub enum TaskStopError {
     #[error(transparent)]
     Stop(#[from] StopTaskError),

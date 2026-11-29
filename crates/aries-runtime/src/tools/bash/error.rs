@@ -1,8 +1,10 @@
 use std::path::PathBuf;
 
+use thiserror::Error;
+
 use crate::tools::task::SpawnTaskError;
 
-#[derive(thiserror::Error, Debug)]
+#[derive(Debug, Error)]
 pub enum BashError {
     #[error(
         "failed to execute command using shell '{shell}' in {cwd} for command {command:?}: {source}"

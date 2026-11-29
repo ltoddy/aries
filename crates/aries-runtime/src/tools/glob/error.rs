@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
-#[derive(thiserror::Error, Debug)]
+use thiserror::Error;
+
+#[derive(Debug, Error)]
 pub enum GlobError {
     #[error("invalid glob pattern {pattern:?}: {source}")]
     Pattern { pattern: String, source: globset::Error },

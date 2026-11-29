@@ -60,7 +60,7 @@ pub async fn execute_http_hook(
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub enum HttpHookOutcome {
     Empty,
     Text(String),

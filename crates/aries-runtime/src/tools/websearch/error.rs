@@ -1,6 +1,8 @@
+use thiserror::Error;
+
 use crate::tools::websearch::tavily::TavilyError;
 
-#[derive(thiserror::Error, Debug)]
+#[derive(Debug, Error)]
 pub enum WebSearchError {
     #[error("websearch tool is not configured: environment variable TAVILY_API_KEY is not set")]
     NotConfigured,

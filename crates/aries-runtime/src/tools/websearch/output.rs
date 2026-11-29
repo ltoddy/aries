@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SearchResult {
     pub title: String,
     pub url: String,
@@ -22,7 +22,7 @@ impl SearchResult {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct WebSearchOutput {
     pub query: String,
     pub results: Vec<SearchResult>,

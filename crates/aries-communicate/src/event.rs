@@ -2,7 +2,7 @@ use std::fmt;
 
 use rig::agent::MultiTurnStreamItem;
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub enum AgentEvent {
     Notification(String),
     StreamItem(Box<MultiTurnStreamItem>),
@@ -13,14 +13,14 @@ pub enum AgentEvent {
     SessionInfoUpdate { title: String, updated_at: String },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct SubagentUpdate {
     pub session_id: String,
     pub title: Option<String>,
     pub description: Option<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct SessionMessage {
     pub message_id: String,
     pub sender_session_id: String,
@@ -53,7 +53,7 @@ impl SessionMessage {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct SessionMessageChunk {
     pub message_id: String,
     pub content: MultiTurnStreamItem,
@@ -87,7 +87,7 @@ impl SubagentUpdate {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct Compaction {
     pub id: String,
     pub status: CompactionStatus,
@@ -107,7 +107,7 @@ impl Compaction {
     }
 }
 
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Clone, Copy, Debug, Default)]
 pub enum CompactionStatus {
     #[default]
     InProgress,

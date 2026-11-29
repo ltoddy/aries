@@ -9,7 +9,7 @@ use agent_client_protocol::{AcpAgentConfig, Error};
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
-use thiserror::Error as ThisError;
+use thiserror::Error;
 
 use crate::acp::{Bridge, Command, DeletionReport, Event, Permission};
 use crate::workspace::conversation::Composer;
@@ -331,7 +331,7 @@ impl Execution {
     }
 }
 
-#[derive(Debug, ThisError)]
+#[derive(Debug, Error)]
 enum SelectDirectoryError {
     #[error("等待目录选择结果失败")]
     Wait { source: Box<dyn std::error::Error + Send + Sync> },
@@ -355,7 +355,7 @@ impl SelectDirectoryError {
     }
 }
 
-#[derive(Debug, ThisError)]
+#[derive(Debug, Error)]
 enum ValidateDirectoryError {
     #[error("无法解析目录 {}", path.display())]
     Canonicalize { path: PathBuf, source: std::io::Error },

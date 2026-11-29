@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 const NOTICE: &str = "<system-reminder>File truncated; more lines follow. Use offset/limit to continue reading.</system-reminder>";
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ReadOutput {
     pub content: String,
     #[serde(default)]

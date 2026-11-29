@@ -4,7 +4,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct TavilyClient {
     api_key: String,
     http_client: Result<reqwest::Client, Arc<reqwest::Error>>,

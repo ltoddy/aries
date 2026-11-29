@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tracing::info;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct HooksDefinition {
     pub location: PathBuf,
     pub description: Option<String>,
@@ -47,7 +47,7 @@ impl HooksDefinition {
         let file_path = file_path.into();
         info!("Parsing hooks file: {}", file_path.display());
 
-        #[derive(Debug, Clone, Deserialize, Serialize)]
+        #[derive(Clone, Debug, Deserialize, Serialize)]
         struct Definition {
             pub description: Option<String>,
             pub hooks: HooksSettings,
@@ -60,11 +60,11 @@ impl HooksDefinition {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(transparent)]
 pub struct HooksSettings(pub HashMap<HookEvent, Vec<HookMatcher>>);
 
-#[derive(Debug, Clone, Copy, Hash, Eq, PartialOrd, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, PartialOrd, Serialize)]
 pub enum HookEvent {
     /// Fires when a session starts.
     SessionStart,
@@ -178,7 +178,7 @@ pub enum HookEvent {
     SessionEnd,
 }
 
-#[derive(Default, Debug, Clone, PartialEq, Eq, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ShellType {
     #[default]
@@ -199,7 +199,7 @@ impl ShellType {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum HookCommand {
     Command(BashCommandHook),
@@ -208,7 +208,7 @@ pub enum HookCommand {
     Http(HttpHook),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct BashCommandHook {
     /// 要执行的 shell 命令
     pub command: String,
@@ -242,7 +242,7 @@ pub struct BashCommandHook {
     pub async_rewake: Option<bool>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PromptHook {
     /// 用 LLM 评估的 Prompt，可使用 $ARGUMENTS 占位符
     pub prompt: String,
@@ -265,7 +265,7 @@ pub struct PromptHook {
 }
 
 // 目前处于试验阶段, 先不添加
-// #[derive(Debug, Clone, Serialize, Deserialize)]
+// #[derive(Clone, Debug, Deserialize, Serialize)]
 // pub struct AgentHook {
 //     /// 描述要验证什么的 Prompt
 //     pub prompt: String,
@@ -287,7 +287,7 @@ pub struct PromptHook {
 //     pub once: Option<bool>,
 // }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct HttpHook {
     /// POST 目标 URL
     pub url: String,
@@ -313,7 +313,7 @@ pub struct HttpHook {
     pub once: Option<bool>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct HookMatcher {
     /// 匹配模式，例如工具名 "Write"、"Bash"
     #[serde(default, skip_serializing_if = "Option::is_none")]

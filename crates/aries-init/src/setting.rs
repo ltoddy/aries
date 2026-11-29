@@ -39,7 +39,7 @@ impl SettingError {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct SettingLoader {
     file_path: PathBuf,
 }
@@ -81,7 +81,7 @@ impl SettingLoader {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Setting {
     #[serde(default = "default_nickname")]
@@ -172,7 +172,7 @@ impl Setting {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub enum ModelConfig {
     #[serde(rename = "azure")]
     Azure(Azure),
@@ -252,7 +252,7 @@ impl ModelConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 pub enum Provider {
     Azure,
     DeepSeek,

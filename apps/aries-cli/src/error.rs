@@ -4,8 +4,9 @@ use aries_init::SettingError;
 use aries_runtime::agent::AriesError;
 use aries_runtime::registry::RegistryError;
 use rustyline::error::ReadlineError;
+use thiserror::Error;
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum Error {
     #[error(transparent)]
     Setting(SettingError),

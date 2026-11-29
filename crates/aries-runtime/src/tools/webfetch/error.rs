@@ -1,4 +1,6 @@
-#[derive(thiserror::Error, Debug)]
+use thiserror::Error;
+
+#[derive(Debug, Error)]
 pub enum WebFetchError {
     #[error(
         "failed to create Firecrawl client for api url {api_url:?}; check FIRECRAWL_API_URL and FIRECRAWL_API_KEY: {source}"

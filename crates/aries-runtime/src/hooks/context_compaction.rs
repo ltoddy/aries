@@ -9,7 +9,7 @@ const MICRO_COMPACT_KEEP_MESSAGES_AT_70_PERCENT: usize = 20;
 const MICRO_COMPACT_KEEP_MESSAGES_AT_65_PERCENT: usize = 25;
 const MICRO_COMPACT_KEEP_MESSAGES_AT_60_PERCENT: usize = 30;
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct ContextCompactionHook {
     window: ContextWindow,
 }

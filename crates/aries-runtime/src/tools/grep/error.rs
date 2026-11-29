@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
-#[derive(thiserror::Error, Debug)]
+use thiserror::Error;
+
+#[derive(Debug, Error)]
 pub enum GrepError {
     #[error("invalid regex pattern {pattern:?}: {source}")]
     Regex { pattern: String, source: grep_regex::Error },

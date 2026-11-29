@@ -1,7 +1,9 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, thiserror::Error)]
+use thiserror::Error;
+
+#[derive(Debug, Error)]
 pub enum PetError {
     #[error("无法访问宠物文件 {}", path.display())]
     Io { path: PathBuf, source: io::Error },

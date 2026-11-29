@@ -6,7 +6,7 @@ use rig::completion::Message;
 use tokio::sync::RwLock;
 use tracing::error;
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct ChatContext {
     history: Arc<RwLock<Vec<Message>>>,
     file_path: PathBuf,

@@ -5,7 +5,7 @@ use std::time::Duration;
 use rig::completion::PromptError;
 use thiserror::Error;
 
-#[derive(Debug, Clone, Error)]
+#[derive(Clone, Debug, Error)]
 pub enum CompactionError {
     #[error(
         "压缩处于冷却期（已连续失败 {consecutive_failures} 次），约 {wait:?} 后重试，本次跳过。"

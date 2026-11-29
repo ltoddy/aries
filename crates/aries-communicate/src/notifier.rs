@@ -4,7 +4,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use crate::event::{SessionMessage, SessionMessageChunk};
 use crate::{AgentEvent, Compaction, CompactionStatus, SubagentUpdate};
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Debug)]
 pub struct Notifier {
     sender: UnboundedSender<AgentEvent>,
 }

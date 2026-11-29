@@ -8,6 +8,7 @@ use aries_proto::{
     GetTodayTokenUsageResponse, ListTokenUsagesRequest, ListTokenUsagesResponse,
 };
 use gpui_kit::{App, Global};
+use thiserror::Error;
 use tokio::runtime::{Handle, Runtime};
 use tokio::time;
 use tonic::transport::{Channel, Endpoint};
@@ -16,7 +17,7 @@ use crate::error;
 
 const CONNECT_RETRY_DELAY: Duration = Duration::from_millis(50);
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum IpcError {
     #[error("无法连接本地 IPC 服务")]
     Endpoint { source: tonic::transport::Error },

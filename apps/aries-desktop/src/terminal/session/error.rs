@@ -1,6 +1,8 @@
+use thiserror::Error;
+
 use crate::terminal::session::*;
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum StartError {
     #[error(transparent)]
     InvalidDimensions(#[from] InvalidDimensions),
@@ -14,7 +16,7 @@ impl StartError {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum WriteError {
     #[error("终端输入不能超过 64 KiB（当前为 {size} 字节）")]
     TooLarge { size: usize },
@@ -43,7 +45,7 @@ impl WriteError {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum ResizeError {
     #[error(transparent)]
     InvalidDimensions(#[from] InvalidDimensions),
@@ -62,7 +64,7 @@ impl ResizeError {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum WorkerError {
     #[cfg(not(unix))]
     #[error("terminal PTY worker currently requires Unix")]

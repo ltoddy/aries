@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::tools::task::{TaskKind, TaskSnapshot, TaskStatus};
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct TaskStopOutput {
     pub task_id: String,
     pub task_type: TaskKind,

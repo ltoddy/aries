@@ -2,7 +2,7 @@ use jiff::Timestamp;
 use toasty::Db;
 use toasty::stmt::{IntoExpr, List};
 
-#[derive(Debug, Clone, toasty::Model)]
+#[derive(Clone, Debug, toasty::Model)]
 #[table = "tool_calls"]
 pub struct ToolCall {
     #[key]

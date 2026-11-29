@@ -7,7 +7,7 @@ use crate::hook::input::common::Effort;
 
 const HOOK_EVENT_NAME: &str = "SubagentStop";
 
-#[derive(Debug, Default, Clone, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct SubagentStopHookInput {
     pub session_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]

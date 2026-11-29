@@ -1,7 +1,8 @@
 use agent_client_protocol::Error;
+use thiserror::Error;
 use tokio::time::error::Elapsed;
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 pub enum RequestError {
     #[error(transparent)]
     Protocol(#[from] Error),

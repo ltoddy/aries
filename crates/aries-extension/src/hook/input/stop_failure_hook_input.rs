@@ -6,7 +6,7 @@ use crate::hook::input::HookInput;
 
 const HOOK_EVENT_NAME: &str = "StopFailure";
 
-#[derive(Debug, Default, Clone, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct StopFailureHookInput {
     pub session_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]

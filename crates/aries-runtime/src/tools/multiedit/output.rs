@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::tools::diff;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct MultiEditOutput {
     #[serde(rename = "type")]
     pub kind: WriteKind,
@@ -63,7 +63,7 @@ impl MultiEditOutput {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WriteKind {
     Create,
