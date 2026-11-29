@@ -107,7 +107,7 @@ async fn rejects_frontmatter_not_at_start_of_file() {
 
     let result = FrontmatterDocument::<Value>::read(&file_path).await;
 
-    assert!(matches!(result, Err(DocumentError::WrongFormat { file_path: _ })));
+    assert!(matches!(result, Err(DocumentError::MissingFrontmatter { file_path: _ })));
 }
 
 #[tokio::test]
@@ -116,7 +116,7 @@ async fn rejects_missing_closing_delimiter() {
 
     let result = FrontmatterDocument::<Value>::read(&file_path).await;
 
-    assert!(matches!(result, Err(DocumentError::WrongFormat { file_path: _ })));
+    assert!(matches!(result, Err(DocumentError::Parse { file_path: _, err: _ })));
 }
 
 #[tokio::test]

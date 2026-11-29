@@ -11,6 +11,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
+headmatter.workspace = true
 ignore.workspace = true
 parking_lot.workspace = true
 serde = { workspace = true, features = ["derive"] }
