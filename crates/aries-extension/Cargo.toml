@@ -13,6 +13,7 @@ categories.workspace = true
 [dependencies]
 aries-filesystem = { version = "0.1.0", path = "../aries-filesystem" }
 futures.workspace = true
+headmatter.workspace = true
 http.workspace = true
 itertools.workspace = true
 regex-lite.workspace = true

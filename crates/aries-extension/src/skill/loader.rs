@@ -1,7 +1,6 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use aries_filesystem::document::FrontmatterDocument;
 use aries_filesystem::walk::walk_dirs;
 use futures::stream::{self, StreamExt};
 use itertools::Itertools;
@@ -46,8 +45,11 @@ impl SkillsLoader {
             .collect::<Vec<_>>();
 
         let skills = stream::iter(file_paths)
-            .filter_map(|file_path| async move { FrontmatterDocument::read(file_path).await.ok() })
-            .map(|doc| SkillDefinition::new(doc.location, doc.frontmatter, doc.body))
+            .filter_map(|file_path| async move { headmatter::read(file_path).await.ok() })
+            .map(|document| {
+                let (location, frontmatter, body) = document.into_parts();
+                SkillDefinition::new(location, frontmatter, body)
+            })
             .collect::<Vec<_>>()
             .await;
 

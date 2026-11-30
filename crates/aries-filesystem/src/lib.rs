@@ -1,4 +1,3 @@
-pub mod document;
 #[cfg(test)]
 mod tests;
 pub mod walk;
