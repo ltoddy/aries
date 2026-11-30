@@ -63,7 +63,7 @@ impl Execution {
                 }
                 self.conversation.end_segment();
                 for notification in std::mem::take(&mut self.pending_updates) {
-                    self.receive_update(ui, notification);
+                    self.receive_update(ui, notification, cx);
                 }
                 if let Some(options) = response.config_options {
                     self.conversation.set_config_options(options);
@@ -97,7 +97,7 @@ impl Execution {
                 {
                     self.pending_updates.push(*notification);
                 } else {
-                    self.receive_update(ui, *notification);
+                    self.receive_update(ui, *notification, cx);
                 }
             },
             Event::Permission(permission) => {
@@ -156,7 +156,12 @@ impl Execution {
         cx.notify();
     }
 
-    fn receive_update(&mut self, ui: &mut SessionParts<'_>, notification: SessionNotification) {
+    fn receive_update(
+        &mut self,
+        ui: &mut SessionParts<'_>,
+        notification: SessionNotification,
+        cx: &mut App,
+    ) {
         if self.session_id.as_ref() != Some(&notification.session_id) {
             return;
         }
@@ -175,7 +180,7 @@ impl Execution {
                 ui.timeline.list().remeasure_items(index..index + 1);
             }
             ui.timeline.cache_message_images(index, &self.conversation);
-            ui.timeline.cache_tool_diffs(index, &self.conversation);
+            ui.timeline.cache_tool_diffs(index, &self.conversation, cx);
         }
     }
 }

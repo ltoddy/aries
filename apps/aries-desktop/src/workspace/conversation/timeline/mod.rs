@@ -45,7 +45,6 @@ pub struct Timeline {
     markdown: HashMap<usize, Entity<TextViewState>>,
     expanded_thoughts: HashSet<usize>,
     collapsed_streaming_thoughts: HashSet<usize>,
-    expanded_diffs: HashSet<(usize, usize)>,
     expanded_subagents: HashSet<SessionId>,
     idle_subagents: HashSet<SessionId>,
     images: MessageImages,
@@ -65,7 +64,6 @@ impl Timeline {
             markdown: HashMap::new(),
             expanded_thoughts: HashSet::new(),
             collapsed_streaming_thoughts: HashSet::new(),
-            expanded_diffs: HashSet::new(),
             expanded_subagents: HashSet::new(),
             idle_subagents: HashSet::new(),
             images: MessageImages::new(),
@@ -79,7 +77,6 @@ impl Timeline {
         self.markdown.clear();
         self.expanded_thoughts.clear();
         self.collapsed_streaming_thoughts.clear();
-        self.expanded_diffs.clear();
         self.expanded_subagents.clear();
         self.idle_subagents.clear();
         self.tool_diffs.clear();
@@ -93,11 +90,11 @@ impl Timeline {
     pub fn rebuild_images(&mut self) {
         self.images.rebuild_images();
     }
-    pub fn cache_tool_diffs(&mut self, index: usize, conversation: &Conversation) {
-        self.tool_diffs.cache_tool_diffs(index, conversation);
+    pub fn cache_tool_diffs(&mut self, index: usize, conversation: &Conversation, cx: &mut App) {
+        self.tool_diffs.cache_tool_diffs(index, conversation, cx);
     }
-    pub fn rebuild_tool_diffs(&mut self, conversation: &Conversation) {
-        self.tool_diffs.rebuild_tool_diffs(conversation);
+    pub fn rebuild_tool_diffs(&mut self, conversation: &Conversation, cx: &mut App) {
+        self.tool_diffs.rebuild_tool_diffs(conversation, cx);
     }
     pub fn toggle_thought(&mut self, index: usize, conversation: &Conversation) {
         let toggled = if conversation.is_streaming(index) {
@@ -109,9 +106,10 @@ impl Timeline {
             toggled.insert(index);
         }
     }
-    pub fn toggle_diff(&mut self, index: usize, content_index: usize) {
-        if !self.expanded_diffs.remove(&(index, content_index)) {
-            self.expanded_diffs.insert((index, content_index));
+    pub fn toggle_diff(&mut self, index: usize, content_index: usize, cx: &mut App) {
+        self.tool_diffs.toggle(index, content_index, cx);
+        if index < self.list.item_count() {
+            self.list.remeasure_items(index..index + 1);
         }
     }
     pub fn sync_subagent(&mut self, subagent: &SubagentState) {

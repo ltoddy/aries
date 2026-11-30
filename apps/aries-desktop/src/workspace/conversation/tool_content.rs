@@ -5,21 +5,20 @@ use std::path::{Path, PathBuf};
 use agent_client_protocol::v1::schema::{SessionUpdate, ToolCallContent, ToolCallLocation};
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::text::TextView;
+use gpui_kit::component::diff::{DiffFile, DiffMode, DiffState};
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::copy::copy_button;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::attachment::{Attachment, resource_uri};
 use crate::workspace::conversation::model::Conversation;
 use crate::workspace::conversation::model::tool_call::ToolCallState;
-use crate::workspace::conversation::text::{
-    DisclosureChevron, code_block_actions, file_button, link_handler, single_line,
-};
+use crate::workspace::conversation::text::{DisclosureChevron, file_button, single_line};
+use crate::workspace::diff::diff_body;
 use crate::workspace::files::OpenFile;
 use crate::workspace::settings::palette::Palette;
-use crate::workspace::settings::typography;
 
 #[derive(IntoElement)]
 struct ToolContent {
@@ -90,18 +89,66 @@ impl RenderOnce for ToolContent {
     }
 }
 
-enum DiffContent {
-    Markdown(SharedString),
-    Path(String),
+enum ToolDiffPreview {
+    Diff { state: Entity<DiffState>, rows: usize, _subscription: Subscription },
+    Unavailable,
 }
 
-impl DiffContent {
-    fn markdown(text: SharedString) -> Self {
-        Self::Markdown(text)
+impl ToolDiffPreview {
+    fn new(patch: &str, cx: &mut Context<Self>) -> Self {
+        let Ok(files) = DiffFile::parse(patch) else {
+            return Self::Unavailable;
+        };
+        if files.is_empty() {
+            return Self::Unavailable;
+        }
+        let rows = patch.lines().skip(3).count();
+        let state = cx.new(|cx| DiffState::new(files, cx).with_mode(DiffMode::Unified));
+        let subscription = cx.observe(&state, |_, _, cx| cx.notify());
+        Self::Diff { state, rows, _subscription: subscription }
+    }
+}
+
+impl Render for ToolDiffPreview {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        match self {
+            Self::Diff { state, rows, .. } => {
+                let row_height = f32::from(cx.theme().mono_font_size) / 10.;
+                diff_body(state)
+                    .w_full()
+                    .h(rems((*rows as f32 * row_height + 0.5).clamp(3., 24.)))
+                    .into_any_element()
+            },
+            Self::Unavailable => div()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child("无法预览改动，可复制补丁查看")
+                .into_any_element(),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct ToolPatch {
+    text: SharedString,
+    preview: Option<Entity<ToolDiffPreview>>,
+}
+
+impl ToolPatch {
+    fn new(text: String) -> Self {
+        Self { text: text.into(), preview: None }
     }
 
-    fn path(path: String) -> Self {
-        Self::Path(path)
+    fn toggle(&mut self, cx: &mut App) {
+        if self.preview.is_some() {
+            self.preview = None;
+        } else {
+            self.expand(cx);
+        }
+    }
+
+    fn expand(&mut self, cx: &mut App) {
+        self.preview = Some(cx.new(|cx| ToolDiffPreview::new(&self.text, cx)));
     }
 }
 
@@ -110,9 +157,8 @@ struct ToolDiff {
     id: SharedString,
     index: usize,
     content_index: usize,
-    content: DiffContent,
+    patch: Option<ToolPatch>,
     path: PathBuf,
-    expanded: bool,
     session: WeakEntity<SessionView>,
     line: Option<NonZeroUsize>,
 }
@@ -122,12 +168,11 @@ impl ToolDiff {
         id: SharedString,
         index: usize,
         content_index: usize,
-        content: DiffContent,
+        patch: Option<ToolPatch>,
         path: PathBuf,
-        expanded: bool,
         session: WeakEntity<SessionView>,
     ) -> Self {
-        Self { id, index, content_index, content, path, expanded, session, line: None }
+        Self { id, index, content_index, patch, path, session, line: None }
     }
 
     fn with_line(mut self, line: Option<NonZeroUsize>) -> Self {
@@ -138,7 +183,7 @@ impl ToolDiff {
 
 impl RenderOnce for ToolDiff {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, index, content_index, content, path, expanded, session, line } = self;
+        let Self { id, index, content_index, patch, path, session, line } = self;
         let target = session.upgrade().and_then(|session| {
             (!path.as_os_str().is_empty()).then(|| {
                 OpenFile::new(session.read(cx).execution().directory().to_owned(), path.clone())
@@ -156,11 +201,13 @@ impl RenderOnce for ToolDiff {
                 session.clone(),
             )
         });
-        let (markdown, label) = match content {
-            DiffContent::Markdown(markdown) => (Some(markdown), None),
-            DiffContent::Path(path) => (None, Some(path)),
-        };
-        let toggle = markdown.as_ref().map(|_| {
+        let preview = patch.as_ref().and_then(|patch| patch.preview.clone());
+        let copy = preview.as_ref().zip(patch.as_ref()).map(|(_, patch)| {
+            copy_button(SharedString::from(format!("{id}:copy")), patch.text.clone(), "复制补丁")
+                .xsmall()
+        });
+        let expanded = preview.is_some();
+        let toggle = patch.as_ref().map(|_| {
             let view = session.clone();
             Button::new(SharedString::from(format!("{id}:toggle")))
                 .ghost()
@@ -170,32 +217,15 @@ impl RenderOnce for ToolDiff {
                 .on_click(move |_, _, cx| {
                     let _ = view.update(cx, |session, cx| {
                         session.with_timeline(|timeline, _, _| {
-                            timeline.toggle_diff(index, content_index);
+                            timeline.toggle_diff(index, content_index, cx);
                         });
                         cx.notify();
                     });
                 })
                 .child(DisclosureChevron::new(id.clone(), expanded))
         });
-        let body = match (markdown, expanded) {
-            (Some(markdown), true) => Some(
-                TextView::markdown(id.clone(), markdown)
-                    .w_full()
-                    .min_w_0()
-                    .map(typography::style_markdown)
-                    .selectable(true)
-                    .scrollable(false)
-                    .on_link_click(link_handler(session))
-                    .code_block_actions(move |code_block, _window, cx| {
-                        code_block_actions(id.clone(), code_block, cx.theme().muted_foreground)
-                    })
-                    .into_any_element(),
-            ),
-            (None, _) => label
-                .filter(|_| button.is_none())
-                .map(|path| SelectableText::new(id, path).into_any_element()),
-            _ => None,
-        };
+        let label =
+            button.is_none().then(|| SelectableText::new(id, single_line(path.to_string_lossy())));
         div()
             .w_full()
             .min_w_0()
@@ -211,14 +241,16 @@ impl RenderOnce for ToolDiff {
                     .items_center()
                     .gap_1()
                     .children(toggle)
-                    .children(button),
+                    .children(button)
+                    .children(label)
+                    .children(copy),
             )
-            .children(body)
+            .children(preview)
     }
 }
 
 pub struct ToolDiffs {
-    patches: HashMap<(usize, usize), SharedString>,
+    patches: HashMap<usize, HashMap<usize, ToolPatch>>,
 }
 impl ToolDiffs {
     pub fn new() -> Self {
@@ -228,48 +260,58 @@ impl ToolDiffs {
         self.patches.clear();
     }
 
-    pub fn cache_tool_diffs(&mut self, index: usize, conversation: &Conversation) {
+    pub fn toggle(&mut self, index: usize, content_index: usize, cx: &mut App) {
+        if let Some(patch) =
+            self.patches.get_mut(&index).and_then(|patches| patches.get_mut(&content_index))
+        {
+            patch.toggle(cx);
+        }
+    }
+
+    pub fn cache_tool_diffs(&mut self, index: usize, conversation: &Conversation, cx: &mut App) {
         let message = &conversation.messages()[index];
-        let Some(_) = message.tool_call() else {
+        let Some(tool) = message.tool_call() else {
             return;
         };
         if matches!(message.updates().last().map(|update| &update.update), Some(SessionUpdate::ToolCallUpdate(update)) if update.fields.content.is_none())
         {
             return;
         }
-        self.build_tool_diffs(index, conversation);
+        self.build_tool_diffs(index, tool, cx);
     }
 
-    pub fn rebuild_tool_diffs(&mut self, conversation: &Conversation) {
+    pub fn rebuild_tool_diffs(&mut self, conversation: &Conversation, cx: &mut App) {
         self.patches.clear();
-        for index in 0..conversation.messages().len() {
-            self.build_tool_diffs(index, conversation);
+        for (index, message) in conversation.messages().iter().enumerate() {
+            if let Some(tool) = message.tool_call() {
+                self.build_tool_diffs(index, tool, cx);
+            }
         }
     }
 
-    fn build_tool_diffs(&mut self, index: usize, conversation: &Conversation) {
-        let Some(tool) = conversation.messages()[index].tool_call() else {
-            return;
-        };
-        self.patches.retain(|(message, _), _| *message != index);
+    fn build_tool_diffs(&mut self, index: usize, tool: &ToolCallState, cx: &mut App) {
+        let mut previous = self.patches.remove(&index).unwrap_or_default();
+        let mut patches = HashMap::new();
         for (content_index, content) in tool.call().content.iter().enumerate() {
-            if let ToolCallContent::Diff(diff) = content {
-                let old = diff.old_text.as_deref().unwrap_or_default();
-                let new = &diff.new_text;
-                let path = diff.path.to_string_lossy().replace(['\n', '\r', '\t'], " ");
-                let patch = similar::TextDiff::configure()
-                    .timeout(std::time::Duration::from_millis(100))
-                    .diff_lines(old, new)
-                    .unified_diff()
-                    .context_radius(3)
-                    .header(if diff.old_text.is_some() { &path } else { "/dev/null" }, &path)
-                    .to_string();
-                if !patch.is_empty() {
-                    let markdown =
-                        format!("`````diff\ndiff --git a/{path} b/{path}\n{patch}\n`````");
-                    self.patches.insert((index, content_index), SharedString::from(markdown));
-                }
-            }
+            let ToolCallContent::Diff(diff) = content else { continue };
+            let Some(text) = unified_patch(&diff.path, diff.old_text.as_deref(), &diff.new_text)
+            else {
+                continue;
+            };
+            let patch = match previous.remove(&content_index) {
+                Some(previous) if previous.text.as_str() == text => previous,
+                previous => {
+                    let mut patch = ToolPatch::new(text);
+                    if previous.is_some_and(|previous| previous.preview.is_some()) {
+                        patch.expand(cx);
+                    }
+                    patch
+                },
+            };
+            patches.insert(content_index, patch);
+        }
+        if !patches.is_empty() {
+            self.patches.insert(index, patches);
         }
     }
 
@@ -279,8 +321,8 @@ impl ToolDiffs {
         tool: &ToolCallState,
         p: Palette,
         session: WeakEntity<SessionView>,
-        expanded: &HashSet<(usize, usize)>,
     ) -> AnyElement {
+        let patches = self.patches.get(&index);
         let diff_paths: HashSet<&Path> = tool
             .call()
             .content
@@ -319,15 +361,8 @@ impl ToolDiffs {
                         SharedString::from(format!("tool-content:{index}:{content_index}")),
                         index,
                         content_index,
-                        self.patches
-                            .get(&(index, content_index))
-                            .cloned()
-                            .map(DiffContent::markdown)
-                            .unwrap_or_else(|| {
-                                DiffContent::path(diff.path.to_string_lossy().into_owned())
-                            }),
+                        patches.and_then(|patches| patches.get(&content_index)).cloned(),
                         diff.path.clone(),
-                        expanded.contains(&(index, content_index)),
                         session.clone(),
                     )
                     .with_line(line)
@@ -344,4 +379,25 @@ impl ToolDiffs {
             .collect();
         ToolContent::new(index, entries, locations, session, p).into_any_element()
     }
+}
+
+fn unified_patch(path: &Path, old: Option<&str>, new: &str) -> Option<String> {
+    let path = path
+        .to_string_lossy()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+        .replace('\t', "\\t");
+    let original = format!("\"a/{path}\"");
+    let modified = format!("\"b/{path}\"");
+    let patch = similar::TextDiff::configure()
+        .timeout(std::time::Duration::from_millis(100))
+        .diff_lines(old.unwrap_or_default(), new)
+        .unified_diff()
+        .context_radius(3)
+        .header(if old.is_some() { &original } else { "/dev/null" }, &modified)
+        .missing_newline_hint(false)
+        .to_string();
+    (!patch.is_empty()).then(|| format!("diff --git {original} {modified}\n{patch}"))
 }

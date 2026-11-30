@@ -1,8 +1,7 @@
-use gpui_kit::component::diff::{
-    DiffChangeIndicator, DiffGutterMarker, DiffHoverHighlight, DiffHunkSeparator,
-};
+use gpui_kit::component::diff::DiffGutterMarker;
 
 use crate::copy::copy_button;
+use crate::workspace::diff::diff_body;
 use crate::workspace::git::diff_patch::ChangeBlock;
 use crate::workspace::git::diff_view::*;
 
@@ -254,11 +253,7 @@ impl Render for GitDiffView {
             let click_view = view.clone();
             let markers = self.change_markers(cx);
             let marked = !markers.is_empty();
-            let mut diff = Diff::new(&self.state)
-                .header_visible(false)
-                .hunk_separator(DiffHunkSeparator::LineInfo)
-                .change_indicator(DiffChangeIndicator::Bars)
-                .hover_highlight(DiffHoverHighlight::Line)
+            let mut diff = diff_body(&self.state)
                 .gutter_markers(markers)
                 .decorations(self.decorations.clone())
                 .on_line_click(move |position, _, _, cx| {

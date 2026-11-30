@@ -146,7 +146,7 @@ impl Execution {
                 self.tokens = tokens;
                 ui.composer.restore_draft(draft, window, cx);
                 ui.timeline.rebuild_images();
-                ui.timeline.rebuild_tool_diffs(&self.conversation);
+                ui.timeline.rebuild_tool_diffs(&self.conversation, cx);
                 for message in self.conversation.messages() {
                     if let Some(subagent) = message.subagent() {
                         ui.timeline.sync_subagent(subagent);
