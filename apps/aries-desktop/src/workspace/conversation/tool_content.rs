@@ -3,11 +3,10 @@ use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
 use agent_client_protocol::v1::schema::{SessionUpdate, ToolCallContent, ToolCallLocation};
-use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::text::TextView;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
+use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -16,7 +15,7 @@ use crate::workspace::conversation::attachment::{Attachment, resource_uri};
 use crate::workspace::conversation::model::Conversation;
 use crate::workspace::conversation::model::tool_call::ToolCallState;
 use crate::workspace::conversation::text::{
-    DisclosureChevron, file_button, link_handler, single_line,
+    DisclosureChevron, code_block_actions, file_button, link_handler, single_line,
 };
 use crate::workspace::files::OpenFile;
 use crate::workspace::settings::palette::Palette;
@@ -180,43 +179,15 @@ impl RenderOnce for ToolDiff {
         });
         let body = match (markdown, expanded) {
             (Some(markdown), true) => Some(
-                TextView::markdown(id, markdown)
+                TextView::markdown(id.clone(), markdown)
                     .w_full()
                     .min_w_0()
                     .map(typography::style_markdown)
                     .selectable(true)
                     .scrollable(false)
                     .on_link_click(link_handler(session))
-                    .code_block_actions(|code_block, _window, cx| {
-                        let code = code_block.code().to_string();
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .when_some(code_block.lang(), |el, lang| {
-                                el.child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child(lang.to_string()),
-                                )
-                            })
-                            .child({
-                                Button::new("copy-code-block")
-                                    .ghost()
-                                    .xsmall()
-                                    .on_click(move |_, _, cx| {
-                                        cx.write_to_clipboard(ClipboardItem::new_string(
-                                            code.clone(),
-                                        ));
-                                    })
-                                    .child(
-                                        Icon::new(IconName::Copy)
-                                            .xsmall()
-                                            .text_color(cx.theme().muted_foreground),
-                                    )
-                            })
-                            .into_any_element()
+                    .code_block_actions(move |code_block, _window, cx| {
+                        code_block_actions(id.clone(), code_block, cx.theme().muted_foreground)
                     })
                     .into_any_element(),
             ),

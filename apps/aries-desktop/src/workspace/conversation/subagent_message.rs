@@ -7,7 +7,7 @@ use gpui_kit::*;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::ClickHandler;
 use crate::workspace::conversation::model::subagent::SubagentState;
-use crate::workspace::conversation::text::link_handler;
+use crate::workspace::conversation::text::{code_block_actions, link_handler};
 use crate::workspace::settings::palette::Palette;
 use crate::workspace::settings::typography;
 
@@ -197,35 +197,14 @@ impl RenderOnce for SubagentEntry {
             .px_2()
             .py_1()
             .child(
-                TextView::markdown(id, text)
+                TextView::markdown(id.clone(), text)
                     .map(typography::style_markdown)
                     .selectable(true)
                     .scrollable(false)
                     .when_some(session, |view, session| view.on_link_click(link_handler(session)))
                     .w_full()
                     .code_block_actions(move |code_block, _window, _cx| {
-                        let code = code_block.code().to_string();
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .when_some(code_block.lang(), |el, lang| {
-                                el.child(
-                                    div().text_xs().text_color(p.muted()).child(lang.to_string()),
-                                )
-                            })
-                            .child({
-                                Button::new("copy-code-block")
-                                    .ghost()
-                                    .xsmall()
-                                    .on_click(move |_, _, cx| {
-                                        cx.write_to_clipboard(ClipboardItem::new_string(
-                                            code.clone(),
-                                        ));
-                                    })
-                                    .child(Icon::new(IconName::Copy).xsmall().text_color(p.muted()))
-                            })
-                            .into_any_element()
+                        code_block_actions(&id, code_block, p.muted())
                     })
                     .into_any_element(),
             )

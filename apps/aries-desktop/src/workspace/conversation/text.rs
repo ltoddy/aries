@@ -1,8 +1,12 @@
+use std::collections::hash_map::DefaultHasher;
 use std::f32::consts::FRAC_PI_2;
+use std::hash::{Hash, Hasher};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::motion::{self, Transition};
+use gpui_kit::base::text::CodeBlock;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::*;
 
@@ -59,6 +63,26 @@ impl RenderOnce for DisclosureChevron {
             .size(rems(0.875))
             .flex_shrink_0()
     }
+}
+
+pub fn code_block_actions(
+    namespace: impl std::fmt::Display,
+    code_block: &CodeBlock,
+    muted: Hsla,
+) -> AnyElement {
+    let code = SharedString::from(code_block.code().to_string());
+    let mut hasher = DefaultHasher::new();
+    code.hash(&mut hasher);
+    let id = SharedString::from(format!("{namespace}:copy-code:{}", hasher.finish()));
+    let lang =
+        code_block.lang().map(|lang| div().text_xs().text_color(muted).child(lang.to_string()));
+    div()
+        .flex()
+        .items_center()
+        .gap_1()
+        .children(lang)
+        .child(Clipboard::new(id).value(code).accessibility_label("复制代码"))
+        .into_any_element()
 }
 
 pub fn link_handler(

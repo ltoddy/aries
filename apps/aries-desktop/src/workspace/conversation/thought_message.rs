@@ -9,7 +9,7 @@ use gpui_kit::*;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::ClickHandler;
 use crate::workspace::conversation::model::Message;
-use crate::workspace::conversation::text::{DisclosureChevron, link_handler};
+use crate::workspace::conversation::text::{DisclosureChevron, code_block_actions, link_handler};
 use crate::workspace::settings::palette::Palette;
 use crate::workspace::settings::typography;
 
@@ -125,7 +125,7 @@ impl RenderOnce for ThoughtMessage {
             )
             .when_some(markdown, |body, markdown| {
                 body.child(ThoughtBody::new(
-                    id,
+                    id.clone(),
                     div()
                         .w_full()
                         .min_w_0()
@@ -138,36 +138,12 @@ impl RenderOnce for ThoughtMessage {
                                     view.on_link_click(link_handler(session))
                                 })
                                 .w_full()
-                                .code_block_actions(|code_block, _window, cx| {
-                                    let code = code_block.code().to_string();
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_1()
-                                        .when_some(code_block.lang(), |el, lang| {
-                                            el.child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(cx.theme().muted_foreground)
-                                                    .child(lang.to_string()),
-                                            )
-                                        })
-                                        .child({
-                                            Button::new("copy-code-block")
-                                                .ghost()
-                                                .xsmall()
-                                                .on_click(move |_, _, cx| {
-                                                    cx.write_to_clipboard(
-                                                        ClipboardItem::new_string(code.clone()),
-                                                    );
-                                                })
-                                                .child(
-                                                    Icon::new(IconName::Copy)
-                                                        .xsmall()
-                                                        .text_color(cx.theme().muted_foreground),
-                                                )
-                                        })
-                                        .into_any_element()
+                                .code_block_actions(move |code_block, _window, cx| {
+                                    code_block_actions(
+                                        id.clone(),
+                                        code_block,
+                                        cx.theme().muted_foreground,
+                                    )
                                 })
                                 .text_color(p.muted()),
                         )
