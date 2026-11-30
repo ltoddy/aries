@@ -1,10 +1,10 @@
-use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme, WindowExt};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::copy::copy_button;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::model::display::code_block;
 use crate::workspace::conversation::single_line;
@@ -92,13 +92,11 @@ impl RenderOnce for ToolDetails {
                                         .text_color(cx.theme().muted_foreground)
                                         .child(label),
                                 )
-                                .child(
-                                    Clipboard::new(SharedString::from(format!(
-                                        "{id}:copy:{suffix}"
-                                    )))
-                                    .value(text.clone())
-                                    .accessibility_label(format!("复制{label}")),
-                                ),
+                                .child(copy_button(
+                                    SharedString::from(format!("{id}:copy:{suffix}")),
+                                    text.clone(),
+                                    format!("复制{label}"),
+                                )),
                         )
                         .child(
                             TextView::markdown(

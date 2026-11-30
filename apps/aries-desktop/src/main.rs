@@ -1,4 +1,5 @@
 mod acp;
+mod copy;
 mod error;
 mod ipc;
 mod keymap;

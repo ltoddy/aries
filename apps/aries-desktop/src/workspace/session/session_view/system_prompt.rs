@@ -1,11 +1,11 @@
 use agent_client_protocol::v1::schema::SessionId;
 use gpui_kit::base::SelectableText;
-use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::{ActiveTheme, WindowExt};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::copy::copy_button;
 use crate::ipc::Ipc;
 use crate::workspace::SessionView;
 
@@ -119,13 +119,11 @@ impl SessionView {
                             .flex()
                             .flex_col()
                             .gap_2()
-                            .child(
-                                div().flex().items_center().justify_end().child(
-                                    Clipboard::new("system-prompt:copy")
-                                        .value(prompt.clone())
-                                        .accessibility_label("复制系统提示词"),
-                                ),
-                            )
+                            .child(div().flex().items_center().justify_end().child(copy_button(
+                                "system-prompt:copy",
+                                prompt.clone(),
+                                "复制系统提示词",
+                            )))
                             .child(
                                 div()
                                     .id("system-prompt-content")

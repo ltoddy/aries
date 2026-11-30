@@ -1,9 +1,9 @@
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::copy::copy_button;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::attachment::Attachment;
 use crate::workspace::conversation::media::MessageImages;
@@ -77,11 +77,7 @@ impl RenderOnce for UserMessage {
                         .items_center()
                         .opacity(0.45)
                         .group_hover("user-message", |this| this.opacity(1.))
-                        .child(
-                            Clipboard::new(("copy-message", index))
-                                .value(text.clone())
-                                .accessibility_label("复制用户消息"),
-                        ),
+                        .child(copy_button(("copy-message", index), text.clone(), "复制用户消息")),
                 )
             })
             .child(
