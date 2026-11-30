@@ -1,5 +1,7 @@
 use std::error::Error;
+use std::time::Duration;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::notification::Notification;
@@ -42,13 +44,38 @@ pub fn report(
             .title(title)
             .id1::<Notification>(key)
             .placement(Anchor::TopRight)
-            .action(move |_, _, _| {
+            .action(move |_, window, cx| {
                 let details = details.clone();
-                Button::new("copy-error-details").ghost().label("复制详情").on_click(
-                    move |_, _, cx| {
+                let copied = window.use_keyed_state(
+                    SharedString::from(format!("copy-error-details:{details}")),
+                    cx,
+                    |_, _| false,
+                );
+                let copied_now = *copied.read(cx);
+                let button = Button::new("copy-error-details")
+                    .ghost()
+                    .icon(if copied_now { IconName::Check } else { IconName::Copy })
+                    .label("复制详情");
+                if copied_now {
+                    button
+                } else {
+                    button.on_click(move |_, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(details.clone()));
-                    },
-                )
+                        copied.update(cx, |copied, cx| {
+                            *copied = true;
+                            cx.notify();
+                        });
+                        let copied = copied.clone();
+                        cx.spawn(async move |cx| {
+                            cx.background_executor().timer(Duration::from_secs(2)).await;
+                            _ = copied.update(cx, |copied, cx| {
+                                *copied = false;
+                                cx.notify();
+                            });
+                        })
+                        .detach();
+                    })
+                }
             }),
         cx,
     );

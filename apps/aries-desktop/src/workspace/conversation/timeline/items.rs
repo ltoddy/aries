@@ -195,35 +195,7 @@ impl Timeline {
                         .on_link_click(link_handler(cx.weak_entity()))
                         .w_full()
                         .code_block_actions(move |code_block, _window, _cx| {
-                            let code = code_block.code().to_string();
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .when_some(code_block.lang(), |el, lang| {
-                                    el.child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(p.muted())
-                                            .child(lang.to_string()),
-                                    )
-                                })
-                                .child({
-                                    Button::new("copy-code-block")
-                                        .ghost()
-                                        .xsmall()
-                                        .on_click(move |_, _, cx| {
-                                            cx.write_to_clipboard(ClipboardItem::new_string(
-                                                code.clone(),
-                                            ));
-                                        })
-                                        .child(
-                                            Icon::new(IconName::Copy)
-                                                .xsmall()
-                                                .text_color(p.muted()),
-                                        )
-                                })
-                                .into_any_element()
+                            code_block_actions(format!("message:{index}"), code_block, p.muted())
                         })
                         .into_any_element()
                 }),

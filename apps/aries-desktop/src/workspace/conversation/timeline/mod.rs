@@ -18,7 +18,7 @@ use crate::workspace::conversation::model::display::UpdateDisplay;
 use crate::workspace::conversation::model::subagent::SubagentState;
 use crate::workspace::conversation::model::{Conversation, Role};
 use crate::workspace::conversation::subagent_message::SubagentMessage;
-use crate::workspace::conversation::text::link_handler;
+use crate::workspace::conversation::text::{code_block_actions, link_handler};
 use crate::workspace::conversation::thought_message::ThoughtMessage;
 use crate::workspace::conversation::tool_content::ToolDiffs;
 use crate::workspace::conversation::tool_message::{MessageStatusIcon, ToolMessage};

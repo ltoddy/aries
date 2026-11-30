@@ -1,10 +1,10 @@
 use gpui_kit::base::SelectableText;
-use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable};
+use gpui_kit::component::ActiveTheme;
+use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::workspace::SessionView;
-use crate::workspace::conversation::ClickHandler;
 use crate::workspace::conversation::attachment::Attachment;
 use crate::workspace::conversation::media::MessageImages;
 use crate::workspace::conversation::model::Message;
@@ -17,7 +17,6 @@ pub struct UserMessage {
     text: SharedString,
     attachments: Vec<AnyElement>,
     palette: Palette,
-    on_copy: ClickHandler,
 }
 
 impl UserMessage {
@@ -29,7 +28,6 @@ impl UserMessage {
         session: WeakEntity<SessionView>,
     ) -> Self {
         let text = SharedString::from(message.text());
-        let copy_text = text.clone();
         let attachments = message
             .attachments()
             .map(|(attachment_index, content)| {
@@ -44,15 +42,7 @@ impl UserMessage {
                 .into_any_element()
             })
             .collect();
-        UserMessage::new(
-            index,
-            text,
-            attachments,
-            p,
-            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                cx.write_to_clipboard(ClipboardItem::new_string(copy_text.to_string()));
-            },
-        )
+        UserMessage::new(index, text, attachments, p)
     }
 
     fn new(
@@ -60,15 +50,14 @@ impl UserMessage {
         text: SharedString,
         attachments: Vec<AnyElement>,
         palette: Palette,
-        on_copy: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        Self { index, text, attachments, palette, on_copy: Box::new(on_copy) }
+        Self { index, text, attachments, palette }
     }
 }
 
 impl RenderOnce for UserMessage {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { index, text, attachments, palette: p, on_copy } = self;
+        let Self { index, text, attachments, palette: p } = self;
         div()
             .id(("message", index))
             .aria_label("用户消息")
@@ -82,18 +71,17 @@ impl RenderOnce for UserMessage {
             .when(!text.is_empty(), |row| {
                 row.child(
                     div()
-                        .id(("copy-message", index))
-                        .w(rems(1.5))
                         .h_6()
-                        .flex_shrink_0()
                         .flex()
+                        .flex_shrink_0()
                         .items_center()
-                        .justify_center()
-                        .aria_label("复制用户消息")
                         .opacity(0.45)
                         .group_hover("user-message", |this| this.opacity(1.))
-                        .on_click(on_copy)
-                        .child(Icon::new(IconName::Copy).xsmall().text_color(p.muted())),
+                        .child(
+                            Clipboard::new(("copy-message", index))
+                                .value(text.clone())
+                                .accessibility_label("复制用户消息"),
+                        ),
                 )
             })
             .child(
