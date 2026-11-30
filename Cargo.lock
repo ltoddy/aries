@@ -596,6 +596,7 @@ dependencies = [
  "aries-init",
  "aries-logger",
  "aries-persistence",
+ "async-trait",
  "crossbeam-channel",
  "firecrawl",
  "futures",
