@@ -1,4 +1,5 @@
 pub mod conversation;
+mod diff;
 mod extensions;
 pub mod files;
 pub mod git;
