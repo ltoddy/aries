@@ -2,6 +2,7 @@ use gpui_kit::component::diff::{
     DiffChangeIndicator, DiffGutterMarker, DiffHoverHighlight, DiffHunkSeparator,
 };
 
+use crate::copy::copy_button;
 use crate::workspace::git::diff_patch::ChangeBlock;
 use crate::workspace::git::diff_view::*;
 
@@ -402,13 +403,12 @@ impl Render for GitDiffView {
                             .child(self.render_file_selector(&title, cx))
                             .child(
                                 div().flex().items_center().flex_shrink_0().child(
-                                    Clipboard::new(SharedString::from(format!(
-                                        "copy-diff-path:{path}"
-                                    )))
-                                    .small()
-                                    .value(path)
-                                    .accessibility_label("复制文件路径")
-                                    .tooltip("复制文件路径"),
+                                    copy_button(
+                                        SharedString::from(format!("copy-diff-path:{path}")),
+                                        path,
+                                        "复制文件路径",
+                                    )
+                                    .small(),
                                 ),
                             ),
                     )
