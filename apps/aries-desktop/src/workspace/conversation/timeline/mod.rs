@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::time::Duration;
 
 use agent_client_protocol::schema::MaybeUndefined;
@@ -20,6 +21,7 @@ use crate::workspace::conversation::model::{Conversation, Role};
 use crate::workspace::conversation::subagent_message::SubagentMessage;
 use crate::workspace::conversation::text::{code_block_actions, link_handler};
 use crate::workspace::conversation::thought_message::ThoughtMessage;
+use crate::workspace::conversation::timeline::turns::TurnLayout;
 use crate::workspace::conversation::tool_content::ToolDiffs;
 use crate::workspace::conversation::tool_message::{MessageStatusIcon, ToolMessage};
 use crate::workspace::conversation::user_message::UserMessage;
@@ -45,6 +47,9 @@ pub struct Timeline {
     markdown: HashMap<usize, Entity<TextViewState>>,
     expanded_thoughts: HashSet<usize>,
     collapsed_streaming_thoughts: HashSet<usize>,
+    expanded_turns: HashSet<usize>,
+    collapsed_turns: HashSet<usize>,
+    live_turn: Option<usize>,
     expanded_subagents: HashSet<SessionId>,
     idle_subagents: HashSet<SessionId>,
     images: MessageImages,
@@ -64,6 +69,9 @@ impl Timeline {
             markdown: HashMap::new(),
             expanded_thoughts: HashSet::new(),
             collapsed_streaming_thoughts: HashSet::new(),
+            expanded_turns: HashSet::new(),
+            collapsed_turns: HashSet::new(),
+            live_turn: None,
             expanded_subagents: HashSet::new(),
             idle_subagents: HashSet::new(),
             images: MessageImages::new(),
@@ -77,6 +85,9 @@ impl Timeline {
         self.markdown.clear();
         self.expanded_thoughts.clear();
         self.collapsed_streaming_thoughts.clear();
+        self.expanded_turns.clear();
+        self.collapsed_turns.clear();
+        self.live_turn = None;
         self.expanded_subagents.clear();
         self.idle_subagents.clear();
         self.tool_diffs.clear();
@@ -104,6 +115,26 @@ impl Timeline {
         };
         if !toggled.remove(&index) {
             toggled.insert(index);
+        }
+    }
+    pub fn turn_expanded(&self, turn: usize, live: bool) -> bool {
+        if live {
+            !self.collapsed_turns.contains(&turn)
+        } else {
+            self.expanded_turns.contains(&turn)
+        }
+    }
+
+    pub fn toggle_turn(&mut self, turn: usize, live: bool, span: Range<usize>) {
+        let toggled = if live { &mut self.collapsed_turns } else { &mut self.expanded_turns };
+        if !toggled.remove(&turn) {
+            toggled.insert(turn);
+        }
+        let count = self.list.item_count();
+        let start = span.start.min(count);
+        let end = span.end.min(count);
+        if start < end {
+            self.list.remeasure_items(start..end);
         }
     }
     pub fn toggle_diff(&mut self, index: usize, content_index: usize, cx: &mut App) {
@@ -154,8 +185,22 @@ impl Timeline {
 
 mod items;
 mod render;
+mod turn_summary;
+mod turns;
 
 impl Timeline {
+    fn sync_live_turn(&mut self, conversation: &Conversation, layout: &TurnLayout) {
+        let live = if conversation.is_busy() { layout.last() } else { None };
+        if live == self.live_turn {
+            return;
+        }
+        self.live_turn = live;
+        let count = self.list.item_count();
+        if count > 0 {
+            self.list.remeasure_items(0..count);
+        }
+    }
+
     fn sync_timeline_items(&self, conversation: &Conversation) {
         let count = conversation.messages().len() + usize::from(conversation.error().is_some());
         let current = self.list.item_count();
