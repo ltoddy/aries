@@ -2,6 +2,7 @@ pub mod agent;
 pub mod context;
 pub mod hooks;
 pub mod memory;
+mod middleware;
 pub mod preamble;
 pub mod registry;
 pub mod sandbox;
@@ -12,9 +13,9 @@ pub mod tools;
 use std::time::Duration;
 
 use aries_init::ModelConfig;
-use http::{HeaderMap, StatusCode};
+use http::HeaderMap;
+use reqwest_retry::RetryTransientMiddleware;
 use reqwest_retry::policies::ExponentialBackoff;
-use reqwest_retry::{RetryTransientMiddleware, Retryable, RetryableStrategy};
 use rig::Model;
 use rig::providers::openai;
 use rig::providers::openai::wire::OpenAiWire;
@@ -30,9 +31,12 @@ pub fn create_model(config: &ModelConfig) -> Result<Model<OpenAiWire>, session::
 
     let retry = RetryTransientMiddleware::new_with_policy_and_strategy(
         ExponentialBackoff::builder().base(1).build_with_max_retries(5),
-        RetryStrategy::new(),
+        middleware::RetryStrategy,
     );
-    let http_client = reqwest_middleware::ClientBuilder::new(http_client).with(retry).build();
+    let http_client = reqwest_middleware::ClientBuilder::new(http_client)
+        .with(retry)
+        .with(middleware::LogRequestMiddleware)
+        .build();
 
     let model = config.model().to_owned();
 
@@ -47,37 +51,4 @@ pub fn create_model(config: &ModelConfig) -> Result<Model<OpenAiWire>, session::
         ModelConfig::OpenAI(c) => openai::OpenAIConfig::new(&c.api_key).with_base_url(&c.base_url),
     };
     Ok(config.connect(ReqwestMiddlewareClient::from(http_client)).completion(model))
-}
-
-#[derive(Debug)]
-struct RetryStrategy;
-
-impl Default for RetryStrategy {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl RetryStrategy {
-    fn new() -> Self {
-        Self {}
-    }
-}
-
-impl RetryableStrategy for RetryStrategy {
-    fn handle(
-        &self,
-        resp: &Result<reqwest::Response, reqwest_middleware::Error>,
-    ) -> Option<reqwest_retry::Retryable> {
-        let Ok(res) = resp else { return None };
-
-        let status = res.status();
-        if status == StatusCode::TOO_MANY_REQUESTS {
-            return Some(Retryable::Transient);
-        }
-        if status.is_server_error() {
-            return Some(Retryable::Transient);
-        }
-        None
-    }
 }
