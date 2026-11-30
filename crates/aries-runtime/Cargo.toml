@@ -27,6 +27,7 @@ grep-matcher = "0.1"
 grep-printer = { version = "0.3", default-features = false }
 grep-regex = "0.1"
 grep-searcher = "0.1"
+headmatter.workspace = true
 http.workspace = true
 ignore.workspace = true
 itertools.workspace = true

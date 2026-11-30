@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
 
-use aries_filesystem::document::FrontmatterDocument;
 use aries_filesystem::walk;
 use futures::{StreamExt, stream};
 use itertools::Itertools;
@@ -43,8 +42,11 @@ impl AgentsLoader {
             .collect::<Vec<_>>();
 
         let agents = stream::iter(file_paths)
-            .filter_map(|file_path| async move { FrontmatterDocument::read(file_path).await.ok() })
-            .map(|doc| AgentDefinition::new(doc.location, doc.frontmatter, doc.body))
+            .filter_map(|file_path| async move { headmatter::read(file_path).await.ok() })
+            .map(|document| {
+                let (location, frontmatter, body) = document.into_parts();
+                AgentDefinition::new(location, frontmatter, body)
+            })
             .collect::<Vec<_>>()
             .await;
 

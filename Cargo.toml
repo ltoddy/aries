@@ -29,7 +29,7 @@ agent-client-protocol = "5.6"
 base64 = "0.23"
 colored = "3.1"
 futures = "0.3"
-headmatter = { version = "0.2", features = ["tokio"] }
+headmatter = { version = "0.3", features = ["tokio"] }
 http = "1.4"
 ignore = "0.4"
 itertools = "0.15"

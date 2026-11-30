@@ -5,7 +5,6 @@ use std::fmt::{Display, Formatter};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use aries_filesystem::document::FrontmatterDocument;
 use itertools::Itertools;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -29,10 +28,10 @@ impl MemoryStore {
         let file_name = file_name.as_ref();
         let file_path = self.dir.join(file_name);
 
-        FrontmatterDocument::<MemoryFrontmatter>::read(&file_path)
+        headmatter::read::<MemoryFrontmatter>(file_path)
             .await
             .ok()
-            .map(|document| document.body.trim().to_owned())
+            .map(|document| document.body().trim().to_owned())
     }
 
     pub async fn read_manifest(&self) -> io::Result<Option<String>> {
@@ -64,8 +63,9 @@ impl MemoryStore {
                 continue;
             }
 
-            if let Ok(doc) = FrontmatterDocument::<MemoryFrontmatter>::read(&path).await {
-                memories.push(Memory::new(path, file_name, doc.frontmatter, doc.body))
+            if let Ok(document) = headmatter::read::<MemoryFrontmatter>(&path).await {
+                let (location, frontmatter, body) = document.into_parts();
+                memories.push(Memory::new(location, file_name, frontmatter, body))
             }
         }
 

@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use aries_extension::skill::Frontmatter;
-use aries_filesystem::document::{DocumentError, FrontmatterDocument};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Editor, EditorState, InputEvent};
@@ -525,8 +524,8 @@ fn preview(content: &str) -> SharedString {
 enum EditSkillError {
     #[error("{}: {source}", location.display())]
     Io { location: PathBuf, source: io::Error },
-    #[error("Skill 格式无效：{0}")]
-    Document(#[from] DocumentError),
+    #[error("Skill 格式无效（{}）：{source}", location.display())]
+    Document { location: PathBuf, source: headmatter::Error },
     #[error("Skill 名称和说明不能为空")]
     EmptyFrontmatter,
     #[error("文件已被外部修改，未覆盖。请保留草稿并核对磁盘文件。")]
@@ -538,6 +537,10 @@ enum EditSkillError {
 impl EditSkillError {
     fn io(location: &Path, source: io::Error) -> Self {
         Self::Io { location: location.to_owned(), source }
+    }
+
+    fn document(location: &Path, source: headmatter::Error) -> Self {
+        Self::Document { location: location.to_owned(), source }
     }
 
     fn empty_frontmatter() -> Self {
@@ -552,10 +555,9 @@ impl EditSkillError {
 }
 
 fn save_skill(location: &Path, original: &str, content: &str) -> Result<(), EditSkillError> {
-    let document = FrontmatterDocument::<Frontmatter>::parse(location, content)?;
-    if document.frontmatter.name.trim().is_empty()
-        || document.frontmatter.description.trim().is_empty()
-    {
+    let (frontmatter, _) = headmatter::parse::<Frontmatter>(content)
+        .map_err(|error| EditSkillError::document(location, error))?;
+    if frontmatter.name.trim().is_empty() || frontmatter.description.trim().is_empty() {
         return Err(EditSkillError::empty_frontmatter());
     }
     let current =
