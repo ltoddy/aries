@@ -197,7 +197,8 @@ impl Session {
             ContextCompactor::new(state.clone(), chat_context.clone(), Notifier::clone(&notifier));
 
         let model = state.model();
-        let input = SessionStartHookInput::new(&id, state.cwd(), source, model.name());
+        let input =
+            SessionStartHookInput::new(&id, state.cwd(), source, model.id().unwrap_or_default());
         if let HookDecision::Continue { contexts } = hooks_executor.fire_session_start(input).await
         {
             chat_context.append(&system_reminders(contexts)).await;

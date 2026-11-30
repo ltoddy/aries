@@ -68,7 +68,7 @@ pub fn report(
                         let copied = copied.clone();
                         cx.spawn(async move |cx| {
                             cx.background_executor().timer(Duration::from_secs(2)).await;
-                            _ = copied.update(cx, |copied, cx| {
+                            copied.update(cx, |copied, cx| {
                                 *copied = false;
                                 cx.notify();
                             });

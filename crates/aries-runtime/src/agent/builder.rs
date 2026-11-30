@@ -54,16 +54,20 @@ impl Builder {
         self.tool_server_handle.add_tools(tools);
 
         let cwd = self.state.cwd();
+        let model = self.state.model();
+        let provider = model.name();
+        let model = model.id().unwrap_or_default();
+
         let agent = self.state.agent();
 
-        let token_usage_hook = TokenUsageHook::new(&cwd, self.db.clone());
+        let token_usage_hook = TokenUsageHook::new(&cwd, provider, model, self.db.clone());
         let tool_call_hook = ToolCallHook::new(&cwd, self.db.clone());
         let transcript_hook = TranscriptHook::new(chat_history, chat_context);
 
         let builder = AgentBuilder::new(self.state.model())
             .name(&agent.frontmatter.name)
             .description(&agent.frontmatter.description)
-            .preamble(&agent.body)
+            .preamble(agent.body.trim_start())
             .append_preamble(&preamble::env::section(&cwd, self.state.sandbox_mode()))
             .append_preamble(&preamble::memory::section(
                 self.gctx.memory_root_dir().join(path_to_slug(&cwd)),

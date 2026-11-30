@@ -39,16 +39,12 @@ pub fn create_model(config: &ModelConfig) -> Result<Model<OpenAiWire>, session::
     let config = match config {
         ModelConfig::Azure(c) => openai::OpenAIConfig::with_key(&openai::wire::AZURE, &c.api_key)
             .with_base_url(&c.azure_endpoint)
-            .with_api_version(&c.api_version)
-            .with_route(openai::Route::Chat),
+            .with_api_version(&c.api_version),
         ModelConfig::Deepseek(c) => {
             openai::OpenAIConfig::with_key(&openai::wire::DEEPSEEK, &c.api_key)
                 .with_base_url(&c.base_url)
-                .with_route(openai::Route::Chat)
         },
-        ModelConfig::OpenAI(c) => openai::OpenAIConfig::new(&c.api_key)
-            .with_base_url(&c.base_url)
-            .with_route(openai::Route::Chat),
+        ModelConfig::OpenAI(c) => openai::OpenAIConfig::new(&c.api_key).with_base_url(&c.base_url),
     };
     Ok(config.connect(ReqwestMiddlewareClient::from(http_client)).completion(model))
 }

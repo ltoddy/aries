@@ -59,8 +59,8 @@ impl SessionPromptHook {
         let agent_id = agent_id.into();
 
         let model = state.model();
-        let vendor = model.wire.provider().dialect.name;
-        let model = model.name();
+        let vendor = model.name();
+        let model = model.id().unwrap_or_default();
         let window = ContextWindow::new(vendor, model);
 
         Self {
