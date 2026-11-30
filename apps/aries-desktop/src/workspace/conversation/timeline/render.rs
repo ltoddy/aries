@@ -1,5 +1,7 @@
 use gpui_kit::IntoElement;
 
+use crate::workspace::conversation::timeline::turn_summary::TurnSummary;
+use crate::workspace::conversation::timeline::turns::{Slot, TurnLayout};
 use crate::workspace::conversation::timeline::*;
 
 impl Timeline {
@@ -14,7 +16,11 @@ impl Timeline {
             return EmptyTimeline { palette: p }.into_any_element();
         }
         self.sync_timeline_items(conversation);
+        let layout = TurnLayout::new(conversation);
+        self.sync_live_turn(conversation, &layout);
         let messages = conversation.messages().len();
+        let busy = conversation.is_busy();
+        let last = layout.last();
         let view = cx.weak_entity();
         let timeline = self.list.clone();
         div()
@@ -35,35 +41,64 @@ impl Timeline {
                                     Some(Role::User) => rems(0.75),
                                     _ => rems(0.375),
                                 };
+                                let slot = layout.slot(index);
+                                let turn = match slot {
+                                    Slot::Summary(turn) | Slot::Work(turn) => Some(turn),
+                                    Slot::Plain => None,
+                                };
+                                let live = busy && turn.is_some_and(|turn| last == Some(turn));
+                                let expanded =
+                                    turn.is_none_or(|turn| timeline.turn_expanded(turn, live));
+                                if matches!(slot, Slot::Work(_)) && !expanded {
+                                    return div().into_any_element();
+                                }
+                                let mut column = div().w_full().min_w_0().flex().flex_col().gap_1();
+                                if let Slot::Summary(turn) = slot
+                                    && (!live || !expanded)
+                                {
+                                    let failures =
+                                        layout.span(turn).map_or(0, |span| span.failures());
+                                    let span = layout
+                                        .span(turn)
+                                        .map(|span| span.range())
+                                        .unwrap_or(index..index);
+                                    column = column.child(TurnSummary::new(
+                                        turn,
+                                        live,
+                                        expanded,
+                                        failures,
+                                        p,
+                                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                            this.with_timeline(|timeline, conversation, _| {
+                                                let live =
+                                                    conversation.is_busy() && last == Some(turn);
+                                                timeline.toggle_turn(turn, live, span.clone());
+                                            });
+                                            cx.notify();
+                                        }),
+                                    ));
+                                }
+                                column = column.child(if index < messages && expanded {
+                                    timeline.timeline_item(index, conversation, session_id, p, cx)
+                                } else if index >= messages {
+                                    div()
+                                        .id("chat-error")
+                                        .rounded(cx.theme().radius_lg)
+                                        .p_3()
+                                        .bg(p.bubble())
+                                        .text_color(p.danger())
+                                        .child(SelectableText::new(
+                                            "chat-error-text",
+                                            conversation.error().unwrap_or_default().to_owned(),
+                                        ))
+                                        .into_any_element()
+                                } else {
+                                    div().into_any_element()
+                                });
                                 div()
                                     .w_full()
                                     .pb(gap)
-                                    .child(div().max_w(rems(60.)).mx_auto().child(
-                                        if index < messages {
-                                            timeline.timeline_item(
-                                                index,
-                                                conversation,
-                                                session_id,
-                                                p,
-                                                cx,
-                                            )
-                                        } else {
-                                            div()
-                                                .id("chat-error")
-                                                .rounded(cx.theme().radius_lg)
-                                                .p_3()
-                                                .bg(p.bubble())
-                                                .text_color(p.danger())
-                                                .child(SelectableText::new(
-                                                    "chat-error-text",
-                                                    conversation
-                                                        .error()
-                                                        .unwrap_or_default()
-                                                        .to_owned(),
-                                                ))
-                                                .into_any_element()
-                                        },
-                                    ))
+                                    .child(div().max_w(rems(60.)).mx_auto().child(column))
                                     .into_any_element()
                             })
                         })
