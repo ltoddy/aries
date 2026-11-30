@@ -7,15 +7,24 @@ use toasty::Db;
 #[derive(Clone)]
 pub struct TokenUsageHook {
     cwd: PathBuf,
+    provider: String,
+    model: String,
     token_usage_repo: TokenUsageRepository,
 }
 
 impl TokenUsageHook {
-    pub fn new(cwd: impl Into<PathBuf>, db: Db) -> Self {
+    pub fn new(
+        cwd: impl Into<PathBuf>,
+        provider: impl Into<String>,
+        model: impl Into<String>,
+        db: Db,
+    ) -> Self {
         let cwd = cwd.into();
+        let provider = provider.into();
+        let model = model.into();
         let token_usage_repo = TokenUsageRepository::new(db);
 
-        Self { cwd, token_usage_repo }
+        Self { cwd, provider, model, token_usage_repo }
     }
 }
 
@@ -30,6 +39,8 @@ impl AgentHook for TokenUsageHook {
         event: ModelTurnFinished<'_>,
     ) -> ModelTurnAction {
         let cwd = self.cwd.display().to_string();
+        let provider = self.provider.clone();
+        let model = self.model.clone();
         let mut repo = self.token_usage_repo.clone();
 
         let input_tokens = event.usage.input_tokens.unwrap_or(0);
@@ -55,6 +66,8 @@ impl AgentHook for TokenUsageHook {
             let _ = repo
                 .create(
                     cwd,
+                    provider,
+                    model,
                     input_tokens,
                     output_tokens,
                     total_tokens,

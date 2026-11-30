@@ -17,8 +17,8 @@ pub struct ContextCompactionHook {
 impl ContextCompactionHook {
     pub fn new(state: State) -> Self {
         let model = state.model();
-        let vendor = model.wire.provider().dialect.name;
-        let model = model.name();
+        let vendor = model.name();
+        let model = model.id().unwrap_or_default();
 
         Self { window: ContextWindow::new(vendor, model) }
     }

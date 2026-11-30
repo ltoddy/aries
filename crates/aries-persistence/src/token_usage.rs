@@ -5,6 +5,7 @@ use toasty::stmt::IntoExpr;
 
 #[derive(Clone, Debug, toasty::Model)]
 #[table = "token_usage"]
+#[index(provider, model)]
 pub struct TokenUsage {
     #[key]
     #[auto(increment)]
@@ -12,6 +13,8 @@ pub struct TokenUsage {
 
     #[index]
     pub cwd: String,
+    pub provider: String,
+    pub model: String,
 
     #[index]
     #[auto]
@@ -44,6 +47,8 @@ impl TokenUsageRepository {
     pub async fn create(
         &mut self,
         cwd: impl IntoExpr<String>,
+        provider: impl IntoExpr<String>,
+        model: impl IntoExpr<String>,
         input_tokens: u64,
         output_tokens: u64,
         total_tokens: u64,
@@ -57,6 +62,8 @@ impl TokenUsageRepository {
     ) -> toasty::Result<TokenUsage> {
         TokenUsage::create()
             .cwd(cwd)
+            .provider(provider)
+            .model(model)
             .input_tokens(input_tokens)
             .output_tokens(output_tokens)
             .total_tokens(total_tokens)

@@ -147,7 +147,11 @@ impl Tool for AgentTool {
         let tool_server_handle = ToolServer::new().run();
         tool_server_handle.add_tools(tools);
 
-        let token_usage_hook = TokenUsageHook::new(self.gctx.current_dir(), self.db.clone());
+        let model = self.state.model();
+        let provider = model.name();
+        let model = model.id().unwrap_or_default();
+        let token_usage_hook =
+            TokenUsageHook::new(self.gctx.current_dir(), provider, model, self.db.clone());
         let tool_call_hook = ToolCallHook::new(self.gctx.current_dir(), self.db.clone());
         let dir = self.state.session_dir().join("subagent").join(&agent_id);
         let chat_history = ChatHistory::new(&dir)
@@ -163,7 +167,7 @@ impl Tool for AgentTool {
 
         let agent = AgentBuilder::new(self.state.model())
             .name(&mode.frontmatter.name)
-            .preamble(&mode.body)
+            .preamble(mode.body.trim_start())
             .append_preamble(&preamble::env::section(&cwd, self.state.sandbox_mode()))
             .append_preamble(&preamble::skill::section(&self.extensions.skills))
             .append_preamble(&preamble::agentsmd::section(&cwd))

@@ -11,7 +11,11 @@ pub struct TitleAgent {
 
 impl TitleAgent {
     pub fn new(state: State, db: Db) -> Self {
-        let token_usage_hook = TokenUsageHook::new(state.cwd(), db.clone());
+        let model = state.model();
+        let provider = model.name();
+        let model = model.id().unwrap_or_default();
+
+        let token_usage_hook = TokenUsageHook::new(state.cwd(), provider, model, db.clone());
 
         let builder = AgentBuilder::new(state.model())
             .name("title")

@@ -27,7 +27,9 @@ pub struct MemoryRetriever {
 
 impl MemoryRetriever {
     pub fn new(model: Model<OpenAiWire>, cwd: impl Into<PathBuf>, db: Db) -> Self {
-        let token_usage_hook = TokenUsageHook::new(cwd, db);
+        let provider = model.name();
+        let token_usage_hook =
+            TokenUsageHook::new(cwd, provider, model.id().unwrap_or_default(), db);
 
         let inner = ExtractorBuilder::<RetrievedMemories>::new(model)
             .append_preamble(PREAMBLE)
