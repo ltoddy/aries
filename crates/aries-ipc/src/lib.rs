@@ -1,4 +1,5 @@
 mod error;
+mod scheduler;
 mod service;
 mod socket;
 
@@ -19,6 +20,8 @@ pub async fn serve(
     let (_socket, listener) =
         socket::Socket::bind(gctx.root_dir()).await.map_err(ServeError::bind)?;
     let db = aries_persistence::connect(gctx.root_dir()).await.map_err(ServeError::database)?;
+    let _scheduler =
+        scheduler::Scheduler::start(db.clone()).await.map_err(ServeError::scheduler)?;
     tracing::info!(path = %gctx.root_dir().join("aries.sock").display(), "Aries IPC server listening");
 
     Server::builder()
