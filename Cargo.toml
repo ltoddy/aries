@@ -26,6 +26,14 @@ repository = "https://github.com/ltoddy/aries"
 
 [workspace.dependencies]
 agent-client-protocol = "5.6"
+aries-communicate = { version = "0.1.0", path = "crates/aries-communicate" }
+aries-extension = { version = "0.1.0", path = "crates/aries-extension" }
+aries-filesystem = { version = "0.1.0", path = "crates/aries-filesystem" }
+aries-init = { version = "0.1.0", path = "crates/aries-init" }
+aries-logger = { version = "0.1.0", path = "crates/aries-logger" }
+aries-persistence = { version = "0.1.0", path = "crates/aries-persistence" }
+aries-proto = { version = "0.1.0", path = "crates/aries-proto" }
+aries-runtime = { version = "0.1.0", path = "crates/aries-runtime" }
 base64 = "0.23"
 colored = "3.1"
 futures = "0.3"
@@ -50,7 +58,6 @@ tempfile = "3.27"
 thiserror = "2.0"
 toasty = "0.11"
 tokio = "1"
-tokio-cron-scheduler = "0.15"
 tonic = "0.14"
 git2 = "0.21"
 similar = "3.2"
@@ -61,7 +68,6 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
     "smallvec",
     "tracing-log",
 ] }
-yaml_serde = "0.10"
 url = "2.5"
 
 [profile.dev]

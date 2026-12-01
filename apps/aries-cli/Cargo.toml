@@ -17,12 +17,12 @@ path = "src/main.rs"
 [dependencies]
 agent-client-protocol = { workspace = true, features = ["stdio"] }
 aries-acp = { version = "0.1.0", path = "../../crates/aries-acp" }
-aries-communicate = { version = "0.1.0", path = "../../crates/aries-communicate" }
-aries-extension = { version = "0.1.0", path = "../../crates/aries-extension" }
-aries-init = { version = "0.1.0", path = "../../crates/aries-init" }
-aries-logger = { version = "0.1.0", path = "../../crates/aries-logger" }
-aries-persistence = { version = "0.1.0", path = "../../crates/aries-persistence" }
-aries-runtime = { version = "0.1.0", path = "../../crates/aries-runtime" }
+aries-communicate.workspace = true
+aries-extension.workspace = true
+aries-init.workspace = true
+aries-logger.workspace = true
+aries-persistence.workspace = true
+aries-runtime.workspace = true
 clap = { version = "4.6", features = ["derive"] }
 colored.workspace = true
 dialoguer = { version = "0.12", default-features = false }
