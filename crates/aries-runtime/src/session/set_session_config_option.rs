@@ -63,6 +63,9 @@ impl Session {
         };
 
         let mut settings = self.state.settings();
+        let name = settings.agent();
+        let agent_definition =
+            self.extensions.find_agent(name).ok_or_else(|| SessionError::agent_not_found(name))?;
         settings.set_effort(effort);
         settings.save(self.state.session_dir()).await.map_err(SessionError::settings)?;
         self.state.set_effort(effort);
@@ -75,7 +78,12 @@ impl Session {
             Notifier::clone(&self.notifier),
             self.db.clone(),
         )
-        .build(self.chat_history.clone(), self.chat_context.clone(), self.hook.clone())
+        .build(
+            agent_definition,
+            self.chat_history.clone(),
+            self.chat_context.clone(),
+            self.hook.clone(),
+        )
         .await;
         self.agent = agent;
 

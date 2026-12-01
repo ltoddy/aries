@@ -44,6 +44,11 @@ impl AgentExtensions {
         Self::default()
     }
 
+    pub fn find_agent(&self, name: impl AsRef<str>) -> Option<&agent::AgentDefinition> {
+        let name = name.as_ref();
+        self.agents.iter().find(|agent| agent.frontmatter.name == name)
+    }
+
     pub fn available_commands(&self) -> Vec<AvailableCommand> {
         let mut available_commands = Vec::with_capacity(self.commands.len() + self.skills.len());
 

@@ -1,5 +1,6 @@
 use aries_communicate::Notifier;
 use aries_extension::AgentExtensions;
+use aries_extension::agent::AgentDefinition;
 use aries_filesystem::path_to_slug;
 use aries_init::GlobalContext;
 use rig::agent::{AgentBuilder, AgentHook};
@@ -36,6 +37,7 @@ impl Builder {
 
     pub async fn build<P>(
         self,
+        agent: &AgentDefinition,
         chat_history: ChatHistory,
         chat_context: ChatContext,
         hook: P,
@@ -57,8 +59,6 @@ impl Builder {
         let model = self.state.model();
         let provider = model.name();
         let model = model.id().unwrap_or_default();
-
-        let agent = self.state.agent();
 
         let token_usage_hook = TokenUsageHook::new(&cwd, provider, model, self.db.clone());
         let tool_call_hook = ToolCallHook::new(&cwd, self.db.clone());
