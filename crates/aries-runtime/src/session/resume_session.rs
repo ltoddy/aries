@@ -99,7 +99,7 @@ impl Session {
             state,
             chat_history,
             chat_context,
-            session_repo: SessionRepository::new(db.clone()),
+            session_repo,
             subagent_repo: SubagentRepository::new(db.clone()),
             tool_server_handle,
             notifier,

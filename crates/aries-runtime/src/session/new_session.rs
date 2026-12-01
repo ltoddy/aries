@@ -33,6 +33,18 @@ impl Session {
 
         let session_dir = gctx.root_dir().join(format!("session-{id}"));
         let transcript_dir = session_dir.join("transcripts");
+
+        let mut session_repo = SessionRepository::new(db.clone());
+        session_repo
+            .create(
+                &id,
+                cwd.display().to_string(),
+                session_dir.display().to_string(),
+                transcript_dir.display().to_string(),
+            )
+            .await
+            .map_err(SessionError::db)?;
+
         aries_logger::register(&id, &session_dir);
         tokio::try_join!(
             tokio::fs::create_dir_all(&session_dir),
@@ -88,17 +100,6 @@ impl Session {
         let memory_store =
             MemoryStore::new(gctx.memory_root_dir().join(aries_filesystem::path_to_slug(&cwd)))
                 .await;
-
-        let mut session_repo = SessionRepository::new(db.clone());
-        session_repo
-            .create(
-                state.session_id(),
-                state.cwd().display().to_string(),
-                state.session_dir().display().to_string(),
-                state.transcript_dir().display().to_string(),
-            )
-            .await
-            .map_err(SessionError::db)?;
 
         let file_path = state.session_dir().join("system-prompt.md");
         let _ = tokio::fs::write(file_path, agent.preamble()).await;
