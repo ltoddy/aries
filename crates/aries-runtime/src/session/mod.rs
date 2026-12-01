@@ -89,7 +89,7 @@ impl Session {
     }
 
     pub fn mode(&self) -> String {
-        self.state.agent().frontmatter.name
+        self.state.agent()
     }
 
     pub fn thought_level(&self) -> Effort {

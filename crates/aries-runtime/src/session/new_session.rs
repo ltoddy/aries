@@ -62,14 +62,11 @@ impl Session {
         extensions.mcps.push(external_mcp_config);
 
         let model = crate::create_model(&config)?;
-        let agent = extensions
-            .agents
-            .iter()
-            .find(|agent| agent.frontmatter.name.eq_ignore_ascii_case(settings.agent()))
-            .cloned()
-            .ok_or_else(|| SessionError::agent_not_found(settings.agent()))?;
+        let name = settings.agent();
+        let agent_definition =
+            extensions.find_agent(name).ok_or_else(|| SessionError::agent_not_found(name))?;
 
-        let state = State::new(model, agent, settings, &cwd, session_dir, &id, &transcript_dir);
+        let state = State::new(model, settings, &cwd, session_dir, &id, &transcript_dir);
         let (notifier, receiver) = Notifier::channel();
 
         let tool_server_handle = ToolServer::new().run();
@@ -93,7 +90,7 @@ impl Session {
             Notifier::clone(&notifier),
             db.clone(),
         )
-        .build(chat_history.clone(), chat_context.clone(), hook.clone())
+        .build(agent_definition, chat_history.clone(), chat_context.clone(), hook.clone())
         .await;
         let compactor =
             ContextCompactor::new(state.clone(), chat_context.clone(), Notifier::clone(&notifier));

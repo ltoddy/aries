@@ -5,18 +5,13 @@ use crate::session::{Session, SessionError};
 impl Session {
     pub async fn set_session_mode(&mut self, mode: impl AsRef<str>) -> Result<(), SessionError> {
         let mode = mode.as_ref();
-        let agent = self
-            .extensions
-            .agents
-            .iter()
-            .find(|agent| agent.frontmatter.name.eq_ignore_ascii_case(mode))
-            .cloned()
-            .ok_or_else(|| SessionError::agent_not_found(mode))?;
+        let agent_definition =
+            self.extensions.find_agent(mode).ok_or_else(|| SessionError::agent_not_found(mode))?;
 
         let mut settings = self.state.settings();
-        settings.set_agent(&agent.frontmatter.name);
+        settings.set_agent(&agent_definition.frontmatter.name);
         settings.save(self.state.session_dir()).await.map_err(SessionError::settings)?;
-        self.state.set_agent(agent);
+        self.state.set_agent(&agent_definition.frontmatter.name);
 
         // 不同的模式, 注册的工具是不同的，所以先删除全部内置的，然后再重新添加
         for tool_name in crate::tools::ALL_TOOL_NAMES {
@@ -30,7 +25,12 @@ impl Session {
             Notifier::clone(&self.notifier),
             self.db.clone(),
         )
-        .build(self.chat_history.clone(), self.chat_context.clone(), self.hook.clone())
+        .build(
+            agent_definition,
+            self.chat_history.clone(),
+            self.chat_context.clone(),
+            self.hook.clone(),
+        )
         .await;
 
         let preamble = self.agent.preamble();

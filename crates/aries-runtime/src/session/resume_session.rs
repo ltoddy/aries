@@ -47,12 +47,9 @@ impl Session {
         extensions.mcps.push(external_mcp_config);
 
         let model = crate::create_model(&config)?;
-        let agent = extensions
-            .agents
-            .iter()
-            .find(|agent| agent.frontmatter.name.eq_ignore_ascii_case(settings.agent()))
-            .cloned()
-            .ok_or_else(|| SessionError::agent_not_found(settings.agent()))?;
+        let name = settings.agent();
+        let agent_definition =
+            extensions.find_agent(name).ok_or_else(|| SessionError::agent_not_found(name))?;
 
         let chat_history = ChatHistory::new(&session_dir);
         let chat_context = ChatContext::new(&session_dir).await;
@@ -67,7 +64,7 @@ impl Session {
                 .await;
         let hooks_executor = Arc::new(HooksExecutor::new(extensions.hooks.clone()));
 
-        let state = State::new(model, agent, settings, &cwd, session_dir, &id, &transcript_dir);
+        let state = State::new(model, settings, &cwd, session_dir, &id, &transcript_dir);
         let hook = SessionPromptHook::new(
             state.clone(),
             hooks_executor.clone(),
@@ -85,7 +82,7 @@ impl Session {
             Notifier::clone(&notifier),
             db.clone(),
         )
-        .build(chat_history.clone(), chat_context.clone(), hook.clone())
+        .build(agent_definition, chat_history.clone(), chat_context.clone(), hook.clone())
         .await;
 
         let compactor =

@@ -14,15 +14,9 @@ fn bash_args(command: &str) -> BashArgs {
 fn state(cwd: impl Into<std::path::PathBuf>) -> State {
     let config = aries_init::ModelConfig::openai("test", "test", "test", "http://localhost");
     let model = crate::create_model(&config).expect("test model should initialize");
-    let frontmatter = serde_json::from_value(serde_json::json!({
-        "name": "test",
-        "description": "test agent"
-    }))
-    .expect("test frontmatter should initialize");
     let cwd = cwd.into();
-    let agent = aries_extension::agent::AgentDefinition::new(&cwd, frontmatter, "");
     let session_dir = cwd.join(".aries-test-session");
-    State::new(model, agent, Settings::default(), &cwd, &session_dir, "test", &session_dir)
+    State::new(model, Settings::default(), &cwd, &session_dir, "test", &session_dir)
 }
 
 async fn tool(cwd: impl Into<std::path::PathBuf>) -> BashTool {
