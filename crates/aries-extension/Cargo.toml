@@ -11,7 +11,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
-aries-filesystem = { version = "0.1.0", path = "../aries-filesystem" }
+aries-filesystem.workspace = true
 futures.workspace = true
 headmatter.workspace = true
 http.workspace = true
@@ -28,7 +28,7 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "process", "time", "io-util"] }
 tracing.workspace = true
 url.workspace = true
-yaml_serde.workspace = true
+yaml_serde = "0.10"
 
 [dev-dependencies]
 tempfile.workspace = true

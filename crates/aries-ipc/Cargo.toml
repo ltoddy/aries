@@ -11,15 +11,15 @@ readme.workspace = true
 repository.workspace = true
 
 [dependencies]
-aries-init = { version = "0.1.0", path = "../aries-init" }
-aries-persistence = { version = "0.1.0", path = "../aries-persistence" }
-aries-proto = { version = "0.1.0", path = "../aries-proto" }
+aries-init.workspace = true
+aries-persistence.workspace = true
+aries-proto.workspace = true
 itertools.workspace = true
 jiff.workspace = true
 thiserror.workspace = true
 toasty.workspace = true
 tokio = { workspace = true, features = ["net"] }
-tokio-cron-scheduler.workspace = true
+tokio-cron-scheduler = "0.15"
 tokio-stream = { version = "0.1", features = ["net"] }
 tonic.workspace = true
 tracing.workspace = true
