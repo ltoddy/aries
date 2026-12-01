@@ -154,12 +154,11 @@ impl Tool for AgentTool {
             TokenUsageHook::new(self.gctx.current_dir(), provider, model, self.db.clone());
         let tool_call_hook = ToolCallHook::new(self.gctx.current_dir(), self.db.clone());
         let dir = self.state.session_dir().join("subagent").join(&agent_id);
-        let chat_history = ChatHistory::new(&dir)
+        tokio::fs::create_dir_all(&dir)
             .await
             .map_err(|source| AgentError::context_persistence(&dir, source))?;
-        let chat_context = ChatContext::new(&dir)
-            .await
-            .map_err(|source| AgentError::context_persistence(&dir, source))?;
+        let chat_context = ChatContext::new(&dir).await;
+        let chat_history = ChatHistory::new(&dir);
         let history = chat_context.history().await;
         let mut compactor =
             ContextCompactor::new(self.state.clone(), chat_context.clone(), self.notifier.clone());

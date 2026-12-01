@@ -6,6 +6,7 @@ use thiserror::Error;
 
 use crate::sandbox::ParseSandboxModeError;
 use crate::session::ParseSessionConfigError;
+use crate::settings::SettingsError;
 
 #[derive(Debug, Error)]
 pub enum SessionError {
@@ -32,6 +33,9 @@ pub enum SessionError {
 
     #[error("{0}")]
     Setting(#[source] SettingError),
+
+    #[error(transparent)]
+    Settings(SettingsError),
 
     #[error("{0}")]
     Db(#[source] toasty::Error),
@@ -78,6 +82,10 @@ impl SessionError {
 
     pub fn setting(error: SettingError) -> Self {
         Self::Setting(error)
+    }
+
+    pub fn settings(error: SettingsError) -> Self {
+        Self::Settings(error)
     }
 
     pub fn db(error: toasty::Error) -> Self {

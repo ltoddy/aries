@@ -13,6 +13,9 @@ impl Session {
             .cloned()
             .ok_or_else(|| SessionError::agent_not_found(mode))?;
 
+        let mut settings = self.state.settings();
+        settings.set_agent(&agent.frontmatter.name);
+        settings.save(self.state.session_dir()).await.map_err(SessionError::settings)?;
         self.state.set_agent(agent);
 
         // 不同的模式, 注册的工具是不同的，所以先删除全部内置的，然后再重新添加

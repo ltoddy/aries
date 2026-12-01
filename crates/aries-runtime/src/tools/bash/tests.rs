@@ -3,6 +3,7 @@
 use rig::tool::{Tool, ToolContext};
 use tempfile::TempDir;
 
+use crate::settings::Settings;
 use crate::state::State;
 use crate::tools::bash::{BashArgs, BashTool};
 
@@ -21,7 +22,7 @@ fn state(cwd: impl Into<std::path::PathBuf>) -> State {
     let cwd = cwd.into();
     let agent = aries_extension::agent::AgentDefinition::new(&cwd, frontmatter, "");
     let session_dir = cwd.join(".aries-test-session");
-    State::new(model, agent, &cwd, &session_dir, "test", &session_dir)
+    State::new(model, agent, Settings::default(), &cwd, &session_dir, "test", &session_dir)
 }
 
 async fn tool(cwd: impl Into<std::path::PathBuf>) -> BashTool {
