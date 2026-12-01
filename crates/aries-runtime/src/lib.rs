@@ -2,11 +2,12 @@ pub mod agent;
 pub mod context;
 pub mod hooks;
 pub mod memory;
-mod middleware;
+pub mod middleware;
 pub mod preamble;
 pub mod registry;
 pub mod sandbox;
 pub mod session;
+pub mod settings;
 pub mod state;
 pub mod tools;
 
