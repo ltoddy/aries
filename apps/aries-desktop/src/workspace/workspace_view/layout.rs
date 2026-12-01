@@ -100,35 +100,116 @@ impl WorkspaceView {
         });
     }
 
+    pub fn active_terminal_view(&self) -> Option<&Entity<TerminalView>> {
+        self.terminals.get(self.active_terminal)
+    }
+
+    fn sync_terminal_visibility(&self, cx: &mut Context<Self>) {
+        for (index, terminal) in self.terminals.iter().enumerate() {
+            let visible = self.terminal_visible && index == self.active_terminal;
+            terminal.update(cx, |terminal, cx| terminal.set_visible(visible, cx));
+        }
+    }
+
+    fn focus_active_terminal(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(terminal) = self.active_terminal_view() else {
+            return;
+        };
+        let focus_handle = terminal.read(cx).focus_handle(cx);
+        window.focus(&focus_handle, cx);
+        window.notify_text_input_changed(&focus_handle);
+    }
+
+    fn push_terminal(&mut self, directory: PathBuf, cx: &mut Context<Self>) {
+        let terminal = cx.new(|cx| TerminalView::new(directory, cx));
+        self.terminals.push(terminal);
+        self.active_terminal = self.terminals.len() - 1;
+    }
+
     pub fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.terminal_visible {
             self.terminal_visible = false;
             self.terminal_zoomed = false;
+            self.sync_terminal_visibility(cx);
             let focus =
                 self.terminal_previous_focus.take().unwrap_or_else(|| self.focus_handle.clone());
             window.focus(&focus, cx);
         } else {
             self.terminal_previous_focus = window.focused(cx);
-            if self.terminal.is_none() {
+            if self.terminals.is_empty() {
                 let directory = self.current_directory(cx);
-                self.terminal = Some(cx.new(|cx| TerminalView::new(directory, cx)));
-            }
-            if let Some(terminal) = &self.terminal {
-                window.focus(&terminal.read(cx).focus_handle(cx), cx);
+                self.push_terminal(directory, cx);
             }
             self.terminal_visible = true;
+            self.sync_terminal_visibility(cx);
+            self.focus_active_terminal(window, cx);
         }
-        if let Some(terminal) = &self.terminal {
-            terminal.update(cx, |terminal, cx| terminal.set_visible(self.terminal_visible, cx));
+        cx.notify();
+    }
+
+    pub fn new_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let directory = self.current_directory(cx);
+        if !self.terminal_visible {
+            self.terminal_previous_focus = window.focused(cx);
+        }
+        self.push_terminal(directory, cx);
+        self.terminal_visible = true;
+        self.sync_terminal_visibility(cx);
+        self.focus_active_terminal(window, cx);
+        cx.notify();
+    }
+
+    pub fn select_terminal(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if index >= self.terminals.len() {
+            return;
+        }
+        self.active_terminal = index;
+        self.sync_terminal_visibility(cx);
+        self.focus_active_terminal(window, cx);
+        cx.notify();
+    }
+
+    pub fn step_terminal(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.terminals.len();
+        if count < 2 {
+            return;
+        }
+        let index = if forward {
+            (self.active_terminal + 1) % count
+        } else {
+            (self.active_terminal + count - 1) % count
+        };
+        self.select_terminal(index, window, cx);
+    }
+
+    pub fn close_terminal(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if index >= self.terminals.len() {
+            return;
+        }
+        let terminal = self.terminals.remove(index);
+        terminal.update(cx, |terminal, cx| terminal.close(cx));
+        if self.terminals.is_empty() {
+            self.active_terminal = 0;
+            self.terminal_visible = false;
+            self.terminal_zoomed = false;
+            self.sync_terminal_visibility(cx);
+            let focus =
+                self.terminal_previous_focus.take().unwrap_or_else(|| self.focus_handle.clone());
+            window.focus(&focus, cx);
+        } else {
+            if self.active_terminal > index {
+                self.active_terminal -= 1;
+            }
+            self.active_terminal = self.active_terminal.min(self.terminals.len() - 1);
+            self.sync_terminal_visibility(cx);
+            self.focus_active_terminal(window, cx);
         }
         cx.notify();
     }
 
     pub fn toggle_terminal_zoom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.terminal_zoomed = !self.terminal_zoomed;
-        if let Some(terminal) = &self.terminal {
-            window.focus(&terminal.read(cx).focus_handle(cx), cx);
-        }
+        self.focus_active_terminal(window, cx);
         cx.notify();
     }
 
@@ -138,7 +219,8 @@ impl WorkspaceView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(terminal) = self.terminal.as_ref().filter(|_| self.terminal_visible) else {
+        let Some(terminal) = self.terminal_visible.then(|| self.active_terminal_view()).flatten()
+        else {
             return content;
         };
         let terminal = self.render_terminal(terminal, cx).into_any_element();
@@ -173,8 +255,6 @@ impl WorkspaceView {
         terminal: &Entity<TerminalView>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let directory = terminal.read(cx).directory().display().to_string();
-        let zoom_label = if self.terminal_zoomed { "还原" } else { "满屏" };
         div()
             .id("terminal-panel")
             .on_mouse_down(MouseButton::Left, |_, _, cx| {
@@ -188,50 +268,175 @@ impl WorkspaceView {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .overflow_hidden()
+            .child(self.render_terminal_header(cx))
+            .child(div().flex_1().min_h_0().min_w_0().p_2().child(terminal.clone()))
+    }
+
+    fn render_terminal_header(&self, cx: &mut Context<Self>) -> AnyElement {
+        let tabs: Vec<_> =
+            (0..self.terminals.len()).map(|index| self.render_terminal_tab(index, cx)).collect();
+        let zoom_label = if self.terminal_zoomed { "还原" } else { "满屏" };
+        let tab_bar = cx.theme().tab_bar;
+        let border = cx.theme().border;
+        let muted = cx.theme().muted_foreground;
+        div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .h_9()
+            .gap_1()
+            .px_2()
+            .border_b_1()
+            .border_color(border)
+            .bg(tab_bar)
+            .child(div().flex_shrink_0().px_1().text_color(muted).child("终端"))
             .child(
                 div()
+                    .id("terminal-tab-scroll")
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
                     .flex()
-                    .flex_shrink_0()
                     .items_center()
-                    .gap_2()
-                    .px_3()
-                    .py_1()
-                    .border_b_1()
-                    .border_color(cx.theme().border)
-                    .child("终端")
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(directory),
-                    )
-                    .child(
-                        Button::new("zoom-terminal")
-                            .small()
-                            .ghost()
-                            .label(zoom_label)
-                            .accessibility_label(if self.terminal_zoomed {
-                                "还原终端面板"
-                            } else {
-                                "终端铺满工作区"
-                            })
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.toggle_terminal_zoom(window, cx)
-                            })),
-                    )
-                    .child(
-                        Button::new("hide-terminal")
-                            .small()
-                            .ghost()
-                            .label("隐藏")
-                            .tooltip_with_action("隐藏终端", &ToggleTerminal, None)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.toggle_terminal(window, cx)),
-                            ),
+                    .gap_1()
+                    .overflow_x_scroll()
+                    .track_scroll(&self.terminal_tab_scroll)
+                    .children(tabs),
+            )
+            .child(
+                Button::new("new-terminal")
+                    .xsmall()
+                    .ghost()
+                    .icon(Icon::new(IconName::Plus))
+                    .accessibility_label("新建终端")
+                    .tooltip_with_action("新建终端", &NewTerminal, None)
+                    .on_click(cx.listener(|this, _, window, cx| this.new_terminal(window, cx))),
+            )
+            .child(
+                Button::new("zoom-terminal")
+                    .small()
+                    .ghost()
+                    .label(zoom_label)
+                    .accessibility_label(if self.terminal_zoomed {
+                        "还原终端面板"
+                    } else {
+                        "终端铺满工作区"
+                    })
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.toggle_terminal_zoom(window, cx)),
                     ),
             )
-            .child(div().flex_1().min_h_0().min_w_0().p_2().child(terminal.clone()))
+            .child(
+                Button::new("hide-terminal")
+                    .small()
+                    .ghost()
+                    .label("隐藏")
+                    .tooltip_with_action("隐藏终端", &ToggleTerminal, None)
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_terminal(window, cx))),
+            )
+            .into_any_element()
+    }
+
+    fn render_terminal_tab(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let Some(terminal) = self.terminals.get(index) else {
+            return div().into_any_element();
+        };
+        let active = index == self.active_terminal;
+        let title = self.terminal_title(index, cx);
+        let directory = terminal.read(cx).directory().display().to_string();
+        let radius = cx.theme().radius_tokens().md;
+        let active_foreground = cx.theme().tab_active_foreground;
+        let foreground = cx.theme().tab_foreground;
+        let active_background = cx.theme().tab_active;
+        let background = cx.theme().tab;
+        let hover = cx.theme().accent;
+        let transparent = cx.theme().transparent;
+        let muted = cx.theme().muted_foreground;
+        let tab_label = format!("切换到终端 {title} · {directory}");
+        let close_label = format!("关闭终端 {title}");
+        div()
+            .id(("terminal-tab", index))
+            .h_7()
+            .w(rems(11.25))
+            .min_w(rems(11.25))
+            .flex_shrink_0()
+            .pr_0p5()
+            .gap_1()
+            .flex()
+            .items_center()
+            .rounded(radius)
+            .bg(if active { active_background } else { background })
+            .when(!active, |tab| tab.hover(|style| style.bg(hover)))
+            .child(
+                Button::new(("terminal-tab-button", index))
+                    .custom(
+                        ButtonCustomVariant::new(cx)
+                            .foreground(if active { active_foreground } else { foreground })
+                            .hover(transparent),
+                    )
+                    .small()
+                    .h_full()
+                    .px_0()
+                    .rounded(radius)
+                    .flex_1()
+                    .min_w_0()
+                    .accessibility_label(tab_label)
+                    .tooltip(directory)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.select_terminal(index, window, cx);
+                    }))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .truncate()
+                            .line_clamp(1)
+                            .px_2()
+                            .text_left()
+                            .text_sm()
+                            .text_color(if active { active_foreground } else { foreground })
+                            .child(title),
+                    ),
+            )
+            .child(
+                Button::new(("close-terminal", index))
+                    .icon(Icon::new(IconName::X).size(rems(0.6875)))
+                    .ghost()
+                    .xsmall()
+                    .flex_shrink_0()
+                    .text_color(muted)
+                    .tooltip_with_action("关闭终端", &CloseTerminal, None)
+                    .accessibility_label(close_label)
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.close_terminal(index, window, cx);
+                    })),
+            )
+            .into_any_element()
+    }
+
+    fn terminal_title(&self, index: usize, cx: &App) -> SharedString {
+        let Some(terminal) = self.terminals.get(index) else {
+            return SharedString::default();
+        };
+        let directory = terminal.read(cx).directory();
+        let name = directory
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| directory.display().to_string());
+        let duplicates =
+            self.terminals.iter().filter(|view| view.read(cx).directory() == directory).count();
+        if duplicates < 2 {
+            return name.into();
+        }
+        let ordinal = self
+            .terminals
+            .iter()
+            .take(index + 1)
+            .filter(|view| view.read(cx).directory() == directory)
+            .count();
+        format!("{name} {ordinal}").into()
     }
 }

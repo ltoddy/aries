@@ -68,6 +68,20 @@ impl Render for WorkspaceView {
             .on_action(cx.listener(|this, _: &ToggleTerminal, window, cx| {
                 this.toggle_terminal(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &NewTerminal, window, cx| {
+                this.new_terminal(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &CloseTerminal, window, cx| {
+                if this.terminal_visible {
+                    this.close_terminal(this.active_terminal, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &PreviousTerminal, window, cx| {
+                this.step_terminal(false, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NextTerminal, window, cx| {
+                this.step_terminal(true, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
                 this.toggle_sidebar(window, cx);
             }))

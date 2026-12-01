@@ -14,7 +14,10 @@ use crate::{
     ShowFilesSidebar, ShowGitSidebar, ShowSessionsSidebar, ToggleSidebar,
 };
 #[cfg(target_os = "macos")]
-use crate::{Hide, NewSession, OpenSettings, ToggleTerminal};
+use crate::{
+    CloseTerminal, Hide, NewSession, NewTerminal, NextTerminal, OpenSettings, PreviousTerminal,
+    ToggleTerminal,
+};
 
 const MACOS: bool = cfg!(target_os = "macos");
 
@@ -50,6 +53,10 @@ const ESCAPE: &str = "escape";
 const CLEAR_TERMINAL: &str = "cmd-k";
 const COPY_TERMINAL: &str = "cmd-c";
 const PASTE_TERMINAL: &str = "cmd-v";
+const NEW_TERMINAL: &str = "cmd-t";
+const CLOSE_TERMINAL: &str = "cmd-w";
+const PREVIOUS_TERMINAL: &str = "cmd-shift-[";
+const NEXT_TERMINAL: &str = "cmd-shift-]";
 
 const FIND: &str = if MACOS { "cmd-f" } else { "ctrl-f" };
 const SAVE: &str = if MACOS { "cmd-s" } else { "ctrl-s" };
@@ -108,6 +115,10 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(OPEN_SETTINGS, OpenSettings, None),
         KeyBinding::new(NEW_SESSION, NewSession, None),
         KeyBinding::new(TOGGLE_TERMINAL, ToggleTerminal, None),
+        KeyBinding::new(NEW_TERMINAL, NewTerminal, Some(TERMINAL_CONTEXT)),
+        KeyBinding::new(CLOSE_TERMINAL, CloseTerminal, Some(TERMINAL_CONTEXT)),
+        KeyBinding::new(PREVIOUS_TERMINAL, PreviousTerminal, Some(TERMINAL_CONTEXT)),
+        KeyBinding::new(NEXT_TERMINAL, NextTerminal, Some(TERMINAL_CONTEXT)),
     ]);
     cx.bind_keys(bindings);
 }
@@ -170,17 +181,24 @@ pub fn groups(send_key: SendKey) -> Vec<(&'static str, Vec<(&'static str, String
                 shortcut("退出查找", &[ESCAPE]),
             ],
         ),
-        (
-            "终端",
-            vec![
-                shortcut("清屏", &[CLEAR_TERMINAL]),
-                shortcut("复制", &[COPY_TERMINAL]),
-                shortcut("粘贴", &[PASTE_TERMINAL]),
-            ],
-        ),
+        ("终端", terminal_shortcuts()),
         ("Git 差异", vec![shortcut("查找", &[FIND]), shortcut("退出查找", &[ESCAPE])]),
         ("技能编辑器", vec![shortcut("保存", &[SAVE])]),
     ]
+}
+
+fn terminal_shortcuts() -> Vec<(&'static str, String)> {
+    let mut shortcuts = Vec::new();
+    if MACOS {
+        shortcuts.push(shortcut("新建终端", &[NEW_TERMINAL]));
+        shortcuts.push(shortcut("关闭终端", &[CLOSE_TERMINAL]));
+        shortcuts.push(shortcut("下一个终端", &[NEXT_TERMINAL]));
+        shortcuts.push(shortcut("上一个终端", &[PREVIOUS_TERMINAL]));
+    }
+    shortcuts.push(shortcut("清屏", &[CLEAR_TERMINAL]));
+    shortcuts.push(shortcut("复制", &[COPY_TERMINAL]));
+    shortcuts.push(shortcut("粘贴", &[PASTE_TERMINAL]));
+    shortcuts
 }
 
 fn shortcut(label: &'static str, keystrokes: &[&str]) -> (&'static str, String) {

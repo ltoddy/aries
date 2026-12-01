@@ -31,8 +31,9 @@ use crate::workspace::usage::UsageView;
 use crate::workspace::workspace_view::fps_counter::FpsCounter;
 use crate::workspace::{SessionRenderMode, SessionView};
 use crate::{
-    CloseTab, NewSession, NextTab, NextUserMessage, OpenSettings, PreviousTab, PreviousUserMessage,
-    ShowFilesSidebar, ShowGitSidebar, ShowSessionsSidebar, ToggleSidebar, ToggleTerminal,
+    CloseTab, CloseTerminal, NewSession, NewTerminal, NextTab, NextTerminal, NextUserMessage,
+    OpenSettings, PreviousTab, PreviousTerminal, PreviousUserMessage, ShowFilesSidebar,
+    ShowGitSidebar, ShowSessionsSidebar, ToggleSidebar, ToggleTerminal,
 };
 
 mod file_operations;
@@ -281,10 +282,12 @@ pub struct WorkspaceView {
     tab_scroll: ScrollHandle,
     fps_counter: Entity<FpsCounter>,
     focus_handle: FocusHandle,
-    terminal: Option<Entity<TerminalView>>,
+    terminals: Vec<Entity<TerminalView>>,
+    active_terminal: usize,
     terminal_visible: bool,
     terminal_zoomed: bool,
     terminal_layout: Entity<ResizableState>,
+    terminal_tab_scroll: ScrollHandle,
     terminal_previous_focus: Option<FocusHandle>,
     usage: Entity<UsageView>,
     extensions: Entity<ExtensionsView>,
@@ -370,10 +373,12 @@ impl WorkspaceView {
             tab_scroll: ScrollHandle::new(),
             fps_counter: cx.new(|cx| FpsCounter::new(window, cx)),
             focus_handle,
-            terminal: None,
+            terminals: Vec::new(),
+            active_terminal: 0,
             terminal_visible: false,
             terminal_zoomed: false,
             terminal_layout: cx.new(|_| ResizableState::default()),
+            terminal_tab_scroll: ScrollHandle::new(),
             terminal_previous_focus: None,
             usage,
             extensions,

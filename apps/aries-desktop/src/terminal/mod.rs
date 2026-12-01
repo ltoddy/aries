@@ -128,6 +128,12 @@ impl TerminalView {
         &self.directory
     }
 
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        if let Some(session) = self.session.take() {
+            cx.background_spawn(async move { session.shutdown().await }).detach();
+        }
+    }
+
     pub fn restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.session.take();
         self.preedit.clear();
