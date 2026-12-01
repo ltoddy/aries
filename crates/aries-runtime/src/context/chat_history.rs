@@ -12,26 +12,31 @@ pub struct ChatHistory {
 impl ChatHistory {
     const FILENAME: &str = "chat-history.jsonl";
 
-    pub async fn new(root_dir: impl AsRef<Path>) -> io::Result<Self> {
+    pub fn new(root_dir: impl AsRef<Path>) -> Self {
         let root_dir = root_dir.as_ref();
-        let file_path = root_dir.join(Self::FILENAME);
+        let file_path = root_dir.join(ChatHistory::FILENAME);
 
-        let _ = tokio::fs::create_dir_all(&root_dir).await;
-        if let Some(parent) = file_path.parent() {
-            let _ = tokio::fs::create_dir_all(parent).await;
-        }
-        tokio::fs::OpenOptions::new().append(true).create(true).open(&file_path).await?;
-
-        Ok(Self { file_path })
+        Self { file_path }
     }
 
     pub async fn append<'a>(&self, messages: impl IntoIterator<Item = &'a Message>) {
+        let mut messages = messages.into_iter().peekable();
+        if messages.peek().is_none() {
+            return;
+        }
+
         if let Err(err) = tokio_jsonl::append_all(&self.file_path, messages).await {
             error!(path = %self.file_path.display(), err = %err, "failed to append chat history");
         }
     }
 
     pub async fn messages(&self) -> io::Result<Vec<Message>> {
-        tokio_jsonl::read_all(&self.file_path).await.map_err(io::Error::other)
+        match tokio_jsonl::read_all(&self.file_path).await {
+            Ok(messages) => Ok(messages),
+            Err(tokio_jsonl::Error::Io(err)) if err.kind() == io::ErrorKind::NotFound => {
+                Ok(Vec::new())
+            },
+            Err(err) => Err(io::Error::other(err)),
+        }
     }
 }

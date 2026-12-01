@@ -67,7 +67,7 @@ impl SessionRegistry {
         }
         let model_config = self.setting.active_model().map_err(RegistryError::setting)?;
 
-        let session = SessionHandle::load_session(
+        let session = SessionHandle::resume_session(
             session_id,
             self.gctx.clone(),
             model_config,

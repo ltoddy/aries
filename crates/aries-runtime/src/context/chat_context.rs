@@ -1,4 +1,3 @@
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -15,19 +14,11 @@ pub struct ChatContext {
 impl ChatContext {
     const FILENAME: &'static str = "chat-context.jsonl";
 
-    pub async fn new(root_dir: impl AsRef<Path>) -> io::Result<Self> {
-        let root_dir = root_dir.as_ref();
-        let file_path = root_dir.join(Self::FILENAME);
-        if !root_dir.exists() {
-            tokio::fs::create_dir_all(root_dir).await?;
-        }
+    pub async fn new(root_dir: impl AsRef<Path>) -> Self {
+        let file_path = root_dir.as_ref().join(Self::FILENAME);
+        let history = tokio_jsonl::read_all(&file_path).await.unwrap_or_default();
 
-        tokio::fs::OpenOptions::new().append(true).create(true).open(&file_path).await?;
-        let history = Arc::new(RwLock::new(
-            tokio_jsonl::read_all(&file_path).await.map_err(io::Error::other)?,
-        ));
-
-        Ok(Self { history, file_path })
+        Self { history: Arc::new(RwLock::new(history)), file_path }
     }
 
     pub async fn append<'a>(&self, messages: impl IntoIterator<Item = &'a Message>) {

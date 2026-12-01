@@ -62,6 +62,9 @@ impl Session {
             _ => return Err(SessionError::invalid_thought_level(level)),
         };
 
+        let mut settings = self.state.settings();
+        settings.set_effort(effort);
+        settings.save(self.state.session_dir()).await.map_err(SessionError::settings)?;
         self.state.set_effort(effort);
 
         let agent = crate::agent::Builder::new(
@@ -86,6 +89,9 @@ impl Session {
         let mode = mode.as_ref();
         let mode = mode.parse::<SandboxMode>().map_err(SessionError::parse_sandbox_mode)?;
 
+        let mut settings = self.state.settings();
+        settings.set_sandbox_mode(mode);
+        settings.save(self.state.session_dir()).await.map_err(SessionError::settings)?;
         self.state.set_sandbox_mode(mode);
 
         let preamble = self.agent.preamble();

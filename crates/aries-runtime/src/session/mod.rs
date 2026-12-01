@@ -7,7 +7,6 @@ mod delete_session;
 mod error;
 mod handle;
 mod hook;
-mod load_session;
 mod new_session;
 mod prompt;
 mod resume_session;
@@ -17,7 +16,6 @@ mod set_session_mode;
 mod set_session_title;
 
 use std::io;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use aries_communicate::{AgentEvent, Notifier};
@@ -25,14 +23,13 @@ use aries_extension::AgentExtensions;
 use aries_extension::agent::AgentDefinition;
 use aries_extension::hook::input::{SessionStartHookInput, SessionStartSource};
 use aries_extension::hook::{HookDecision, HooksExecutor};
-use aries_extension::mcp::{self, McpDefinition};
 use aries_init::{GlobalContext, ModelConfig, Setting};
 use aries_persistence::{SessionRepository, SubagentRepository};
 use itertools::Itertools;
 use rig::completion::{Effort, Message};
 use rig::message::UserContent;
 use rig::tool::rmcp::McpConnection;
-use rig::tool::server::{ToolServer, ToolServerHandle};
+use rig::tool::server::ToolServerHandle;
 use toasty::Db;
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -47,14 +44,13 @@ use crate::context::compaction::ContextCompactor;
 use crate::context::{ChatContext, ChatHistory};
 use crate::memory::MemoryStore;
 use crate::sandbox::SandboxMode;
+pub use crate::settings::DEFAULT_AGENT_NAME;
 use crate::state::State;
 
 pub enum PromptOutcome {
     Completed(String),
     Cancelled(String),
 }
-
-pub const DEFAULT_AGENT_NAME: &str = "build";
 
 struct Session {
     gctx: GlobalContext,
@@ -124,112 +120,19 @@ impl Session {
         self.extensions.available_commands()
     }
 
-    #[allow(clippy::too_many_arguments)]
-    async fn build(
-        id: impl Into<String>,
-        cwd: impl Into<PathBuf>,
-        gctx: GlobalContext,
-        config: ModelConfig,
-        setting: Setting,
-        db: Db,
-        external_mcp_config: McpDefinition,
-        source: SessionStartSource,
-    ) -> Result<Self, SessionError> {
-        let id = id.into();
-        let cwd: PathBuf = cwd.into();
-        let session_dir = gctx.root_dir().join(format!("session-{id}"));
-        let transcript_dir = session_dir.join("transcripts");
-
-        let _ = tokio::fs::create_dir_all(&session_dir).await;
-        let _ = tokio::fs::create_dir_all(&transcript_dir).await;
-
-        aries_logger::register(&id, &session_dir);
-
-        let (notifier, receiver) = Notifier::channel();
-
-        let mut extensions = AgentExtensions::new(&cwd, gctx.root_dir()).await;
-        extensions.mcps.push(external_mcp_config);
-
-        let tool_server_handle = ToolServer::new().run();
-        let mcp_clients = mcp::connect(&extensions.mcps, tool_server_handle.clone()).await;
-
-        let memory_store =
-            MemoryStore::new(gctx.memory_root_dir().join(aries_filesystem::path_to_slug(&cwd)))
-                .await;
-
-        let chat_history = ChatHistory::new(&session_dir).await.map_err(SessionError::io)?;
-        let chat_context = ChatContext::new(&session_dir).await.map_err(SessionError::io)?;
-
-        let hooks_executor = Arc::new(HooksExecutor::new(extensions.hooks.clone()));
-        let session_repo = SessionRepository::new(db.clone());
-        let subagent_repo = SubagentRepository::new(db.clone());
-
-        let model = crate::create_model(&config)?;
-        let agent = extensions
-            .agents
-            .iter()
-            .find(|agent| agent.frontmatter.name.eq_ignore_ascii_case(DEFAULT_AGENT_NAME))
-            .cloned()
-            .ok_or_else(|| SessionError::agent_not_found(DEFAULT_AGENT_NAME))?;
-
-        let state = State::new(model, agent, &cwd, session_dir, &id, &transcript_dir);
-        let hook = SessionPromptHook::new(
-            state.clone(),
-            hooks_executor.clone(),
-            &id,
-            &cwd,
-            &transcript_dir,
-            DEFAULT_AGENT_NAME,
-            Notifier::clone(&notifier),
+    async fn fire_session_start(&mut self, source: SessionStartSource) {
+        let model = self.state.model();
+        let input = SessionStartHookInput::new(
+            self.state.session_id(),
+            self.state.cwd(),
+            source,
+            model.id().unwrap_or_default(),
         );
-        let agent = crate::agent::Builder::new(
-            state.clone(),
-            extensions.clone(),
-            tool_server_handle.clone(),
-            gctx.clone(),
-            Notifier::clone(&notifier),
-            db.clone(),
-        )
-        .build(chat_history.clone(), chat_context.clone(), hook.clone())
-        .await;
-
-        let compactor =
-            ContextCompactor::new(state.clone(), chat_context.clone(), Notifier::clone(&notifier));
-
-        let model = state.model();
-        let input =
-            SessionStartHookInput::new(&id, state.cwd(), source, model.id().unwrap_or_default());
-        if let HookDecision::Continue { contexts } = hooks_executor.fire_session_start(input).await
+        if let HookDecision::Continue { contexts } =
+            self.hooks_executor.fire_session_start(input).await
         {
-            chat_context.append(&system_reminders(contexts)).await;
+            self.chat_context.append(&system_reminders(contexts)).await;
         }
-
-        let preamble = agent.preamble();
-        let file_path = state.session_dir().join("system-prompt.md");
-        let _ = tokio::fs::write(file_path, preamble).await;
-
-        Ok(Self {
-            gctx,
-            setting,
-            config,
-            agent,
-            state,
-            chat_history,
-            chat_context,
-            session_repo,
-            subagent_repo,
-            tool_server_handle,
-            notifier,
-            receiver,
-            hooks_executor,
-            memory_store,
-            hook,
-            mcp_clients,
-            extensions,
-            last_assistant_message: None,
-            compactor,
-            db,
-        })
     }
 }
 

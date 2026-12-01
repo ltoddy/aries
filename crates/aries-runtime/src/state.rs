@@ -8,6 +8,7 @@ use rig::completion::Effort;
 use rig::providers::openai::wire::OpenAiWire;
 
 use crate::sandbox::SandboxMode;
+use crate::settings::Settings;
 
 #[derive(Clone, Debug)]
 pub struct State {
@@ -17,20 +18,20 @@ pub struct State {
 #[derive(Debug)]
 struct Inner {
     agent: AgentDefinition,
-    effort: Effort,
+    settings: Settings,
     turns: MaxTurn,
     model: Model<OpenAiWire>,
     cwd: PathBuf,
     session_dir: PathBuf,
     session_id: String,
     transcript_dir: PathBuf,
-    sandbox_mode: SandboxMode,
 }
 
 impl Inner {
     fn new(
         model: Model<OpenAiWire>,
         agent: AgentDefinition,
+        mut settings: Settings,
         cwd: impl Into<PathBuf>,
         session_dir: impl Into<PathBuf>,
         session_id: impl Into<String>,
@@ -40,10 +41,12 @@ impl Inner {
         let session_dir = session_dir.into();
         let session_id = session_id.into();
         let transcript_dir = transcript_dir.into();
-        let sandbox_mode = SandboxMode::default();
+        if settings.agent() != agent.frontmatter.name.as_str() {
+            settings.set_agent(&agent.frontmatter.name);
+        }
 
         Self {
-            effort: Effort::High,
+            settings,
             turns: MaxTurn::default(),
             model,
             agent,
@@ -51,7 +54,6 @@ impl Inner {
             session_dir,
             session_id,
             transcript_dir,
-            sandbox_mode,
         }
     }
 }
@@ -60,12 +62,14 @@ impl State {
     pub fn new(
         model: Model<OpenAiWire>,
         agent: AgentDefinition,
+        settings: Settings,
         cwd: impl Into<PathBuf>,
         session_dir: impl Into<PathBuf>,
         session_id: impl Into<String>,
         transcript_dir: impl Into<PathBuf>,
     ) -> Self {
-        let inner = Inner::new(model, agent, cwd, session_dir, session_id, transcript_dir);
+        let inner =
+            Inner::new(model, agent, settings, cwd, session_dir, session_id, transcript_dir);
         Self { inner: Arc::new(RwLock::new(inner)) }
     }
 
@@ -73,8 +77,12 @@ impl State {
         self.inner.read().agent.clone()
     }
 
+    pub fn settings(&self) -> Settings {
+        self.inner.read().settings.clone()
+    }
+
     pub fn effort(&self) -> Effort {
-        self.inner.read().effort
+        self.inner.read().settings.effort()
     }
 
     pub fn turns(&self) -> MaxTurn {
@@ -102,15 +110,17 @@ impl State {
     }
 
     pub fn sandbox_mode(&self) -> SandboxMode {
-        self.inner.read().sandbox_mode
+        self.inner.read().settings.sandbox_mode()
     }
 
     pub fn set_agent(&self, agent: AgentDefinition) {
-        self.inner.write().agent = agent;
+        let mut inner = self.inner.write();
+        inner.settings.set_agent(&agent.frontmatter.name);
+        inner.agent = agent;
     }
 
     pub fn set_effort(&self, effort: Effort) {
-        self.inner.write().effort = effort;
+        self.inner.write().settings.set_effort(effort);
     }
 
     pub fn set_turns(&self, turns: MaxTurn) {
@@ -127,7 +137,7 @@ impl State {
     }
 
     pub fn set_sandbox_mode(&self, sandbox_mode: SandboxMode) {
-        self.inner.write().sandbox_mode = sandbox_mode;
+        self.inner.write().settings.set_sandbox_mode(sandbox_mode);
     }
 }
 

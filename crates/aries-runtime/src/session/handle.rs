@@ -62,19 +62,6 @@ impl SessionHandle {
         Ok(Self::new(session))
     }
 
-    pub async fn load_session(
-        id: impl Into<String>,
-        gctx: GlobalContext,
-        config: ModelConfig,
-        setting: Setting,
-        db: Db,
-        external_mcp_config: McpDefinition,
-    ) -> Result<Self, SessionError> {
-        let session =
-            Session::load_session(id, gctx, config, setting, db, external_mcp_config).await?;
-        Ok(Self::new(session))
-    }
-
     pub async fn resume_session(
         id: impl Into<String>,
         gctx: GlobalContext,

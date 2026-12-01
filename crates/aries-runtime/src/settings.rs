@@ -63,6 +63,30 @@ impl Default for Settings {
 impl Settings {
     pub const FILE_NAME: &str = "settings.json";
 
+    pub fn agent(&self) -> &str {
+        &self.agent
+    }
+
+    pub fn effort(&self) -> Effort {
+        self.effort
+    }
+
+    pub fn sandbox_mode(&self) -> SandboxMode {
+        self.sandbox_mode
+    }
+
+    pub fn set_agent(&mut self, agent: impl Into<String>) {
+        self.agent = agent.into();
+    }
+
+    pub fn set_effort(&mut self, effort: Effort) {
+        self.effort = effort;
+    }
+
+    pub fn set_sandbox_mode(&mut self, sandbox_mode: SandboxMode) {
+        self.sandbox_mode = sandbox_mode;
+    }
+
     pub async fn load(session_dir: impl AsRef<Path>) -> Result<Self, SettingsError> {
         let file_path = session_dir.as_ref().join(Self::FILE_NAME);
 

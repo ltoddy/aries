@@ -1,12 +1,23 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use aries_communicate::Notifier;
+use aries_extension::hook::HooksExecutor;
 use aries_extension::hook::input::SessionStartSource;
 use aries_extension::mcp::McpDefinition;
+use aries_extension::{AgentExtensions, mcp};
 use aries_init::{GlobalContext, ModelConfig, Setting};
-use aries_persistence::SessionRepository;
+use aries_persistence::{SessionRepository, SubagentRepository};
+use rig::tool::server::ToolServer;
 use toasty::Db;
 
-use crate::session::{Session, SessionError};
+use crate::context::compaction::ContextCompactor;
+use crate::context::{ChatContext, ChatHistory};
+use crate::memory::MemoryStore;
+use crate::session::hook::SessionPromptHook;
+use crate::session::{DEFAULT_AGENT_NAME, Session, SessionError};
+use crate::settings::Settings;
+use crate::state::State;
 
 impl Session {
     pub async fn resume_session(
@@ -25,18 +36,85 @@ impl Session {
             .await
             .map_err(SessionError::db)?
             .ok_or_else(|| SessionError::not_found(&id))?;
-        let cwd = PathBuf::from(&session.cwd);
+        let id = session.session_id;
+        let cwd = PathBuf::from(session.cwd);
+        let session_dir = PathBuf::from(session.root_dir);
+        let transcript_dir = PathBuf::from(session.transcript_path);
 
-        Self::build(
-            id,
-            cwd,
-            gctx,
-            config,
-            setting,
-            db,
-            external_mcp_config,
-            SessionStartSource::Resume,
+        let settings = Settings::load(&session_dir).await.unwrap_or_default();
+
+        let mut extensions = AgentExtensions::new(&cwd, gctx.root_dir()).await;
+        extensions.mcps.push(external_mcp_config);
+
+        let model = crate::create_model(&config)?;
+        let agent = extensions
+            .agents
+            .iter()
+            .find(|agent| agent.frontmatter.name.eq_ignore_ascii_case(settings.agent()))
+            .cloned()
+            .ok_or_else(|| SessionError::agent_not_found(settings.agent()))?;
+
+        let chat_history = ChatHistory::new(&session_dir);
+        let chat_context = ChatContext::new(&session_dir).await;
+
+        aries_logger::register(&id, &session_dir);
+        let (notifier, receiver) = Notifier::channel();
+        let tool_server_handle = ToolServer::new().run();
+        let mcp_clients = mcp::connect(&extensions.mcps, tool_server_handle.clone()).await;
+
+        let memory_store =
+            MemoryStore::new(gctx.memory_root_dir().join(aries_filesystem::path_to_slug(&cwd)))
+                .await;
+        let hooks_executor = Arc::new(HooksExecutor::new(extensions.hooks.clone()));
+
+        let state = State::new(model, agent, settings, &cwd, session_dir, &id, &transcript_dir);
+        let hook = SessionPromptHook::new(
+            state.clone(),
+            hooks_executor.clone(),
+            &id,
+            &cwd,
+            &transcript_dir,
+            DEFAULT_AGENT_NAME,
+            Notifier::clone(&notifier),
+        );
+        let agent = crate::agent::Builder::new(
+            state.clone(),
+            extensions.clone(),
+            tool_server_handle.clone(),
+            gctx.clone(),
+            Notifier::clone(&notifier),
+            db.clone(),
         )
-        .await
+        .build(chat_history.clone(), chat_context.clone(), hook.clone())
+        .await;
+
+        let compactor =
+            ContextCompactor::new(state.clone(), chat_context.clone(), Notifier::clone(&notifier));
+
+        let mut session = Self {
+            gctx,
+            setting,
+            config,
+            agent,
+            state,
+            chat_history,
+            chat_context,
+            session_repo: SessionRepository::new(db.clone()),
+            subagent_repo: SubagentRepository::new(db.clone()),
+            tool_server_handle,
+            notifier,
+            receiver,
+            hooks_executor,
+            memory_store,
+            hook,
+            mcp_clients,
+            extensions,
+            last_assistant_message: None,
+            compactor,
+            db,
+        };
+
+        session.fire_session_start(SessionStartSource::Resume).await;
+        Ok(session)
     }
 }

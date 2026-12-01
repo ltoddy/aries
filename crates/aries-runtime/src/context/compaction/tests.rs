@@ -93,7 +93,7 @@ fn micro_compact_reports_changes_and_replaces_old_tool_results_with_placeholder(
 #[tokio::test]
 async fn overwritten_chat_context_reloads_micro_compacted_placeholders() {
     let tmp = tempfile::TempDir::new().expect("test operation should succeed");
-    let context = ChatContext::new(tmp.path()).await.expect("test operation should succeed");
+    let context = ChatContext::new(tmp.path()).await;
     let messages = tool_result_messages(3);
     context.append(&messages).await;
 
@@ -101,7 +101,7 @@ async fn overwritten_chat_context_reloads_micro_compacted_placeholders() {
     assert!(micro_compact(&mut compacted, 1));
     context.overwrite(compacted).await;
 
-    let reloaded = ChatContext::new(tmp.path()).await.expect("test operation should succeed");
+    let reloaded = ChatContext::new(tmp.path()).await;
     let history = reloaded.history().await;
     assert_old_tool_results_cleared(&history);
 }
