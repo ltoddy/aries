@@ -4,6 +4,9 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum SettingError {
+    #[error("no models configured")]
+    NoModelsConfigured,
+
     #[error("active model `{0}` not found in configuration")]
     ActiveModelNotFound(String),
 
@@ -18,6 +21,10 @@ pub enum SettingError {
 }
 
 impl SettingError {
+    pub fn no_models_configured() -> Self {
+        Self::NoModelsConfigured
+    }
+
     pub fn not_found(alias: impl Into<String>) -> Self {
         let alias = alias.into();
         Self::ActiveModelNotFound(alias)

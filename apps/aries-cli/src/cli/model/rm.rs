@@ -16,15 +16,14 @@ pub async fn execute(_: RmModelArgs, gctx: GlobalContext) -> Result<()> {
     let loader = SettingLoader::new(gctx.root_dir());
     let mut setting = loader.load().await.map_err(Error::load_setting)?;
 
-    if setting.models.is_empty() {
+    let aliases = setting.aliases();
+    if aliases.is_empty() {
         println!("No models configured yet.");
         return Ok(());
     }
 
     println!("Current models:");
     print_models(&setting);
-
-    let aliases = setting.aliases();
 
     let theme = ColorfulTheme::default();
     let alias = &aliases[Select::with_theme(&theme)
@@ -34,20 +33,17 @@ pub async fn execute(_: RmModelArgs, gctx: GlobalContext) -> Result<()> {
         .interact()
         .map_err(Error::dialog)?];
 
-    if &setting.active == alias {
+    if setting.active_alias() == Some(alias.as_str()) {
         println!(
             "model `{alias}` is currently active and cannot be removed; only inactive models can be removed."
         );
         return Ok(());
     }
 
-    if !setting.models.iter().any(|m| m.alias() == alias.as_str()) {
+    if setting.remove_model(alias).is_none() {
         println!("no model found with alias `{alias}`.");
         return Ok(());
     }
-
-    setting.models =
-        setting.models.into_iter().filter(|m| m.alias() != alias.as_str()).collect::<Vec<_>>();
 
     loader.save(&setting).await.map_err(Error::setting)?;
 

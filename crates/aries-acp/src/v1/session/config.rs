@@ -56,18 +56,14 @@ fn mode_option(
 
 fn model_option(setting: &Setting) -> SessionConfigOption {
     let options = setting
-        .models
-        .iter()
-        .map(|m| {
-            let alias = m.alias();
-            SessionConfigSelectOption::new(alias.to_owned(), alias)
-        })
-        .collect::<Vec<_>>();
+        .models()
+        .map(|(alias, _)| SessionConfigSelectOption::new(alias.to_owned(), alias))
+        .collect();
 
     SessionConfigOption::select(
         SessionConfig::Model.to_string(),
         SessionConfig::Model.to_string(),
-        setting.active.clone(),
+        setting.active_alias().unwrap_or_default().to_owned(),
         SessionConfigSelectOptions::Ungrouped(options),
     )
     .description("The language model that powers this session. Switch models to change providers, capabilities, or context window size.")

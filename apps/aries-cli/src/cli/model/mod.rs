@@ -31,27 +31,23 @@ fn print_models(setting: &Setting) {
 }
 
 fn write_models(mut output: impl Write, setting: &Setting) -> io::Result<()> {
-    let rows: Vec<_> = setting
-        .models
-        .iter()
-        .map(|model| {
-            let alias = model.alias();
-            let label = if alias == setting.active {
-                Cow::from(format!("{alias} (default)"))
-            } else {
-                Cow::from(alias)
-            };
-            (label, model.provider().as_str(), model.model())
-        })
-        .collect();
-
+    let active_alias = setting.active_alias();
     let (alias_header, provider_header) = ("Alias", "Provider");
-    let (alias_width, provider_width) = rows.iter().fold(
-        (alias_header.len(), provider_header.len()),
-        |(alias_width, provider_width), (alias, provider, _)| {
-            (alias_width.max(alias.chars().count()), provider_width.max(provider.len()))
-        },
-    );
+    let (mut alias_width, mut provider_width) = (alias_header.len(), provider_header.len());
+    let models = setting.models();
+    let mut rows = Vec::with_capacity(models.len());
+
+    for (alias, model) in models {
+        let label = if active_alias == Some(alias) {
+            Cow::from(format!("{alias} (default)"))
+        } else {
+            Cow::from(alias)
+        };
+        let provider = model.provider().as_str();
+        alias_width = alias_width.max(label.chars().count());
+        provider_width = provider_width.max(provider.len());
+        rows.push((label, provider, model.model()));
+    }
 
     writeln!(output, "{alias_header:<alias_width$}  {provider_header:<provider_width$}  Model")?;
     for (alias, provider, model) in rows {

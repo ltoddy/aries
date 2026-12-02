@@ -14,7 +14,7 @@ pub async fn execute(_: ListModelArgs, gctx: GlobalContext) -> Result<()> {
     let loader = SettingLoader::new(gctx.root_dir());
     let setting = loader.load().await.map_err(Error::load_setting)?;
 
-    if setting.models.is_empty() {
+    if setting.models().next().is_none() {
         println!("No models configured yet.");
         return Ok(());
     }
