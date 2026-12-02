@@ -1,3 +1,5 @@
+pub mod table;
+
 use std::io::Write;
 
 use aries_communicate::AgentEvent;

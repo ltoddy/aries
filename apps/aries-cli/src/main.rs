@@ -3,20 +3,14 @@ mod commands;
 mod display;
 mod error;
 mod input;
-mod text;
 mod welcome;
 
 use aries_init::GlobalContext;
 use clap::Parser;
 use mimalloc::MiMalloc;
 
-use crate::cli::agent::{self, AgentCommand};
-use crate::cli::command::{self, CommandCommand};
-use crate::cli::hook::{self, HookCommand};
-use crate::cli::mcp::{self, McpCommand};
 use crate::cli::model::{self, ModelCommand};
 use crate::cli::session::{self, SessionCommand};
-use crate::cli::skill::{self, SkillCommand};
 use crate::cli::stats::StatsCommand;
 
 pub type Result<T, E = error::Error> = std::result::Result<T, E>;
@@ -33,19 +27,7 @@ async fn main() -> Result<()> {
 
     match args.command {
         Some(cli::Subcommands::Acp(args)) => cli::acp::execute(args, gctx).await,
-        Some(cli::Subcommands::Agent { command }) => match command {
-            AgentCommand::List(args) => agent::list::execute(args, gctx).await,
-        },
-        Some(cli::Subcommands::Command { command }) => match command {
-            CommandCommand::List(args) => command::list::execute(args, gctx).await,
-        },
         Some(cli::Subcommands::Gc) => cli::gc::execute(gctx).await,
-        Some(cli::Subcommands::Hook { command }) => match command {
-            HookCommand::List(args) => hook::list::execute(args, gctx).await,
-        },
-        Some(cli::Subcommands::Mcp { command }) => match command {
-            McpCommand::List(args) => mcp::list::execute(args, gctx).await,
-        },
         Some(cli::Subcommands::Model { command }) => match command {
             ModelCommand::Add(args) => model::add::execute(args, gctx).await,
             ModelCommand::Default(args) => model::default::execute(args, gctx).await,
@@ -59,9 +41,6 @@ async fn main() -> Result<()> {
             SessionCommand::Resume(args) => session::resume::execute(args, gctx).await,
         },
         Some(cli::Subcommands::Setup) => cli::setup::execute(gctx).await,
-        Some(cli::Subcommands::Skill { command }) => match command {
-            SkillCommand::List(args) => skill::list::execute(args, gctx).await,
-        },
         Some(cli::Subcommands::Stats { command }) => match command {
             StatsCommand::Bash(args) => cli::stats::bash::execute(gctx, args).await,
             StatsCommand::Tool(args) => cli::stats::tool::execute(gctx, args).await,

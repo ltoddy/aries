@@ -2,6 +2,7 @@ use aries_init::{GlobalContext, SettingLoader};
 use clap::Parser;
 
 use crate::Result;
+use crate::cli::model::print_models;
 use crate::error::Error;
 
 #[derive(Clone, Debug, Parser)]
@@ -17,8 +18,7 @@ pub async fn execute(_: ListModelArgs, gctx: GlobalContext) -> Result<()> {
         return Ok(());
     }
 
-    let table = setting.table();
-    table.printstd();
+    print_models(&setting);
 
     Ok(())
 }

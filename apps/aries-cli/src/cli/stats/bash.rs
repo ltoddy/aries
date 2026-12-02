@@ -6,9 +6,9 @@ use aries_runtime::tools::bash;
 use clap::Parser;
 use itertools::Itertools;
 use jiff::{Span, Timestamp, Zoned};
-use prettytable::{Cell, Row, Table, row};
 
 use crate::Result;
+use crate::display::table::print_table;
 use crate::error::Error;
 
 #[derive(Parser, Debug, Clone)]
@@ -51,12 +51,11 @@ pub async fn execute(gctx: GlobalContext, _: BashArgs) -> Result<()> {
         }
     }
     println!("Bash command usage over the past 30 days:");
-    let mut bash_table = Table::new();
-    bash_table.add_row(row!["Command", "Calls"]);
-    for (command_name, count) in calls.into_iter().sorted_by(|a, b| b.1.cmp(&a.1)) {
-        bash_table.add_row(Row::new(vec![Cell::new(&command_name), Cell::new(&count.to_string())]));
-    }
-    bash_table.printstd();
+    let rows = calls
+        .into_iter()
+        .sorted_by(|a, b| b.1.cmp(&a.1))
+        .map(|(command_name, count)| [command_name, count.to_string()]);
+    print_table(["Command", "Calls"], rows);
 
     Ok(())
 }

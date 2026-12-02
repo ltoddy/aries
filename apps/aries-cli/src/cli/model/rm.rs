@@ -4,6 +4,7 @@ use dialoguer::Select;
 use dialoguer::theme::ColorfulTheme;
 
 use crate::Result;
+use crate::cli::model::print_models;
 use crate::error::Error;
 
 #[derive(Clone, Debug, Parser)]
@@ -20,8 +21,7 @@ pub async fn execute(_: RmModelArgs, gctx: GlobalContext) -> Result<()> {
     }
 
     println!("Current models:");
-    let table = setting.table();
-    table.printstd();
+    print_models(&setting);
 
     let aliases = setting.aliases();
 
