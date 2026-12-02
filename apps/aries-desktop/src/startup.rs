@@ -1,7 +1,9 @@
+use std::io::ErrorKind;
 use std::path::PathBuf;
 
 use agent_client_protocol::AcpAgentConfig;
 use aries_init::GlobalContext;
+use aries_settings::{Setting, SettingError, SettingLoader};
 use gpui_kit::assets::AllAssets;
 use gpui_kit::base::Root;
 use gpui_kit::component::{ActiveTheme, TitleBar};
@@ -9,6 +11,7 @@ use gpui_kit::*;
 use thiserror::Error;
 
 use crate::ipc::{Ipc, IpcError};
+use crate::setup::Setup;
 use crate::workspace::WorkspaceView;
 use crate::{OpenWorkspace, Quit, error, pet};
 
@@ -20,6 +23,8 @@ pub enum StartupError {
     Access { path: PathBuf, source: std::io::Error },
     #[error("无法启动本地 IPC 服务")]
     Ipc { source: IpcError },
+    #[error("无法读取共享模型配置")]
+    Settings { source: SettingError },
 }
 
 impl StartupError {
@@ -34,6 +39,10 @@ impl StartupError {
     pub fn ipc(source: IpcError) -> Self {
         Self::Ipc { source }
     }
+
+    fn settings(source: SettingError) -> Self {
+        Self::Settings { source }
+    }
 }
 
 pub fn run() -> Result<(), StartupError> {
@@ -45,19 +54,38 @@ pub fn run() -> Result<(), StartupError> {
     crate::panic::install(context.desktop_root_dir().join("logs").join("desktop-panic.log"));
     let directory = context.current_dir().to_path_buf();
     let cwd = directory.canonicalize().map_err(|source| StartupError::access(directory, source))?;
+    let loader = SettingLoader::new(context.root_dir());
+    let setting = match runtime.block_on(loader.load()) {
+        Ok(setting) => setting,
+        Err(SettingError::JsonParse { .. }) => Setting::default(),
+        Err(SettingError::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
+            Setting::default()
+        },
+        Err(source) => return Err(StartupError::settings(source)),
+    };
+    let setup = (!setting.has_models())
+        .then(|| Setup::new(loader, runtime.handle().clone(), setting.nickname().to_owned()));
     let ipc = Ipc::start(runtime, &context).map_err(StartupError::ipc)?;
     let app = gpui_kit::application().with_assets(AllAssets);
     app.on_reopen(pet::open_workspace);
-    app.run(move |cx| launch(cx, cwd, ipc, context));
+    app.run(move |cx| launch(cx, cwd, ipc, context, setup));
     Ok(())
 }
 
-fn launch(cx: &mut App, cwd: PathBuf, ipc: Ipc, context: GlobalContext) {
+fn launch(cx: &mut App, cwd: PathBuf, ipc: Ipc, context: GlobalContext, setup: Option<Setup>) {
     gpui_kit::init(cx);
     ipc.init(cx);
     crate::keymap::init(cx);
     #[cfg(target_os = "macos")]
     install_menu(cx);
+    if let Some(setup) = setup {
+        setup.open(cx, move |cx| open_workspace(cx, cwd, context));
+    } else {
+        open_workspace(cx, cwd, context);
+    }
+}
+
+fn open_workspace(cx: &mut App, cwd: PathBuf, context: GlobalContext) {
     let agent =
         AcpAgentConfig::new(context.home_dir().join(".cargo").join("bin").join("aries")).arg("acp");
     let position_file = context.desktop_root_dir().join("pet-position.json");

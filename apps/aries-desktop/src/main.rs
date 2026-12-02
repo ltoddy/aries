@@ -5,6 +5,7 @@ mod ipc;
 mod keymap;
 mod panic;
 mod pet;
+mod setup;
 mod startup;
 mod terminal;
 mod workspace;
