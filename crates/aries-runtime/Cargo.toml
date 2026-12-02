@@ -22,13 +22,13 @@ async-trait = "0.1"
 crossbeam-channel = "0.5"
 firecrawl = "2.21"
 futures.workspace = true
-git2 = { workspace = true }
+git2.workspace = true
 globset = "0.4"
 grep-matcher = "0.1"
 grep-printer = { version = "0.3", default-features = false }
 grep-regex = "0.1"
 grep-searcher = "0.1"
-headmatter.workspace = true
+headmatter = { workspace = true, features = ["tokio"] }
 http.workspace = true
 ignore.workspace = true
 itertools.workspace = true
@@ -36,21 +36,20 @@ jiff = { workspace = true, features = ["serde"] }
 nanoid.workspace = true
 parking_lot.workspace = true
 regex-lite.workspace = true
-reqwest.workspace = true
+reqwest = { workspace = true, features = ["json"] }
 reqwest-middleware = "0.5"
 reqwest-retry = "0.9"
-rig = { workspace = true, features = ["reqwest-middleware"] }
+rig = { workspace = true, features = ["reqwest-middleware", "rmcp"] }
 schemars = "1.2"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
-similar = { workspace = true }
+similar.workspace = true
 thiserror.workspace = true
 toasty.workspace = true
-tokio = { workspace = true, features = ["fs", "process", "sync", "time", "io-util"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
 tokio-jsonl = { version = "0.2.0", default-features = false, features = ["fs"] }
 tokio-util = "0.7"
 tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-tokio = { workspace = true, features = ["fs", "macros", "net", "process", "rt-multi-thread"] }

@@ -18,8 +18,8 @@ itertools.workspace = true
 jiff.workspace = true
 thiserror.workspace = true
 toasty.workspace = true
-tokio = { workspace = true, features = ["net"] }
+tokio = { workspace = true, features = ["fs", "net"] }
 tokio-cron-scheduler = "0.15"
-tokio-stream = { version = "0.1", features = ["net"] }
-tonic.workspace = true
+tokio-stream = { version = "0.1", default-features = false, features = ["net"] }
+tonic = { workspace = true, features = ["codegen", "router", "server"] }
 tracing.workspace = true

@@ -12,4 +12,4 @@ repository.workspace = true
 
 [dependencies]
 rig.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["sync"] }
