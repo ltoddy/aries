@@ -6,6 +6,7 @@ use std::time::Duration;
 use agent_client_protocol::AcpAgentConfig;
 use agent_client_protocol::v1::schema::{SessionId, SessionInfo};
 use aries_init::GlobalContext;
+use aries_settings::SettingLoader;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::GlobalState;
 use gpui_kit::base::actions::Confirm;
@@ -19,6 +20,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use tokio::runtime::Handle;
 
 use crate::acp::Event;
 use crate::terminal::TerminalView;
@@ -307,6 +309,7 @@ impl WorkspaceView {
     pub fn new(
         cwd: impl Into<PathBuf>,
         context: GlobalContext,
+        runtime: Handle,
         agent: AcpAgentConfig,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -316,7 +319,9 @@ impl WorkspaceView {
         let desktop_root_dir = context.desktop_root_dir().to_path_buf();
         let preferences_path = Some(desktop_root_dir.join("settings.json"));
         let backups_dir = desktop_root_dir.join("diff-backups");
-        let settings = cx.new(|cx| SettingsState::new(preferences_path, host, window, cx));
+        let loader = SettingLoader::new(context.root_dir());
+        let settings =
+            cx.new(|cx| SettingsState::new(preferences_path, loader, runtime, host, window, cx));
         let sidebar = Self::create_chat_view(
             &cwd,
             &agent,

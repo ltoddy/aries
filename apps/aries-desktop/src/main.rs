@@ -3,6 +3,7 @@ mod copy;
 mod error;
 mod ipc;
 mod keymap;
+mod model_form;
 mod panic;
 mod pet;
 mod setup;
