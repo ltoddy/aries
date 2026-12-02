@@ -40,7 +40,6 @@ async fn main() -> Result<()> {
             SessionCommand::Prune(args) => session::prune::execute(args, gctx).await,
             SessionCommand::Resume(args) => session::resume::execute(args, gctx).await,
         },
-        Some(cli::Subcommands::Setup) => cli::setup::execute(gctx).await,
         Some(cli::Subcommands::Stats { command }) => match command {
             StatsCommand::Bash(args) => cli::stats::bash::execute(gctx, args).await,
             StatsCommand::Tool(args) => cli::stats::tool::execute(gctx, args).await,

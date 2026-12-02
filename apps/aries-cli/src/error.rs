@@ -29,7 +29,7 @@ pub enum Error {
     #[error(transparent)]
     Storage(toasty::Error),
 
-    #[error("failed to load setting; run `aries setup` to initialize the configuration")]
+    #[error("failed to load setting; run `aries` in a terminal to configure a model")]
     LoadSetting(#[source] SettingError),
 
     #[error("{operation} {}", root_dir.display())]
