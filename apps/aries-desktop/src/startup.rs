@@ -9,6 +9,7 @@ use gpui_kit::base::Root;
 use gpui_kit::component::{ActiveTheme, TitleBar};
 use gpui_kit::*;
 use thiserror::Error;
+use tokio::runtime::Handle;
 
 use crate::ipc::{Ipc, IpcError};
 use crate::setup::Setup;
@@ -63,34 +64,42 @@ pub fn run() -> Result<(), StartupError> {
         },
         Err(source) => return Err(StartupError::settings(source)),
     };
+    let runtime_handle = runtime.handle().clone();
     let setup = (!setting.has_models())
-        .then(|| Setup::new(loader, runtime.handle().clone(), setting.nickname().to_owned()));
+        .then(|| Setup::new(loader, runtime_handle.clone(), setting.nickname().to_owned()));
     let ipc = Ipc::start(runtime, &context).map_err(StartupError::ipc)?;
     let app = gpui_kit::application().with_assets(AllAssets);
     app.on_reopen(pet::open_workspace);
-    app.run(move |cx| launch(cx, cwd, ipc, context, setup));
+    app.run(move |cx| launch(cx, cwd, ipc, context, runtime_handle, setup));
     Ok(())
 }
 
-fn launch(cx: &mut App, cwd: PathBuf, ipc: Ipc, context: GlobalContext, setup: Option<Setup>) {
+fn launch(
+    cx: &mut App,
+    cwd: PathBuf,
+    ipc: Ipc,
+    context: GlobalContext,
+    runtime: Handle,
+    setup: Option<Setup>,
+) {
     gpui_kit::init(cx);
     ipc.init(cx);
     crate::keymap::init(cx);
     #[cfg(target_os = "macos")]
     install_menu(cx);
     if let Some(setup) = setup {
-        setup.open(cx, move |cx| open_workspace(cx, cwd, context));
+        setup.open(cx, move |cx| open_workspace(cx, cwd, context, runtime));
     } else {
-        open_workspace(cx, cwd, context);
+        open_workspace(cx, cwd, context, runtime);
     }
 }
 
-fn open_workspace(cx: &mut App, cwd: PathBuf, context: GlobalContext) {
+fn open_workspace(cx: &mut App, cwd: PathBuf, context: GlobalContext, runtime: Handle) {
     let agent =
         AcpAgentConfig::new(context.home_dir().join(".cargo").join("bin").join("aries")).arg("acp");
     let position_file = context.desktop_root_dir().join("pet-position.json");
     let window = gpui_kit::open_window(window_options(cx), cx, |window, cx| {
-        cx.new(|cx| WorkspaceView::new(cwd, context, agent, window, cx))
+        cx.new(|cx| WorkspaceView::new(cwd, context, runtime, agent, window, cx))
     });
     let (handle, workspace) = match window {
         Ok(opened) => opened,

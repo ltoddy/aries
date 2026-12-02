@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use aries_settings::SettingLoader;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::radio::{Radio, RadioGroup};
@@ -10,7 +11,9 @@ use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme, Disableable, Selectable, Sizable, Theme};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use tokio::runtime::Handle;
 
+use self::models::ModelSettings;
 use crate::error::{details, log, report};
 use crate::workspace::WorkspaceView;
 use crate::workspace::settings::preferences::{
@@ -23,6 +26,7 @@ use crate::workspace::settings::{Appearance, Preferences, SendKey, palette};
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsPage {
     Appearance,
+    Models,
     MessageInput,
     Shortcuts,
 }
@@ -31,6 +35,7 @@ impl SettingsPage {
     fn id(self) -> &'static str {
         match self {
             Self::Appearance => "settings-page-appearance",
+            Self::Models => "settings-page-models",
             Self::MessageInput => "settings-page-message-input",
             Self::Shortcuts => "settings-page-shortcuts",
         }
@@ -39,6 +44,7 @@ impl SettingsPage {
     fn label(self) -> &'static str {
         match self {
             Self::Appearance => "外观",
+            Self::Models => "模型",
             Self::MessageInput => "消息输入",
             Self::Shortcuts => "快捷键",
         }
@@ -72,6 +78,7 @@ impl SearchableListItem for FontOption {
 
 pub struct SettingsState {
     page: SettingsPage,
+    models: Entity<ModelSettings>,
     preferences_path: Option<PathBuf>,
     window: AnyWindowHandle,
     settings: Preferences,
@@ -96,6 +103,8 @@ impl SettingsState {
 
     pub fn new(
         preferences_path: Option<PathBuf>,
+        loader: SettingLoader,
+        runtime: Handle,
         host: WeakEntity<WorkspaceView>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -153,6 +162,7 @@ impl SettingsState {
         });
         let mut state = Self {
             page: SettingsPage::Appearance,
+            models: cx.new(|_| ModelSettings::new(loader, runtime)),
             preferences_path,
             window: window.window_handle(),
             settings,
@@ -282,4 +292,5 @@ impl SettingsState {
     }
 }
 
+mod models;
 mod page;

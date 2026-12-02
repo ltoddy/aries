@@ -27,25 +27,33 @@ impl Render for SettingsState {
         let pet_larger = view.clone();
         let pet_switch = view.clone();
         let navigation = div().flex().flex_col().gap_1().children(
-            [SettingsPage::Appearance, SettingsPage::MessageInput, SettingsPage::Shortcuts]
-                .into_iter()
-                .map(|target| {
-                    let view = view.clone();
-                    Button::new(target.id())
-                        .ghost()
-                        .small()
-                        .label(target.label())
-                        .when(page == target, |button| button.font_weight(FontWeight::SEMIBOLD))
-                        .w_full()
-                        .justify_start()
-                        .selected(page == target)
-                        .on_click(move |_, _, cx| {
-                            let _ = view.update(cx, |this, cx| {
-                                this.page = target;
-                                cx.notify();
-                            });
-                        })
-                }),
+            [
+                SettingsPage::Appearance,
+                SettingsPage::Models,
+                SettingsPage::MessageInput,
+                SettingsPage::Shortcuts,
+            ]
+            .into_iter()
+            .map(|target| {
+                let view = view.clone();
+                Button::new(target.id())
+                    .ghost()
+                    .small()
+                    .label(target.label())
+                    .when(page == target, |button| button.font_weight(FontWeight::SEMIBOLD))
+                    .w_full()
+                    .justify_start()
+                    .selected(page == target)
+                    .on_click(move |_, _, cx| {
+                        let _ = view.update(cx, |this, cx| {
+                            this.page = target;
+                            if target == SettingsPage::Models {
+                                this.models.update(cx, |models, cx| models.open(cx));
+                            }
+                            cx.notify();
+                        });
+                    })
+            }),
         );
         let page_content = div()
             .flex()
@@ -54,6 +62,7 @@ impl Render for SettingsState {
             .p_5()
             .text_sm()
             .text_color(cx.theme().foreground)
+            .when(page == SettingsPage::Models, |content| content.child(self.models.clone()))
             .when(page == SettingsPage::Appearance, |content| {
                 content
                     .child(
@@ -417,67 +426,69 @@ impl Render for SettingsState {
                                 .id(page.id()),
                         ),
                 )
-                .child(
-                    div()
-                        .id("settings-save-status")
-                        .h_auto()
-                        .max_h(rems(8.))
-                        .flex_shrink_0()
-                        .overflow_y_scrollbar()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child("修改即时生效并自动保存。"),
-                                )
-                                .when(saving, |content| {
-                                    content.child(
-                                        div()
-                                            .text_sm()
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child("正在保存…"),
-                                    )
-                                })
-                                .when_some(error, |content, error| {
-                                    content.child(
-                                        div()
-                                            .flex()
-                                            .flex_col()
-                                            .gap_2()
-                                            .child(
-                                                div()
-                                                    .text_sm()
-                                                    .text_color(cx.theme().danger)
-                                                    .child(error),
-                                            )
-                                            .child(
-                                                Button::new("settings-retry")
-                                                    .label("重试保存")
-                                                    .small()
-                                                    .disabled(saving)
-                                                    .on_click(move |_, _, cx| {
-                                                        let _ = retry.update(cx, |this, cx| {
-                                                            this.save_settings(cx)
-                                                        });
-                                                    }),
-                                            ),
-                                    )
-                                })
-                                .when_some(path, |content, path| {
-                                    content.child(
+                .children(
+                    (page != SettingsPage::Models).then_some(
+                        div()
+                            .id("settings-save-status")
+                            .h_auto()
+                            .max_h(rems(8.))
+                            .flex_shrink_0()
+                            .overflow_y_scrollbar()
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_2()
+                                    .child(
                                         div()
                                             .text_xs()
-                                            .whitespace_normal()
                                             .text_color(cx.theme().muted_foreground)
-                                            .child(format!("保存位置：{path}")),
+                                            .child("修改即时生效并自动保存。"),
                                     )
-                                }),
-                        ),
+                                    .when(saving, |content| {
+                                        content.child(
+                                            div()
+                                                .text_sm()
+                                                .text_color(cx.theme().muted_foreground)
+                                                .child("正在保存…"),
+                                        )
+                                    })
+                                    .when_some(error, |content, error| {
+                                        content.child(
+                                            div()
+                                                .flex()
+                                                .flex_col()
+                                                .gap_2()
+                                                .child(
+                                                    div()
+                                                        .text_sm()
+                                                        .text_color(cx.theme().danger)
+                                                        .child(error),
+                                                )
+                                                .child(
+                                                    Button::new("settings-retry")
+                                                        .label("重试保存")
+                                                        .small()
+                                                        .disabled(saving)
+                                                        .on_click(move |_, _, cx| {
+                                                            let _ = retry.update(cx, |this, cx| {
+                                                                this.save_settings(cx)
+                                                            });
+                                                        }),
+                                                ),
+                                        )
+                                    })
+                                    .when_some(path, |content, path| {
+                                        content.child(
+                                            div()
+                                                .text_xs()
+                                                .whitespace_normal()
+                                                .text_color(cx.theme().muted_foreground)
+                                                .child(format!("保存位置：{path}")),
+                                        )
+                                    }),
+                            ),
+                    ),
                 ),
         )
     }
