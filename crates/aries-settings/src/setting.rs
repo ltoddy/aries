@@ -42,6 +42,10 @@ impl Setting {
         &self.nickname
     }
 
+    pub fn has_models(&self) -> bool {
+        !self.models.is_empty()
+    }
+
     pub fn models(&self) -> impl ExactSizeIterator<Item = (&str, &ModelConfig)> {
         self.models.iter().map(|(alias, model)| (alias.as_str(), model))
     }
