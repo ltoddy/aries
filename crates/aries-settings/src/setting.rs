@@ -1,80 +1,8 @@
 use std::fmt::{Display, Formatter};
-use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 
-#[derive(Debug, Error)]
-pub enum SettingError {
-    #[error("active model `{0}` not found in configuration")]
-    ActiveModelNotFound(String),
-
-    #[error("io error for {}: {source}", path.display())]
-    Io { path: PathBuf, source: std::io::Error },
-
-    #[error("json parse error in {}: {source}", path.display())]
-    JsonParse { path: PathBuf, source: serde_json::Error },
-
-    #[error("json serialize error: {0}")]
-    JsonSerialize(#[from] serde_json::Error),
-}
-
-impl SettingError {
-    pub fn not_found(alias: impl Into<String>) -> Self {
-        let alias = alias.into();
-        Self::ActiveModelNotFound(alias)
-    }
-
-    pub fn io(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
-        Self::Io { path: path.into(), source }
-    }
-
-    pub fn json_parse(path: impl Into<PathBuf>, source: serde_json::Error) -> Self {
-        Self::JsonParse { path: path.into(), source }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct SettingLoader {
-    file_path: PathBuf,
-}
-
-impl SettingLoader {
-    pub fn new(root_dir: impl AsRef<Path>) -> Self {
-        let root_dir = root_dir.as_ref();
-        let file_path = root_dir.join(Setting::FILENAME);
-
-        Self { file_path }
-    }
-
-    pub async fn load(&self) -> Result<Setting, SettingError> {
-        let file_path = &self.file_path;
-
-        let content = tokio::fs::read_to_string(file_path)
-            .await
-            .map_err(|source| SettingError::io(file_path, source))?;
-
-        let setting = serde_json::from_str(&content)
-            .map_err(|source| SettingError::json_parse(file_path, source))?;
-
-        Ok(setting)
-    }
-
-    pub async fn save(&self, s: &Setting) -> Result<(), SettingError> {
-        let file_path = &self.file_path;
-
-        let content = serde_json::to_string_pretty(s).map_err(SettingError::from)?;
-
-        tokio::fs::write(file_path, &content)
-            .await
-            .map_err(|source| SettingError::io(file_path, source))?;
-        Ok(())
-    }
-
-    pub fn file_path(&self) -> &Path {
-        &self.file_path
-    }
-}
+use crate::error::SettingError;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -103,8 +31,6 @@ impl Default for Setting {
 }
 
 impl Setting {
-    const FILENAME: &str = "settings.json";
-
     pub fn new(model: ModelConfig) -> Self {
         let nickname = whoami::realname().unwrap_or_default();
 
