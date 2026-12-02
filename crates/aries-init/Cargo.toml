@@ -13,7 +13,7 @@ categories.workspace = true
 [dependencies]
 aries-persistence.workspace = true
 serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "macros", "rt"] }
-toml = "1.1"
 whoami = "2.1"

@@ -12,11 +12,11 @@ pub enum SettingError {
     #[error("io error for {}: {source}", path.display())]
     Io { path: PathBuf, source: std::io::Error },
 
-    #[error("toml parse error in {}: {source}", path.display())]
-    TomlParse { path: PathBuf, source: toml::de::Error },
+    #[error("json parse error in {}: {source}", path.display())]
+    JsonParse { path: PathBuf, source: serde_json::Error },
 
-    #[error("toml serialize error: {0}")]
-    TomlSerialize(#[from] toml::ser::Error),
+    #[error("json serialize error: {0}")]
+    JsonSerialize(#[from] serde_json::Error),
 }
 
 impl SettingError {
@@ -29,12 +29,8 @@ impl SettingError {
         Self::Io { path: path.into(), source }
     }
 
-    pub fn toml_parse(path: impl Into<PathBuf>, source: toml::de::Error) -> Self {
-        Self::TomlParse { path: path.into(), source }
-    }
-
-    pub fn toml_serialize(source: toml::ser::Error) -> Self {
-        Self::TomlSerialize(source)
+    pub fn json_parse(path: impl Into<PathBuf>, source: serde_json::Error) -> Self {
+        Self::JsonParse { path: path.into(), source }
     }
 }
 
@@ -58,8 +54,8 @@ impl SettingLoader {
             .await
             .map_err(|source| SettingError::io(file_path, source))?;
 
-        let setting = toml::from_str(&content)
-            .map_err(|source| SettingError::toml_parse(file_path, source))?;
+        let setting = serde_json::from_str(&content)
+            .map_err(|source| SettingError::json_parse(file_path, source))?;
 
         Ok(setting)
     }
@@ -67,7 +63,7 @@ impl SettingLoader {
     pub async fn save(&self, s: &Setting) -> Result<(), SettingError> {
         let file_path = &self.file_path;
 
-        let content = toml::to_string_pretty(s).map_err(SettingError::toml_serialize)?;
+        let content = serde_json::to_string_pretty(s).map_err(SettingError::from)?;
 
         tokio::fs::write(file_path, &content)
             .await
@@ -107,7 +103,7 @@ impl Default for Setting {
 }
 
 impl Setting {
-    const FILENAME: &str = "setting.toml";
+    const FILENAME: &str = "settings.json";
 
     pub fn new(model: ModelConfig) -> Self {
         let nickname = whoami::realname().unwrap_or_default();
