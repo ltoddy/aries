@@ -17,6 +17,7 @@ aries-filesystem.workspace = true
 aries-init.workspace = true
 aries-logger.workspace = true
 aries-persistence.workspace = true
+aries-settings.workspace = true
 async-trait = "0.1"
 crossbeam-channel = "0.5"
 firecrawl = "2.21"

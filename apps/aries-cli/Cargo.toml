@@ -23,6 +23,7 @@ aries-init.workspace = true
 aries-logger.workspace = true
 aries-persistence.workspace = true
 aries-runtime.workspace = true
+aries-settings.workspace = true
 clap = { version = "4.6", features = ["derive"] }
 colored.workspace = true
 dialoguer = { version = "0.12", default-features = false }

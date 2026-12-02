@@ -12,6 +12,7 @@ members = [
     "crates/aries-persistence",
     "crates/aries-proto",
     "crates/aries-runtime",
+    "crates/aries-settings",
 ]
 resolver = "3"
 
@@ -34,6 +35,7 @@ aries-logger = { version = "0.1.0", path = "crates/aries-logger" }
 aries-persistence = { version = "0.1.0", path = "crates/aries-persistence" }
 aries-proto = { version = "0.1.0", path = "crates/aries-proto" }
 aries-runtime = { version = "0.1.0", path = "crates/aries-runtime" }
+aries-settings = { version = "0.1.0", path = "crates/aries-settings" }
 base64 = "0.23"
 colored = "3.1"
 futures = "0.3"

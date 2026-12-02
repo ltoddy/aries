@@ -6,8 +6,9 @@ use aries_extension::hook::HooksExecutor;
 use aries_extension::hook::input::SessionStartSource;
 use aries_extension::mcp::McpDefinition;
 use aries_extension::{AgentExtensions, mcp};
-use aries_init::{GlobalContext, ModelConfig, Setting};
+use aries_init::GlobalContext;
 use aries_persistence::{SessionRepository, SubagentRepository};
+use aries_settings::{ModelConfig, Setting};
 use rig::tool::server::ToolServer;
 use toasty::Db;
 

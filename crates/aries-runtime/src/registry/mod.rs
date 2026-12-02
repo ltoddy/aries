@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use aries_extension::mcp::McpDefinition;
-use aries_init::{GlobalContext, Setting};
+use aries_init::GlobalContext;
 use aries_persistence::SessionRepository;
+use aries_settings::Setting;
 use toasty::Db;
 use tokio::sync::Mutex;
 

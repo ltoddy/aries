@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use aries_communicate::Notifier;
-use aries_init::SettingLoader;
+use aries_settings::SettingLoader;
 use rig::completion::Effort;
 
 use crate::sandbox::SandboxMode;

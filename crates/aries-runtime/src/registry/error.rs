@@ -1,4 +1,4 @@
-use aries_init::SettingError;
+use aries_settings::SettingError;
 use thiserror::Error;
 
 use crate::session::SessionError;

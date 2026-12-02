@@ -1,7 +1,7 @@
 use std::io;
 use std::path::PathBuf;
 
-use aries_init::SettingError;
+use aries_settings::SettingError;
 use thiserror::Error;
 
 use crate::sandbox::ParseSandboxModeError;

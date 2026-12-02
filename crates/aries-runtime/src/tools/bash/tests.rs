@@ -12,7 +12,7 @@ fn bash_args(command: &str) -> BashArgs {
 }
 
 fn state(cwd: impl Into<std::path::PathBuf>) -> State {
-    let config = aries_init::ModelConfig::openai("test", "test", "test", "http://localhost");
+    let config = aries_settings::ModelConfig::openai("test", "test", "test", "http://localhost");
     let model = crate::create_model(&config).expect("test model should initialize");
     let cwd = cwd.into();
     let session_dir = cwd.join(".aries-test-session");

@@ -1,11 +1,9 @@
 pub mod agents;
 pub mod global;
-pub mod setting;
 
 use std::path::Path;
 
 pub use crate::global::GlobalContext;
-pub use crate::setting::{ModelConfig, Provider, Setting, SettingError, SettingLoader};
 
 pub async fn init(root_dir: impl AsRef<Path>) {
     let root_dir = root_dir.as_ref();

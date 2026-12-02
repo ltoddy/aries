@@ -397,6 +397,7 @@ dependencies = [
  "aries-extension",
  "aries-init",
  "aries-runtime",
+ "aries-settings",
  "base64 0.23.1",
  "itertools 0.15.0",
  "rig",
@@ -418,6 +419,7 @@ dependencies = [
  "aries-logger",
  "aries-persistence",
  "aries-runtime",
+ "aries-settings",
  "clap",
  "colored",
  "dialoguer",
@@ -523,11 +525,7 @@ name = "aries-init"
 version = "0.1.0"
 dependencies = [
  "aries-persistence",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
  "tokio",
- "whoami",
 ]
 
 [[package]]
@@ -591,6 +589,7 @@ dependencies = [
  "aries-init",
  "aries-logger",
  "aries-persistence",
+ "aries-settings",
  "async-trait",
  "crossbeam-channel",
  "firecrawl",
@@ -624,6 +623,17 @@ dependencies = [
  "tokio-jsonl",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "aries-settings"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "whoami",
 ]
 
 [[package]]

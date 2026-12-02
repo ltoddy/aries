@@ -6,7 +6,7 @@ pub mod rm;
 use std::borrow::Cow;
 use std::io::{self, Write};
 
-use aries_init::Setting;
+use aries_settings::Setting;
 use clap::Subcommand;
 
 use self::add::AddModelArgs;

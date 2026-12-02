@@ -1,4 +1,5 @@
-use aries_init::{GlobalContext, ModelConfig, Provider, Setting, SettingLoader};
+use aries_init::GlobalContext;
+use aries_settings::{ModelConfig, Provider, Setting, SettingLoader};
 use colored::Colorize;
 use dialoguer::theme::ColorfulTheme;
 use dialoguer::{Input, Select};
