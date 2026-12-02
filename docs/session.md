@@ -8,4 +8,4 @@
 ## 会话生命周期
 
 - 启动时触发 `SessionStart` hook，结束时触发 `SessionEnd` hook。
-- 会话目录位于 `~/.local/share/aries/session-<id>/`，包含 transcript 与配置。
+- 会话目录位于 `~/.local/share/aries-workspace/sessions/session-<id>/`，包含 transcript 与配置。

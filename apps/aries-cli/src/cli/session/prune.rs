@@ -40,8 +40,14 @@ pub async fn execute(args: PruneSessionsArgs, gctx: GlobalContext) -> Result<()>
         return Ok(());
     }
 
-    let (session_ids, session_dirs) =
-        sessions.into_iter().map(|s| (s.session_id, s.root_dir)).collect::<(Vec<_>, Vec<_>)>();
+    let (session_ids, session_dirs): (Vec<_>, Vec<_>) = sessions
+        .into_iter()
+        .map(|session| {
+            let session_id = session.session_id;
+            let session_dir = gctx.session_root_dir().join(format!("session-{session_id}"));
+            (session_id, session_dir)
+        })
+        .unzip();
 
     session_repo
         .delete_by_session_id_in(session_ids.as_slice())

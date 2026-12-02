@@ -32,7 +32,7 @@ impl Session {
         let cwd = cwd.into();
         let id = nanoid::nanoid!();
 
-        let session_dir = gctx.root_dir().join(format!("session-{id}"));
+        let session_dir = gctx.session_root_dir().join(format!("session-{id}"));
         let transcript_dir = session_dir.join("transcripts");
 
         let mut session_repo = SessionRepository::new(db.clone());

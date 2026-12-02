@@ -52,7 +52,7 @@ pub fn run() -> Result<(), StartupError> {
         .build()
         .map_err(StartupError::runtime)?;
     let context = runtime.block_on(GlobalContext::new());
-    crate::panic::install(context.desktop_root_dir().join("logs").join("desktop-panic.log"));
+    crate::panic::install(context.root_dir().join("logs").join("desktop-panic.log"));
     let directory = context.current_dir().to_path_buf();
     let cwd = directory.canonicalize().map_err(|source| StartupError::access(directory, source))?;
     let loader = SettingLoader::new(context.root_dir());
@@ -97,7 +97,7 @@ fn launch(
 fn open_workspace(cx: &mut App, cwd: PathBuf, context: GlobalContext, runtime: Handle) {
     let agent =
         AcpAgentConfig::new(context.home_dir().join(".cargo").join("bin").join("aries")).arg("acp");
-    let position_file = context.desktop_root_dir().join("pet-position.json");
+    let position_file = context.root_dir().join("pet-position.json");
     let window = gpui_kit::open_window(window_options(cx), cx, |window, cx| {
         cx.new(|cx| WorkspaceView::new(cwd, context, runtime, agent, window, cx))
     });

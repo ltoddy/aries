@@ -39,8 +39,8 @@ impl Session {
             .ok_or_else(|| SessionError::not_found(&id))?;
         let id = session.session_id;
         let cwd = PathBuf::from(session.cwd);
-        let session_dir = PathBuf::from(session.root_dir);
-        let transcript_dir = PathBuf::from(session.transcript_path);
+        let session_dir = gctx.session_root_dir().join(format!("session-{id}"));
+        let transcript_dir = session_dir.join("transcripts");
 
         let settings = Settings::load(&session_dir).await.unwrap_or_default();
 
