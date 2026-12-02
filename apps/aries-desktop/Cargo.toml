@@ -59,7 +59,6 @@ serde_json.workspace = true
 similar.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "sync", "process", "io-util", "net"] }
-toml.workspace = true
 tonic.workspace = true
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt", "ansi"] }

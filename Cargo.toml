@@ -61,7 +61,6 @@ tokio = "1"
 tonic = "0.14"
 git2 = "0.21"
 similar = "3.2"
-toml = "1.1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = [
     "registry",
