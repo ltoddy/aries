@@ -40,7 +40,7 @@ pub enum LoadPreferencesError {
     #[error("无法读取设置文件 {}", path.display())]
     Read { path: PathBuf, source: io::Error },
     #[error("无法解析设置文件 {}", path.display())]
-    Toml { path: PathBuf, source: toml::de::Error },
+    Parse { path: PathBuf, source: serde_json::Error },
     #[error("设置文件 {} 无效", path.display())]
     Validation { path: PathBuf, source: ValidatePreferencesError },
 }
@@ -50,8 +50,8 @@ impl LoadPreferencesError {
         Self::Read { path: path.to_owned(), source }
     }
 
-    pub fn toml(path: &Path, source: toml::de::Error) -> Self {
-        Self::Toml { path: path.to_owned(), source }
+    pub fn parse(path: &Path, source: serde_json::Error) -> Self {
+        Self::Parse { path: path.to_owned(), source }
     }
 
     pub fn validation(path: &Path, source: ValidatePreferencesError) -> Self {
@@ -64,7 +64,7 @@ pub enum SavePreferencesError {
     #[error("未找到用户主目录，设置无法保存")]
     MissingHome,
     #[error("无法序列化设置到 {}", path.display())]
-    Serialize { path: PathBuf, source: toml::ser::Error },
+    Serialize { path: PathBuf, source: serde_json::Error },
     #[error("无法创建设置目录 {}", path.display())]
     CreateDirectory { path: PathBuf, source: io::Error },
     #[error("无法写入临时设置文件 {}", path.display())]
@@ -78,7 +78,7 @@ impl SavePreferencesError {
         Self::MissingHome
     }
 
-    pub fn serialize(path: &Path, source: toml::ser::Error) -> Self {
+    pub fn serialize(path: &Path, source: serde_json::Error) -> Self {
         Self::Serialize { path: path.to_owned(), source }
     }
 
@@ -226,8 +226,8 @@ impl Preferences {
         let path = path.as_ref();
         let text =
             fs::read_to_string(path).map_err(|source| LoadPreferencesError::read(path, source))?;
-        let settings: Self =
-            toml::from_str(&text).map_err(|source| LoadPreferencesError::toml(path, source))?;
+        let settings: Self = serde_json::from_str(&text)
+            .map_err(|source| LoadPreferencesError::parse(path, source))?;
         settings.validate().map_err(|source| LoadPreferencesError::validation(path, source))?;
         Ok(settings)
     }
@@ -260,7 +260,7 @@ impl Preferences {
 
     pub fn save(&self, path: impl AsRef<Path>) -> Result<(), SavePreferencesError> {
         let path = path.as_ref();
-        let text = toml::to_string_pretty(self)
+        let text = serde_json::to_string_pretty(self)
             .map_err(|source| SavePreferencesError::serialize(path, source))?;
         if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
             fs::create_dir_all(parent)

@@ -314,7 +314,7 @@ impl WorkspaceView {
         let cwd = cwd.into();
         let host = cx.weak_entity();
         let desktop_root_dir = context.desktop_root_dir().to_path_buf();
-        let preferences_path = Some(desktop_root_dir.join("settings.toml"));
+        let preferences_path = Some(desktop_root_dir.join("settings.json"));
         let backups_dir = desktop_root_dir.join("diff-backups");
         let settings = cx.new(|cx| SettingsState::new(preferences_path, host, window, cx));
         let sidebar = Self::create_chat_view(

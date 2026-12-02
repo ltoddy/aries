@@ -70,11 +70,11 @@ pub fn micro_compact(messages: &mut [Message], keep_recent: usize) -> bool {
                 if let AssistantContent::ToolCall(tc) = item
                     && clears.contains(&tc.id)
                 {
-                    *item = AssistantContent::tool_call(
-                        tc.id.to_string(),
-                        tc.function.name.clone(),
-                        serde_json::json!({"note": TOOL_CALL_PLACEHOLDER}),
-                    );
+                    tc.function.arguments.clear();
+                    tc.function
+                        .arguments
+                        .insert("note".into(), serde_json::json!(TOOL_CALL_PLACEHOLDER));
+                    tc.function.invalid_arguments = None;
                     compacted = true;
                 }
             }
