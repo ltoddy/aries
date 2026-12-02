@@ -4,6 +4,7 @@ use dialoguer::theme::ColorfulTheme;
 use dialoguer::{Input, Select};
 
 use crate::Result;
+use crate::cli::model::print_models;
 use crate::error::Error;
 
 #[derive(Clone, Debug, Parser)]
@@ -15,8 +16,7 @@ pub async fn execute(_: AddModelArgs, gctx: GlobalContext) -> Result<()> {
     let mut setting = loader.load().await.map_err(Error::load_setting)?;
 
     println!("Current models:");
-    let table = setting.table();
-    table.printstd();
+    print_models(&setting);
 
     let theme = ColorfulTheme::default();
     let providers: [Provider; 3] = [Provider::Azure, Provider::DeepSeek, Provider::OpenAI];

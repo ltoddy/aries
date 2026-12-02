@@ -2,9 +2,9 @@ use std::path::PathBuf;
 
 use aries_init::GlobalContext;
 use clap::Parser;
-use prettytable::{Cell, Row, Table, row};
 
 use crate::Result;
+use crate::display::table::print_table;
 use crate::error::Error;
 
 #[derive(Clone, Debug, Parser)]
@@ -31,18 +31,11 @@ pub async fn execute(args: ListSessionsArgs, gctx: GlobalContext) -> Result<()> 
         return Ok(());
     }
 
-    let mut table = Table::new();
-    table.add_row(row!["Session ID", "Cwd", "Title", "Created At"]);
-    for session in sessions {
-        table.add_row(Row::new(vec![
-            Cell::new(&session.session_id),
-            Cell::new(&session.cwd),
-            Cell::new(&clamp(session.title(), 10)),
-            Cell::new(&session.created_at.to_string()),
-        ]));
-    }
-
-    table.printstd();
+    let rows = sessions.into_iter().map(|session| {
+        let title = clamp(session.title(), 10);
+        [session.session_id, session.cwd, title, session.created_at.to_string()]
+    });
+    print_table(["Session ID", "Cwd", "Title", "Created At"], rows);
 
     Ok(())
 }

@@ -1,7 +1,6 @@
 use std::fmt::{Display, Formatter};
 use std::path::{Path, PathBuf};
 
-use prettytable::{Cell, Row, Table, row};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -150,26 +149,6 @@ impl Setting {
     pub fn aliases(&self) -> Vec<String> {
         self.models.iter().map(|m| m.alias().to_owned()).collect()
     }
-
-    pub fn table(&self) -> Table {
-        let mut table = Table::new();
-        table.add_row(row!["Active", "Alias", "Provider", "Model"]);
-        self.models
-            .iter()
-            .map(|m| {
-                Row::new(vec![
-                    Cell::new(if m.alias() == self.active { "default" } else { "" }),
-                    Cell::new(m.alias()),
-                    Cell::new(m.provider().as_str()),
-                    Cell::new(m.model()),
-                ])
-            })
-            .for_each(|row| {
-                table.add_row(row);
-            });
-
-        table
-    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -260,7 +239,7 @@ pub enum Provider {
 }
 
 impl Provider {
-    pub const fn as_str(&self) -> &str {
+    pub const fn as_str(&self) -> &'static str {
         match self {
             Provider::Azure => "azure",
             Provider::DeepSeek => "deepseek",

@@ -4,9 +4,9 @@ use aries_init::GlobalContext;
 use aries_persistence::{ToolCall, ToolCallRepository};
 use clap::Parser;
 use jiff::{Span, Timestamp, Zoned};
-use prettytable::{Cell, Row, Table, row};
 
 use crate::Result;
+use crate::display::table::print_table;
 use crate::error::Error;
 
 #[derive(Parser, Debug, Clone)]
@@ -35,13 +35,9 @@ pub async fn execute(gctx: GlobalContext, _: ToolArgs) -> Result<()> {
     }
 
     println!("Tool call activity over the past 30 days:");
-    let mut tool_table = Table::new();
-    tool_table.add_row(row!["Tool Name", "Calls"]);
-    for (tool_name, calls) in calls_by_tool {
-        tool_table
-            .add_row(Row::new(vec![Cell::new(&tool_name), Cell::new(&calls.len().to_string())]));
-    }
-    tool_table.printstd();
+    let rows =
+        calls_by_tool.into_iter().map(|(tool_name, calls)| [tool_name, calls.len().to_string()]);
+    print_table(["Tool Name", "Calls"], rows);
 
     Ok(())
 }

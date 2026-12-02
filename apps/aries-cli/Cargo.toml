@@ -32,7 +32,6 @@ itertools.workspace = true
 jiff.workspace = true
 mimalloc = "0.1"
 nanoid.workspace = true
-prettytable.workspace = true
 rig.workspace = true
 rustyline = { version = "19.0", default-features = false, features = ["with-file-history"] }
 rustyline-derive = "0.13"
