@@ -16,6 +16,7 @@ aries-communicate.workspace = true
 aries-extension.workspace = true
 aries-init.workspace = true
 aries-runtime.workspace = true
+aries-settings.workspace = true
 base64.workspace = true
 itertools.workspace = true
 rig.workspace = true

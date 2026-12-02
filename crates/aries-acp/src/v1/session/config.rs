@@ -3,9 +3,9 @@ use agent_client_protocol::v1::schema::{
     SessionConfigSelectOptions, SessionMode, SessionModeId, SessionModeState,
 };
 use aries_extension::agent::AgentDefinition;
-use aries_init::Setting;
 use aries_runtime::sandbox::SandboxMode;
 use aries_runtime::session::SessionConfig;
+use aries_settings::Setting;
 use rig::completion::Effort;
 use thiserror::Error;
 

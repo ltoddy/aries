@@ -12,7 +12,8 @@ use std::sync::Arc;
 
 use agent_client_protocol::v1::schema::PromptRequest;
 use agent_client_protocol::{Agent, ConnectTo, on_receive_notification, on_receive_request};
-use aries_init::{GlobalContext, Setting};
+use aries_init::GlobalContext;
+use aries_settings::Setting;
 use tokio::sync::Mutex;
 use tracing::error;
 

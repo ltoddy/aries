@@ -12,7 +12,6 @@ struct Inner {
     root_dir: PathBuf,
     desktop_root_dir: PathBuf,
     memory_root_dir: PathBuf,
-    user: String,
     current_dir: PathBuf,
 }
 
@@ -32,9 +31,7 @@ impl Inner {
 
         let memory_root_dir = root_dir.join("projects");
 
-        let user = whoami::realname().unwrap_or_default();
-
-        Self { home_dir, root_dir, desktop_root_dir, memory_root_dir, user, current_dir }
+        Self { home_dir, root_dir, desktop_root_dir, memory_root_dir, current_dir }
     }
 }
 
@@ -57,10 +54,6 @@ impl GlobalContext {
 
     pub fn memory_root_dir(&self) -> &Path {
         &self.inner.memory_root_dir
-    }
-
-    pub fn user(&self) -> &str {
-        &self.inner.user
     }
 
     pub fn current_dir(&self) -> &Path {

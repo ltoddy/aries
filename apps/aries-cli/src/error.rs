@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use aries_init::SettingError;
 use aries_runtime::agent::AriesError;
 use aries_runtime::registry::RegistryError;
+use aries_settings::SettingError;
 use rustyline::error::ReadlineError;
 use thiserror::Error;
 

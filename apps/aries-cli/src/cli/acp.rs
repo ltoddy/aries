@@ -1,5 +1,6 @@
 use agent_client_protocol::Stdio;
-use aries_init::{GlobalContext, SettingLoader};
+use aries_init::GlobalContext;
+use aries_settings::SettingLoader;
 use clap::Parser;
 
 use crate::Result;

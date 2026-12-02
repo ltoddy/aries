@@ -1,4 +1,5 @@
-use aries_init::{GlobalContext, ModelConfig, Provider, SettingLoader};
+use aries_init::GlobalContext;
+use aries_settings::{ModelConfig, Provider, SettingLoader};
 use clap::Parser;
 use dialoguer::theme::ColorfulTheme;
 use dialoguer::{Input, Select};

@@ -1,8 +1,9 @@
 use std::time::Instant;
 
 use aries_extension::mcp::McpDefinition;
-use aries_init::{GlobalContext, SettingLoader};
+use aries_init::GlobalContext;
 use aries_runtime::registry::SessionRegistry;
+use aries_settings::SettingLoader;
 use colored::Colorize;
 use rustyline::error::ReadlineError;
 use tracing::info_span;
@@ -30,18 +31,21 @@ pub async fn execute(gctx: GlobalContext) -> Result<()> {
 
     let mut reader = input::InputReader::new(gctx.root_dir()).map_err(Error::readline)?;
     let snapshot = session.snapshot().await;
-    let model_config = snapshot.setting().active_model().map_err(Error::setting)?;
+    let setting = snapshot.setting();
+    let model_config = setting.active_model().map_err(Error::setting)?;
+    let nickname = &setting.nickname;
     welcome::welcome(
         model_config.provider().as_str(),
         model_config.model(),
         session.id(),
-        gctx.user(),
+        nickname,
         current_dir,
     )
     .await;
 
+    let prompt = format!("{nickname} › ");
     loop {
-        let readline = reader.readline(format!("{} › ", gctx.user()).as_str());
+        let readline = reader.readline(&prompt);
         match readline {
             Ok(line) => {
                 reader.save_history();

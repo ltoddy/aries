@@ -13,7 +13,7 @@ pub mod tools;
 
 use std::time::Duration;
 
-use aries_init::ModelConfig;
+use aries_settings::ModelConfig;
 use http::HeaderMap;
 use reqwest_retry::RetryTransientMiddleware;
 use reqwest_retry::policies::ExponentialBackoff;
