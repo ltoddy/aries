@@ -27,7 +27,7 @@ fn setup() -> Result<Setting, dialoguer::Error> {
     let provider = &providers
         [Select::with_theme(&theme).with_prompt("provider").items(&items).default(0).interact()?];
 
-    let model = match provider {
+    let (alias, model) = match provider {
         Provider::Azure => {
             let azure_endpoint = Input::<String>::with_theme(&theme)
                 .with_prompt("azure endpoint")
@@ -56,7 +56,7 @@ fn setup() -> Result<Setting, dialoguer::Error> {
                 .allow_empty(false)
                 .interact_text()?;
 
-            ModelConfig::azure(alias, model, api_key, azure_endpoint, api_version)
+            (alias, ModelConfig::azure(model, api_key, azure_endpoint, api_version))
         },
         Provider::DeepSeek => {
             let base_url = Input::<String>::with_theme(&theme)
@@ -80,7 +80,7 @@ fn setup() -> Result<Setting, dialoguer::Error> {
                 .allow_empty(false)
                 .interact_text()?;
 
-            ModelConfig::deepseek(alias, model, api_key, base_url)
+            (alias, ModelConfig::deepseek(model, api_key, base_url))
         },
         Provider::OpenAI => {
             let base_url = Input::<String>::with_theme(&theme)
@@ -104,11 +104,12 @@ fn setup() -> Result<Setting, dialoguer::Error> {
                 .allow_empty(false)
                 .interact_text()?;
 
-            ModelConfig::openai(alias, model, api_key, base_url)
+            (alias, ModelConfig::openai(model, api_key, base_url))
         },
     };
 
-    let setting = Setting::new(model);
+    let mut setting = Setting::default();
+    setting.add_model(alias, model);
 
     Ok(setting)
 }

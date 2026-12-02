@@ -29,7 +29,7 @@ pub async fn execute(_: AddModelArgs, gctx: GlobalContext) -> Result<()> {
         .interact()
         .map_err(Error::dialog)?];
 
-    let model = match provider {
+    let (alias, model) = match provider {
         Provider::Azure => {
             let azure_endpoint = Input::<String>::with_theme(&theme)
                 .with_prompt("azure endpoint")
@@ -63,7 +63,7 @@ pub async fn execute(_: AddModelArgs, gctx: GlobalContext) -> Result<()> {
                 .interact_text()
                 .map_err(Error::dialog)?;
 
-            ModelConfig::azure(alias, model, api_key, azure_endpoint, api_version)
+            (alias, ModelConfig::azure(model, api_key, azure_endpoint, api_version))
         },
         Provider::DeepSeek => {
             let base_url = Input::<String>::with_theme(&theme)
@@ -91,7 +91,7 @@ pub async fn execute(_: AddModelArgs, gctx: GlobalContext) -> Result<()> {
                 .interact_text()
                 .map_err(Error::dialog)?;
 
-            ModelConfig::deepseek(alias, model, api_key, base_url)
+            (alias, ModelConfig::deepseek(model, api_key, base_url))
         },
         Provider::OpenAI => {
             let base_url = Input::<String>::with_theme(&theme)
@@ -119,11 +119,16 @@ pub async fn execute(_: AddModelArgs, gctx: GlobalContext) -> Result<()> {
                 .interact_text()
                 .map_err(Error::dialog)?;
 
-            ModelConfig::openai(alias, model, api_key, base_url)
+            (alias, ModelConfig::openai(model, api_key, base_url))
         },
     };
 
-    setting.add_model(model);
+    if setting.model(&alias).is_some() {
+        println!("a model with alias `{alias}` already exists.");
+        return Ok(());
+    }
+
+    setting.add_model(alias, model);
     loader.save(&setting).await.map_err(Error::setting)?;
 
     println!("model added.");

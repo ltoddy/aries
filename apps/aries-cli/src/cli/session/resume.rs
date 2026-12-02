@@ -42,7 +42,7 @@ pub async fn execute(args: ResumeSessionsArgs, gctx: GlobalContext) -> Result<()
     let snapshot = session.snapshot().await;
     let setting = snapshot.setting();
     let model_config = setting.active_model().map_err(Error::setting)?;
-    let nickname = &setting.nickname;
+    let nickname = setting.nickname();
     welcome::welcome(
         model_config.provider().as_str(),
         model_config.model(),
