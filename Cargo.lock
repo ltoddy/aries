@@ -459,6 +459,7 @@ dependencies = [
  "aries-init",
  "aries-ipc",
  "aries-proto",
+ "aries-settings",
  "async-channel",
  "base64 0.23.1",
  "git2",
