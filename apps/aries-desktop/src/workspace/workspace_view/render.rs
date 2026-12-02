@@ -243,6 +243,8 @@ impl WorkspaceView {
                     }
                     if this.active_view() == Some(&view) {
                         this.sync_sidebar_active_session(cx);
+                    } else {
+                        this.sync_sidebar_session_states(cx);
                     }
                 }
                 cx.notify();
@@ -273,6 +275,7 @@ impl WorkspaceView {
     pub fn sync_sidebar_active_session(&mut self, cx: &mut Context<Self>) {
         let snapshot = self.active_view().map(|view| view.read(cx).sidebar_snapshot());
         self.sidebar.update(cx, |view, cx| view.sync_sidebar_active(snapshot, cx));
+        self.sync_sidebar_session_states(cx);
         self.sync_file_directory(cx);
     }
 

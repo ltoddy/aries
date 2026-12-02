@@ -31,7 +31,16 @@ impl ExecutionState {
     pub fn updating() -> Self {
         Self::Updating
     }
-    pub fn render_tab_indicator(self, p: Palette) -> AnyElement {
+    pub fn loading() -> Self {
+        Self::Loading
+    }
+    pub fn disconnected() -> Self {
+        Self::Disconnected
+    }
+    pub fn idle() -> Self {
+        Self::Idle
+    }
+    pub fn render_indicator(self, p: Palette) -> AnyElement {
         let indicator = match self {
             Self::Idle => None,
             Self::Disconnected | Self::Failed => Some(

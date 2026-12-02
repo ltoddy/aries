@@ -7,7 +7,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::workspace::SessionView;
-use crate::workspace::session::SessionOperation;
+use crate::workspace::session::{ExecutionState, SessionOperation};
 use crate::workspace::settings::palette::Palette;
 use crate::workspace::sidebar::Sidebar;
 use crate::workspace::sidebar::motion::{SessionSurface, SidebarRow};
@@ -33,8 +33,15 @@ impl<'a> SessionRowView<'a> {
         let id = session.session_id.to_string();
         let execution = self.owner.execution();
         let current = execution.session_id() == Some(&session.session_id);
-        let loading = self.sidebar.loading_session() == Some(&session.session_id)
-            || (execution.is_loading() && execution.loading_id() == Some(&session.session_id));
+        let archived = session.archived.unwrap_or(false);
+        let state = if self.owner.uses_sidebar_tab_host() {
+            self.sidebar.session_state(&session.session_id)
+        } else {
+            self.owner
+                .session_states()
+                .find_map(|(id, state)| (id == &session.session_id).then_some(state))
+        };
+        let (status_label, status_indicator) = session_status(state, archived, p);
         let title = session
             .title
             .as_ref()
@@ -43,7 +50,7 @@ impl<'a> SessionRowView<'a> {
             .unwrap_or_else(|| if current { execution.conversation().title() } else { id.clone() });
         let display_title = crate::workspace::conversation::single_line(&title);
         let details = format!(
-            "{}\n{}\n{}{}",
+            "{}\n状态：{status_label}\n{}\n{}{}",
             title,
             session.cwd.display(),
             id,
@@ -57,8 +64,7 @@ impl<'a> SessionRowView<'a> {
         let action_label = format!("会话 {title} 的更多操作");
         let delete_anchor = format!("session:{delete_id}");
         let load_id = session.session_id.clone();
-        let archived = session.archived.unwrap_or(false);
-        let can_open_session = !session.archived.unwrap_or(false)
+        let can_open_session = !archived
             && !self.owner.management().is_pending()
             && self.owner.execution().supports_load()
             && !self.owner.execution().is_disconnected()
@@ -82,7 +88,7 @@ impl<'a> SessionRowView<'a> {
             div()
                 .id(SharedString::from(format!("session:{id}")))
                 .when(current, |row| row.anchor_scroll(Some(self.sidebar.anchor().clone())))
-                .pl_2()
+                .pl_3()
                 .tooltip(move |window, cx| Tooltip::new(details.clone()).build(window, cx))
                 .child(
                     div()
@@ -101,25 +107,28 @@ impl<'a> SessionRowView<'a> {
                                 .flex_1()
                                 .min_w_0()
                                 .disabled(!enabled || !can_open_session)
-                                .accessibility_label(format!("打开会话 {title}"))
-                                .when(loading, |button| {
-                                    button.child(
-                                        div().text_xs().text_color(p.muted()).child("加载中…"),
-                                    )
-                                })
+                                .accessibility_label(format!("打开会话 {title}，状态：{status_label}"))
                                 .child(
                                     div()
                                         .w_full()
                                         .min_w_0()
-                                        .pl(rems(1.125))
-                                        .text_left()
-                                        .truncate()
-                                        .font_weight(if selected {
-                                            FontWeight::MEDIUM
-                                        } else {
-                                            FontWeight::NORMAL
-                                        })
-                                        .child(display_title),
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .child(status_indicator)
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .text_left()
+                                                .truncate()
+                                                .font_weight(if selected {
+                                                    FontWeight::MEDIUM
+                                                } else {
+                                                    FontWeight::NORMAL
+                                                })
+                                                .child(display_title),
+                                        ),
                                 )
                                 .on_click(cx.listener(move |this, _, _window, cx| {
                                     let session = this
@@ -211,4 +220,29 @@ impl<'a> SessionRowView<'a> {
         )
         .into_any_element()
     }
+}
+
+fn session_status(
+    state: Option<ExecutionState>,
+    archived: bool,
+    p: Palette,
+) -> (&'static str, AnyElement) {
+    let (label, name) = if archived {
+        ("已归档", IconName::Archive)
+    } else if let Some(state) = state {
+        return (state.label(), state.render_indicator(p));
+    } else {
+        ("历史会话", IconName::FileText)
+    };
+    (
+        label,
+        div()
+            .size_4()
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(Icon::new(name).size_3().text_color(p.muted()))
+            .into_any_element(),
+    )
 }

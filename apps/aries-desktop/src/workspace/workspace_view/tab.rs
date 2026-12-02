@@ -314,7 +314,7 @@ impl WorkspaceTab {
                 let view = tab.view().read(cx);
                 let title = view.tab_title();
                 let state = view.execution_state();
-                TabMeta::new(title.clone(), title, state.label(), state.render_tab_indicator(p))
+                TabMeta::new(title.clone(), title, state.label(), state.render_indicator(p))
             },
             Self::File(tab) => tab.meta(owner, p, cx),
             Self::Diff(tab) => tab.meta(p, cx),

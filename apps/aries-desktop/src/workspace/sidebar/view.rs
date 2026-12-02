@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use agent_client_protocol::v1::schema::{SessionId, SessionInfo};
@@ -8,6 +8,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Selectable, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::workspace::session::ExecutionState;
 use crate::workspace::session::model::SessionList;
 use crate::workspace::settings::SettingsButton;
 use crate::workspace::settings::palette::Palette;
@@ -22,7 +23,7 @@ pub struct Sidebar {
     motion: SidebarMotion,
     scroll: ScrollHandle,
     anchor: ScrollAnchor,
-    loading_session: Option<SessionId>,
+    session_states: HashMap<SessionId, ExecutionState>,
     created_session: Option<SessionInfo>,
     expanded_sessions: HashSet<PathBuf>,
 }
@@ -42,7 +43,7 @@ impl Sidebar {
             motion: SidebarMotion::new(),
             scroll,
             anchor,
-            loading_session: None,
+            session_states: HashMap::new(),
             created_session: None,
             expanded_sessions: HashSet::new(),
         }
@@ -69,11 +70,18 @@ impl Sidebar {
     pub fn motion_mut(&mut self) -> &mut SidebarMotion {
         &mut self.motion
     }
-    pub fn loading_session(&self) -> Option<&SessionId> {
-        self.loading_session.as_ref()
+    pub fn session_state(&self, id: &SessionId) -> Option<ExecutionState> {
+        self.session_states.get(id).copied()
     }
-    pub fn set_loading_session(&mut self, session: Option<SessionId>) {
-        self.loading_session = session;
+    pub fn sync_session_states(
+        &mut self,
+        states: HashMap<SessionId, ExecutionState>,
+        cx: &mut Context<SessionView>,
+    ) {
+        if self.session_states != states {
+            self.session_states = states;
+            cx.notify();
+        }
     }
     pub fn set_created_session(&mut self, session: SessionInfo) {
         self.created_session = Some(session);

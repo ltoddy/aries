@@ -8,29 +8,50 @@ impl SessionView {
             && self.composer.input().read(cx).value().trim().is_empty()
             && self.is_session_idle()
     }
-    pub fn sidebar_snapshot(&self) -> (Option<SessionId>, PathBuf, String, Option<SessionId>) {
+    pub fn session_states(&self) -> impl Iterator<Item = (&SessionId, ExecutionState)> {
+        let state = self.execution_state();
+        let loading = self.execution.loading_id();
+        let loaded_state = match state {
+            ExecutionState::Loading | ExecutionState::Connecting if loading.is_some() => {
+                ExecutionState::idle()
+            },
+            _ => state,
+        };
+        let loading_state = if self.execution.is_disconnected() {
+            ExecutionState::disconnected()
+        } else {
+            ExecutionState::loading()
+        };
+        [
+            self.execution
+                .session_id()
+                .filter(|id| Some(*id) != loading)
+                .map(|id| (id, loaded_state)),
+            loading.map(|id| (id, loading_state)),
+        ]
+        .into_iter()
+        .flatten()
+    }
+    pub fn sidebar_snapshot(&self) -> (Option<SessionId>, PathBuf, String) {
         (
             self.active_session_id().cloned(),
             self.directory().to_owned(),
             self.execution.conversation().title(),
-            self.execution.loading_id().cloned(),
         )
     }
     pub fn sync_sidebar_active(
         &mut self,
-        snapshot: Option<(Option<SessionId>, PathBuf, String, Option<SessionId>)>,
+        snapshot: Option<(Option<SessionId>, PathBuf, String)>,
         cx: &mut Context<Self>,
     ) {
-        let (id, cwd, mut title, loading) = match snapshot {
-            Some((id, cwd, title, loading)) => (id, Some(cwd), Some(title), loading),
-            None => (None, None, None, None),
+        let (id, cwd, mut title) = match snapshot {
+            Some((id, cwd, title)) => (id, Some(cwd), Some(title)),
+            None => (None, None, None),
         };
         if let Some(actual) = id.as_ref().and_then(|id| self.sidebar.list().confirmed_title(id)) {
             title = Some(actual.to_owned());
         }
-        let changed_loading = self.sidebar.loading_session() != loading.as_ref();
-        self.sidebar.set_loading_session(loading);
-        if self.execution.sync_active(id, cwd, title) || changed_loading {
+        if self.execution.sync_active(id, cwd, title) {
             self.sync_sidebar_rows(cx);
             cx.notify();
         }

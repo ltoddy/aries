@@ -42,6 +42,20 @@ impl WorkspaceView {
             .chain(self.background_tabs.iter().map(Tab::view))
     }
 
+    pub fn sync_sidebar_session_states(&self, cx: &mut Context<Self>) {
+        let states = self
+            .tabs
+            .iter()
+            .filter_map(WorkspaceTab::session)
+            .chain(self.background_tabs.iter().map(Tab::view))
+            .flat_map(|view| view.read(cx).session_states())
+            .map(|(id, state)| (id.clone(), state))
+            .collect();
+        self.sidebar.update(cx, |sidebar, cx| {
+            sidebar.with_sidebar(|sidebar| sidebar.sync_session_states(states, cx));
+        });
+    }
+
     pub fn pet_sessions(&self, cx: &App) -> Vec<PetSession> {
         std::iter::once(&self.sidebar)
             .chain(self.tabs.iter().filter_map(WorkspaceTab::session))
@@ -331,5 +345,6 @@ impl WorkspaceView {
         for id in ids {
             self.close_tab(id, cx);
         }
+        self.sync_sidebar_session_states(cx);
     }
 }
