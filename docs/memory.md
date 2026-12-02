@@ -27,4 +27,4 @@ aries 的长期记忆让 AI 助手能够跨会话记住用户信息、偏好与�
 
 ## 存储位置
 
-记忆文件存放在 `~/.local/share/aries/projects/<project-slug>/` 下，索引文件为 `MEMORY.md`。
+记忆文件存放在 `~/.local/share/aries-workspace/projects/<project-slug>/` 下，索引文件为 `MEMORY.md`。

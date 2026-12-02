@@ -13,7 +13,7 @@ impl AriesServiceImpl {
         let request = request.into_inner();
         let session_id = request.session_id;
 
-        let session_dir = self.gctx.root_dir().join(format!("session-{session_id}"));
+        let session_dir = self.gctx.session_root_dir().join(format!("session-{session_id}"));
         let file_path = session_dir.join("system-prompt.md");
 
         let system_prompt = tokio::fs::read_to_string(&file_path).await.map_err(|err| {

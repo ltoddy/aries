@@ -316,10 +316,10 @@ impl WorkspaceView {
     ) -> Self {
         let cwd = cwd.into();
         let host = cx.weak_entity();
-        let desktop_root_dir = context.desktop_root_dir().to_path_buf();
-        let preferences_path = Some(desktop_root_dir.join("settings.json"));
-        let backups_dir = desktop_root_dir.join("diff-backups");
-        let loader = SettingLoader::new(context.root_dir());
+        let root_dir = context.root_dir();
+        let preferences_path = Some(root_dir.join("desktop-settings.json"));
+        let backups_dir = root_dir.join("diff-backups");
+        let loader = SettingLoader::new(root_dir);
         let settings =
             cx.new(|cx| SettingsState::new(preferences_path, loader, runtime, host, window, cx));
         let sidebar = Self::create_chat_view(
@@ -344,7 +344,7 @@ impl WorkspaceView {
                 });
             });
         let usage = cx.new(|cx| UsageView::new(window, cx));
-        let extensions = cx.new(|cx| ExtensionsView::new(context.root_dir().to_path_buf(), cx));
+        let extensions = cx.new(|cx| ExtensionsView::new(root_dir.to_path_buf(), cx));
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         Self {
