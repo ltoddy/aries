@@ -13,23 +13,26 @@ categories.workspace = true
 [dependencies]
 aries-filesystem.workspace = true
 futures.workspace = true
-headmatter.workspace = true
+headmatter = { workspace = true, features = ["tokio"] }
 http.workspace = true
 itertools.workspace = true
 regex-lite.workspace = true
 reqwest.workspace = true
 rig = { workspace = true, features = ["rmcp"] }
-rmcp = { version = "3.12", features = ["client", "transport-child-process", "transport-streamable-http-client", "transport-streamable-http-client-reqwest"] }
+rmcp = { version = "3.12", features = [
+    "client",
+    "transport-child-process",
+    "transport-streamable-http-client-reqwest",
+] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 shell-words = "1.1"
 shellexpand = { version = "3.1", default-features = false, features = ["base-0"] }
 thiserror.workspace = true
-tokio = { workspace = true, features = ["fs", "process", "time", "io-util"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "time"] }
 tracing.workspace = true
 url.workspace = true
 yaml_serde = "0.10"
 
 [dev-dependencies]
 tempfile.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

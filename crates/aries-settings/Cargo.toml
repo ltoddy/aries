@@ -14,5 +14,5 @@ categories.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["fs"] }
-whoami = "2.1"
+tokio = { workspace = true, features = ["fs", "rt"] }
+whoami = { version = "2.1", default-features = false, features = ["std"] }
