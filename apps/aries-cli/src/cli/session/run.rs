@@ -3,19 +3,18 @@ use std::time::Instant;
 use aries_extension::mcp::McpDefinition;
 use aries_init::GlobalContext;
 use aries_runtime::registry::SessionRegistry;
-use aries_settings::SettingLoader;
 use colored::Colorize;
 use rustyline::error::ReadlineError;
 use tracing::info_span;
 
 use crate::cli::session::display_elapsed;
+use crate::cli::setup;
 use crate::display::print_agent_event;
 use crate::error::Error;
 use crate::{Result, commands, input, welcome};
 
 pub async fn execute(gctx: GlobalContext) -> Result<()> {
-    let loader = SettingLoader::new(gctx.root_dir());
-    let setting = loader.load().await.map_err(Error::setting)?;
+    let setting = setup::load_or_setup(&gctx).await?;
 
     let mut registry =
         SessionRegistry::new(gctx.clone(), setting).await.map_err(Error::registry)?;

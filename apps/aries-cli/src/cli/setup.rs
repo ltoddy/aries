@@ -1,5 +1,7 @@
+use std::io::ErrorKind;
+
 use aries_init::GlobalContext;
-use aries_settings::{ModelConfig, Provider, Setting, SettingLoader};
+use aries_settings::{ModelConfig, Provider, Setting, SettingError, SettingLoader};
 use colored::Colorize;
 use dialoguer::theme::ColorfulTheme;
 use dialoguer::{Input, Select};
@@ -7,18 +9,34 @@ use dialoguer::{Input, Select};
 use crate::Result;
 use crate::error::Error;
 
-pub async fn execute(gctx: GlobalContext) -> Result<()> {
-    let setting = setup().map_err(Error::dialog)?;
+pub async fn load_or_setup(gctx: &GlobalContext) -> Result<Setting> {
     let loader = SettingLoader::new(gctx.root_dir());
+    let setting = match loader.load().await {
+        Ok(setting) => setting,
+        Err(SettingError::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
+            Setting::default()
+        },
+        Err(error) => return Err(Error::setting(error)),
+    };
+
+    if setting.has_models() {
+        return Ok(setting);
+    }
+
+    configure(&loader, setting).await
+}
+
+async fn configure(loader: &SettingLoader, mut setting: Setting) -> Result<Setting> {
+    let (alias, model) = prompt_model().map_err(Error::dialog)?;
+    setting.add_model(alias, model);
     loader.save(&setting).await.map_err(Error::setting)?;
 
     let file_path = loader.file_path();
-
     println!("{}", format!("Configuration saved successfully to {}", file_path.display()).green());
-    Ok(())
+    Ok(setting)
 }
 
-fn setup() -> Result<Setting, dialoguer::Error> {
+fn prompt_model() -> Result<(String, ModelConfig), dialoguer::Error> {
     println!("Welcome to Aries! Let's set up your AI model configuration.");
     let theme = ColorfulTheme::default();
 
@@ -108,8 +126,5 @@ fn setup() -> Result<Setting, dialoguer::Error> {
         },
     };
 
-    let mut setting = Setting::default();
-    setting.add_model(alias, model);
-
-    Ok(setting)
+    Ok((alias, model))
 }

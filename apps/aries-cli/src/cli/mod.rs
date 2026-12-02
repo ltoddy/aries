@@ -39,8 +39,6 @@ pub enum Subcommands {
         #[command(subcommand)]
         command: SessionCommand,
     },
-    #[command(about = "Initialize or update Aries configuration")]
-    Setup,
     Stats {
         #[command(subcommand)]
         command: StatsCommand,

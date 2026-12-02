@@ -55,7 +55,7 @@ DMG 安装:
 
 ### 首次使用:
 
-执行: `aries setup`
+在终端直接运行 `aries`。如果尚未配置模型，会自动进入配置向导。
 
 后续增加或者删除模型, 使用 `aries model add`, `aries model rm` 命令。
 
