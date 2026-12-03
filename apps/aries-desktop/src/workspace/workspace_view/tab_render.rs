@@ -1,5 +1,17 @@
 use crate::workspace::workspace_view::*;
 
+fn collect_title_groups<'a>(node: &'a TabNode, groups: &mut Vec<&'a TabGroup>) {
+    match node {
+        TabNode::Group(group) => groups.push(group),
+        TabNode::Split(split) => {
+            collect_title_groups(split.first(), groups);
+            if split.axis() == Axis::Horizontal {
+                collect_title_groups(split.second(), groups);
+            }
+        },
+    }
+}
+
 impl WorkspaceView {
     pub fn render_tab_bar(
         &self,
@@ -7,12 +19,6 @@ impl WorkspaceView {
         sidebar_available: Option<Pixels>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let tabs: Vec<_> = self
-            .tabs
-            .iter()
-            .enumerate()
-            .map(|(index, tab)| self.render_tab(index, tab, p, cx))
-            .collect();
         let sidebar_visible = self.sidebar_visible && sidebar_available.is_some();
         let label = if sidebar_visible { "收起侧栏" } else { "展开侧栏" };
         let icon = if sidebar_visible { IconName::PanelLeftClose } else { IconName::PanelLeftOpen };
@@ -46,25 +52,115 @@ impl WorkspaceView {
                         window.dispatch_action(Box::new(ToggleSidebar), cx);
                     }),
             )
-            .child(
-                div()
-                    .id("tab-scroll")
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .gap_1p5()
-                    .overflow_x_scroll()
-                    .track_scroll(&self.tab_scroll)
-                    .children(tabs),
-            )
+            .child(self.render_title_tabs(p, cx))
             .into_any_element()
     }
 
-    pub fn with_tab_interactions<E>(
+    fn render_title_tabs(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let mut groups = Vec::new();
+        collect_title_groups(self.tab_groups.root(), &mut groups);
+        if let [group] = groups.as_slice() {
+            return self.render_tab_strip(group, p, cx);
+        }
+        let border = cx.theme().border;
+        let strips: Vec<_> = groups
+            .into_iter()
+            .enumerate()
+            .map(|(index, group)| {
+                let is_active = self.tab_groups.active().id() == group.id();
+                let strip = div()
+                    .flex()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .when(index > 0, |strip| strip.border_l_1().border_color(border).pl_2())
+                    .when(is_active, |strip| strip.bg(cx.theme().tab_bar))
+                    .child(self.render_tab_strip(group, p, cx));
+                (group.bounds_handle(), strip)
+            })
+            .collect();
+        let terminal_zoomed = self.terminal_zoomed;
+        let layout = canvas(
+            move |bounds, window, cx| {
+                let mut left = bounds.left();
+                let count = strips.len();
+                let equal_width = bounds.size.width / count as f32;
+                let minimum = (window.rem_size() * 3.).min(equal_width);
+                let right = bounds.right();
+                strips
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, (pane_bounds, strip))| {
+                        let remaining = count - index - 1;
+                        let pane = pane_bounds.get();
+                        let end = if remaining == 0 {
+                            right
+                        } else if terminal_zoomed || pane.size.width <= Pixels::ZERO {
+                            left + equal_width
+                        } else {
+                            pane.right().max(left + minimum).min(right - minimum * remaining as f32)
+                        };
+                        let width = (end - left).max(Pixels::ZERO);
+                        let height = bounds.size.height;
+                        let mut strip = strip.w(width).h(height).into_any_element();
+                        strip.prepaint_as_root(
+                            point(left, bounds.top()),
+                            size(width.into(), height.into()),
+                            window,
+                            cx,
+                        );
+                        left = end;
+                        strip
+                    })
+                    .collect::<Vec<_>>()
+            },
+            |_, mut strips, window, cx| {
+                for strip in &mut strips {
+                    strip.paint(window, cx);
+                }
+            },
+        )
+        .absolute()
+        .inset_0();
+        div().relative().h_full().flex_1().min_w_0().child(deferred(layout)).into_any_element()
+    }
+
+    pub fn render_tab_strip(
+        &self,
+        group: &TabGroup,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tabs: Vec<_> = group
+            .tabs()
+            .iter()
+            .filter_map(|id| {
+                let tab = self.tab_index(*id).map(|ix| &self.tabs[ix])?;
+                Some(self.render_tab(group, tab, p, cx))
+            })
+            .collect();
+        let target = group.id();
+        div()
+            .id(("tab-scroll", target.as_usize()))
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .items_center()
+            .gap_1p5()
+            .overflow_x_scroll()
+            .track_scroll(group.scroll())
+            .on_drop(cx.listener(move |this, drag: &DragTab, window, cx| {
+                this.move_tab(drag, target, None, window, cx);
+            }))
+            .children(tabs)
+            .into_any_element()
+    }
+
+    fn with_tab_interactions<E>(
         &self,
         tab: E,
+        target: TabGroupId,
         id: usize,
         title: SharedString,
         cx: &mut Context<Self>,
@@ -73,32 +169,30 @@ impl WorkspaceView {
         E: StatefulInteractiveElement + ParentElement + Styled + IntoElement + 'static,
     {
         let owner = cx.weak_entity();
-        let drag_owner = owner.clone();
         let highlight_owner = owner.clone();
-        tab.on_drag(DragTab::new(owner.clone(), id, title), |drag, _, _, cx| {
+        let dragging = self.tab_dragging.clone();
+        tab.on_drag(DragTab::new(owner.clone(), id, title), move |drag, _, _, cx| {
+            dragging.set(true);
             cx.stop_propagation();
             cx.new(|_| drag.clone())
         })
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(|_, _, cx| cx.stop_propagation())
-        .can_drop(move |value, _, _| {
-            value
-                .downcast_ref::<DragTab>()
-                .is_some_and(|drag| drag.owner == drag_owner && drag.id != id)
-        })
         .drag_over::<DragTab>(move |style, drag, _, cx| {
             if drag.owner == highlight_owner && drag.id != id {
-                style.border_color(cx.theme().primary).bg(cx.theme().muted)
+                style.border_1().border_color(cx.theme().primary).bg(cx.theme().muted)
             } else {
                 style
             }
         })
-        .on_drop(cx.listener(move |this, drag: &DragTab, _, cx| this.move_tab(drag, id, cx)))
+        .on_drop(cx.listener(move |this, drag: &DragTab, window, cx| {
+            this.move_tab(drag, target, Some(id), window, cx);
+        }))
         .context_menu(move |menu, _, cx| {
             let Some(view) = owner.upgrade() else {
                 return menu;
             };
-            view.read(cx).tab_menu(menu, id, owner.clone(), cx)
+            view.read(cx).tab_menu(menu.scrollable(true), id, owner.clone(), cx)
         })
         .into_any_element()
     }
@@ -149,12 +243,45 @@ impl WorkspaceView {
             }
             menu = menu.separator();
         }
-        let has_others = self.tabs.iter().any(|tab| tab.id() != id && !tab.is_pending(cx));
-        let has_closable = self.tabs.iter().any(|tab| !tab.is_pending(cx));
+        if let Some(group) = self.tab_groups.containing(id) {
+            let target = group.id();
+            for (label, side) in
+                [("向右分屏", SplitSide::right()), ("向下分屏", SplitSide::bottom())]
+            {
+                let owner = owner.clone();
+                menu = menu.item(
+                    PopupMenuItem::new(label)
+                        .disabled(!self.can_split_tab(id, target, side, cx))
+                        .on_click(move |_, window, cx| {
+                            let owner = owner.clone();
+                            window.defer(cx, move |window, cx| {
+                                let _ = owner.update(cx, |this, cx| {
+                                    this.split_tab(id, target, side, window, cx);
+                                });
+                            });
+                        }),
+                );
+            }
+            menu = menu.separator();
+        }
+        let closable = self
+            .tab_groups
+            .containing(id)
+            .into_iter()
+            .flat_map(TabGroup::tabs)
+            .filter_map(|id| self.tab_index(*id).map(|ix| &self.tabs[ix]))
+            .filter(|tab| !tab.is_pending(cx));
+        let has_others = closable.clone().any(|tab| tab.id() != id);
+        let has_closable = has_others || !tab.is_pending(cx);
+        let (close_others, close_all) = if self.tab_groups.is_split() {
+            ("关闭本组其他标签", "关闭本组全部标签")
+        } else {
+            ("关闭其他标签", "关闭全部标签")
+        };
         for (label, command, disabled) in [
             ("关闭", TabCommand::close(id), tab.is_pending(cx)),
-            ("关闭其他标签", TabCommand::close_others(id), !has_others),
-            ("关闭全部标签", TabCommand::close_all(), !has_closable),
+            (close_others, TabCommand::close_others(id), !has_others),
+            (close_all, TabCommand::close_all(id), !has_closable),
         ] {
             let owner = owner.clone();
             menu = menu.item(PopupMenuItem::new(label).disabled(disabled).on_click(
@@ -348,27 +475,27 @@ impl WorkspaceView {
             .into_any_element()
     }
 
-    pub fn render_tab(
+    fn render_tab(
         &self,
-        index: usize,
+        group: &TabGroup,
         tab: &WorkspaceTab,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = tab.id();
-        let active = index == self.active;
+        let active = group.selected() == Some(id);
         let pending = tab.is_pending(cx);
         let TabMeta { title, tooltip, status, indicator, notice } = tab.meta(self, p, cx);
         let notice = notice
             .map(|notice| div().text_xs().text_color(p.muted()).child(notice).into_any_element());
         let tab_label = format!("切换到标签 {title} · {status}");
         let drag_title = title.clone();
+        let width = if self.tab_groups.is_split() { rems(9.) } else { rems(11.25) };
         let tab = div()
             .id(("tab", id))
             .h_7()
             .flex_shrink_0()
-            .w(rems(11.25))
-            .min_w(rems(11.25))
+            .w(width)
             .pr_0p5()
             .gap_1()
             .rounded(cx.theme().radius_tokens().md)
@@ -422,6 +549,6 @@ impl WorkspaceView {
                         this.execute_tab_command(TabCommand::close(id), window, cx);
                     })),
             );
-        self.with_tab_interactions(tab, id, drag_title, cx)
+        self.with_tab_interactions(tab, group.id(), id, drag_title, cx)
     }
 }

@@ -128,7 +128,9 @@ impl WorkspaceView {
         self.quit_discarded.clear();
         self.file_operation_wait = None;
         self.resume_file_auto_save(window, cx);
-        self.focus_active_tab(window, cx);
+        if !self.active_tab().is_some_and(|tab| tab.contains_focused(window, cx)) {
+            self.focus_active_tab(window, cx);
+        }
         cx.notify();
     }
 

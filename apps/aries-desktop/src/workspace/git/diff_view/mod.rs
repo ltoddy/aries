@@ -209,10 +209,20 @@ impl GitDiffView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let path = path.into();
         if !self.is_open() {
             self.previous_focus = window.focused(cx);
         }
+        self.open_target(path.into(), group, window, cx);
+        self.state.focus_handle(cx).focus(window, cx);
+    }
+
+    fn open_target(
+        &mut self,
+        path: PathBuf,
+        group: ChangeGroup,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.is_selected(&path, group) {
             self.target = Some(DiffTarget::new(path, group));
             self.reset(cx);
@@ -221,7 +231,6 @@ impl GitDiffView {
         }
         self.initialize_search(window, cx);
         self.refresh(cx);
-        self.state.focus_handle(cx).focus(window, cx);
     }
 
     pub fn reset(&mut self, cx: &mut Context<Self>) {
@@ -413,7 +422,7 @@ impl GitDiffView {
             .or_else(|| self.group_targets(ChangeGroup::Unstaged).last())
             .cloned();
         if let Some(target) = next {
-            self.open(target.path, target.group, window, cx);
+            self.open_target(target.path, target.group, window, cx);
         }
     }
 

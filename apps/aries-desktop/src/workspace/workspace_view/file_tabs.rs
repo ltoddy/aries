@@ -37,9 +37,10 @@ impl WorkspaceView {
                 });
             view.update(cx, |view, cx| view.open(target.clone(), window, cx));
             let tab = Tab::new(id, view, subscription);
-            self.tabs.push(WorkspaceTab::new_file(FileTab::new(tab, close_subscription)));
+            let index =
+                self.push_tab(WorkspaceTab::new_file(FileTab::new(tab, close_subscription)));
             self.resolve_file_identity(id, window, cx);
-            self.tabs.len() - 1
+            index
         };
         let id = self.tabs[index].id();
         self.select_tab(index, window, cx);
@@ -162,8 +163,7 @@ impl WorkspaceView {
                 if remove.is_empty() {
                     return;
                 }
-                let active_id = this.active_id();
-                let replaced = active_id.is_some_and(|id| remove.contains(&id));
+                let replaced = this.active_id().is_some_and(|id| remove.contains(&id));
                 let focused = this.active_file_view().is_some_and(|view| {
                     view.read(cx).focus_handle(cx).contains_focused(window, cx)
                 }) || this.focus_handle.is_focused(window);
@@ -172,12 +172,11 @@ impl WorkspaceView {
                     .and_then(|view| view.read(cx).target())
                     .and_then(OpenFile::line);
                 this.tabs.retain(|tab| !remove.contains(&tab.id()));
-                let active_id = if replaced { Some(keep) } else { active_id };
-                this.active = active_id.and_then(|id| this.tab_index(id)).unwrap_or(0);
+                this.reconcile_tab_groups();
                 if replaced {
+                    this.select_tab_id(keep);
                     this.invalidate_file_navigation(cx);
                     this.sync_sidebar_active_session(cx);
-                    this.tab_scroll.scroll_to_item(this.active);
                     if focused {
                         this.focus_active_tab(window, cx);
                         if let Some(line) = line

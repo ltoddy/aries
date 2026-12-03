@@ -6,11 +6,55 @@ impl WorkspaceView {
     }
 
     pub fn active_tab(&self) -> Option<&WorkspaceTab> {
-        self.tabs.get(self.active)
+        self.active_id().and_then(|id| self.tab_index(id)).map(|ix| &self.tabs[ix])
     }
 
     pub fn active_id(&self) -> Option<usize> {
-        self.active_tab().map(WorkspaceTab::id)
+        self.tab_groups.active().selected()
+    }
+
+    pub fn push_tab(&mut self, tab: WorkspaceTab) -> usize {
+        let index = self.tabs.len();
+        self.tab_groups.insert(tab.id(), None);
+        self.tabs.push(tab);
+        index
+    }
+
+    pub fn insert_tab(&mut self, index: usize, tab: WorkspaceTab) {
+        let after = index.checked_sub(1).and_then(|ix| self.tabs.get(ix)).map(WorkspaceTab::id);
+        self.tab_groups.insert(tab.id(), after);
+        self.tabs.insert(index, tab);
+    }
+
+    pub fn reconcile_tab_groups(&mut self) {
+        self.tab_groups.retain(|id| self.tabs.iter().any(|tab| tab.id() == id));
+    }
+
+    pub fn select_tab_id(&mut self, id: usize) {
+        if self.tab_groups.select(id).is_some() {
+            self.scroll_active_tab();
+        }
+    }
+
+    pub fn scroll_active_tab(&self) {
+        let group = self.tab_groups.active();
+        if let Some(id) = group.selected()
+            && let Some(ix) = group.tabs().iter().position(|tab| *tab == id)
+        {
+            group.scroll().scroll_to_item(ix);
+        }
+    }
+
+    pub fn activate_group(&mut self, group: TabGroupId, cx: &mut Context<Self>) {
+        if self.tab_groups.active().id() == group || self.file_confirmation.is_some() {
+            return;
+        }
+        if let Some(id) = self.tab_groups.group(group).and_then(TabGroup::selected) {
+            self.select_tab_id(id);
+            self.invalidate_file_navigation(cx);
+            self.sync_sidebar_active_session(cx);
+            cx.notify();
+        }
     }
 
     pub fn has_saving_file(&self, cx: &App) -> bool {
@@ -34,8 +78,10 @@ impl WorkspaceView {
     }
 
     pub fn activate_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.active = index;
-        self.tab_scroll.scroll_to_item(index);
+        let Some(id) = self.tabs.get(index).map(WorkspaceTab::id) else {
+            return;
+        };
+        self.select_tab_id(id);
         self.sync_sidebar_active_session(cx);
         self.focus_active_tab(window, cx);
         cx.notify();
@@ -77,14 +123,12 @@ impl WorkspaceView {
                 }
             },
         }
-        self.active = active_id
-            .and_then(|id| self.tab_index(id))
-            .unwrap_or_else(|| index.min(self.tabs.len().saturating_sub(1)));
+        self.reconcile_tab_groups();
         let changed_active = active_id != self.active_id();
         if changed_active {
             self.invalidate_file_navigation(cx);
         }
-        self.tab_scroll.scroll_to_item(self.active);
+        self.scroll_active_tab();
         self.sync_sidebar_active_session(cx);
         if changed_active {
             self.defer_active_tab_focus(cx);
@@ -92,28 +136,33 @@ impl WorkspaceView {
         cx.notify();
     }
 
-    pub fn tab_order(&self) -> Vec<usize> {
-        self.tabs.iter().map(WorkspaceTab::id).collect()
-    }
-
-    pub fn move_tab(&mut self, drag: &DragTab, target: usize, cx: &mut Context<Self>) {
-        if drag.owner != cx.weak_entity() || drag.id == target {
+    pub fn move_tab(
+        &mut self,
+        drag: &DragTab,
+        target: TabGroupId,
+        before: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if drag.owner != cx.weak_entity() || !self.can_navigate(window, cx) {
             return;
         }
-        let mut order = self.tab_order();
-        let Some(from) = order.iter().position(|id| *id == drag.id) else {
+        let crosses_groups = self.tab_groups.containing(drag.id).is_some_and(|g| g.id() != target);
+        if crosses_groups && !self.begin_navigation(window, cx) {
             return;
-        };
-        let Some(to) = order.iter().position(|id| *id == target) else {
-            return;
-        };
-        let active = self.active_id();
-        order.remove(from);
-        order.insert(to, drag.id);
-        self.tabs.sort_by_key(|tab| order.iter().position(|id| *id == tab.id()));
-        self.active = active.and_then(|id| self.tab_index(id)).unwrap_or(0);
-        self.tab_scroll.scroll_to_item(to);
-        cx.notify();
+        }
+        if self.tab_groups.move_tab(drag.id, target, before) {
+            if let Some(group) = self.tab_groups.group(target)
+                && let Some(ix) = group.tabs().iter().position(|id| *id == drag.id)
+            {
+                group.scroll().scroll_to_item(ix);
+            }
+            if crosses_groups {
+                self.sync_sidebar_active_session(cx);
+                self.focus_active_tab(window, cx);
+            }
+            cx.notify();
+        }
     }
 
     pub fn execute_tab_command(
@@ -122,18 +171,23 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let operations = self
-            .tabs
+        let anchor = match command {
+            TabCommand::Close(id) | TabCommand::CloseAll(id) | TabCommand::CloseOthers(id) => id,
+        };
+        let Some(group) = self.tab_groups.containing(anchor) else {
+            return;
+        };
+        let operations = group
+            .tabs()
             .iter()
-            .filter(|tab| {
-                !tab.is_pending(cx)
-                    && match command {
-                        TabCommand::Close(id) => tab.id() == id,
-                        TabCommand::CloseAll => true,
-                        TabCommand::CloseOthers(id) => tab.id() != id,
-                    }
+            .copied()
+            .filter(|id| match command {
+                TabCommand::Close(_) => *id == anchor,
+                TabCommand::CloseAll(_) => true,
+                TabCommand::CloseOthers(_) => *id != anchor,
             })
-            .map(|tab| PendingFileOperation::close(tab.id()))
+            .filter(|id| self.tab_index(*id).is_some_and(|ix| !self.tabs[ix].is_pending(cx)))
+            .map(PendingFileOperation::close)
             .collect();
         self.request_file_operations(operations, window, cx);
     }
@@ -195,10 +249,18 @@ impl WorkspaceView {
     }
 
     pub fn switch_tab(&mut self, next: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(index) = adjacent_tab(self.active, self.tabs.len(), next) else {
+        let group = self.tab_groups.active();
+        let Some(active) =
+            group.selected().and_then(|id| group.tabs().iter().position(|tab| *tab == id))
+        else {
             return;
         };
-        self.select_tab(index, window, cx);
+        let Some(ix) = adjacent_tab(active, group.tabs().len(), next) else {
+            return;
+        };
+        if let Some(index) = self.tab_index(group.tabs()[ix]) {
+            self.select_tab(index, window, cx);
+        }
     }
 }
 
