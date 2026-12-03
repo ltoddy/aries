@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
 use serde::{Deserialize, Serialize};
@@ -12,10 +11,10 @@ pub struct Setting {
     nickname: String,
 
     #[serde(skip_serializing_if = "Option::is_none")]
-    active: Option<String>,
+    active: Option<(Provider, String)>,
 
     #[serde(default)]
-    models: BTreeMap<String, ModelConfig>,
+    models: Vec<ModelConfig>,
 }
 
 #[inline]
@@ -34,7 +33,7 @@ impl Setting {
         Self {
             nickname: nickname.unwrap_or_else(default_nickname),
             active: None,
-            models: BTreeMap::new(),
+            models: Vec::new(),
         }
     }
 
@@ -51,117 +50,136 @@ impl Setting {
         !self.models.is_empty()
     }
 
-    pub fn models(&self) -> impl ExactSizeIterator<Item = (&str, &ModelConfig)> {
-        self.models.iter().map(|(alias, model)| (alias.as_str(), model))
+    pub fn models(&self) -> impl ExactSizeIterator<Item = &ModelConfig> {
+        self.models.iter()
     }
 
-    pub fn model(&self, alias: impl AsRef<str>) -> Option<&ModelConfig> {
-        let alias = alias.as_ref();
-        self.models.get(alias)
+    pub fn model(&self, provider: &Provider, model: impl AsRef<str>) -> Option<&ModelConfig> {
+        let model = model.as_ref();
+        self.models.iter().find(|config| config.key() == (provider, model))
     }
 
-    pub fn add_model(&mut self, alias: impl Into<String>, model: ModelConfig) {
-        let alias = alias.into();
-        self.models.insert(alias, model);
+    pub fn add_model(&mut self, model: ModelConfig) {
+        if let Some(existing) =
+            self.models.iter_mut().find(|existing| existing.key() == model.key())
+        {
+            *existing = model;
+        } else {
+            self.models.push(model);
+        }
     }
 
-    pub fn remove_model(&mut self, alias: impl AsRef<str>) -> Option<ModelConfig> {
-        let alias = alias.as_ref();
-        let model = self.models.remove(alias)?;
-        if self.active.as_deref() == Some(alias) {
+    pub fn remove_model(
+        &mut self,
+        provider: &Provider,
+        model: impl AsRef<str>,
+    ) -> Option<ModelConfig> {
+        let model = model.as_ref();
+
+        let index = self.models.iter().position(|config| config.key() == (provider, model))?;
+        let model = self.models.remove(index);
+        if self.active.as_ref().is_some_and(|(p, m)| (p, m.as_str()) == model.key()) {
             self.active = None;
         }
         Some(model)
     }
 
-    pub fn active_alias(&self) -> Option<&str> {
+    pub fn active_key(&self) -> Option<(&Provider, &str)> {
         self.active
-            .as_deref()
-            .or_else(|| self.models.first_key_value().map(|(alias, _)| alias.as_str()))
+            .as_ref()
+            .map(|(provider, model)| (provider, model.as_str()))
+            .or_else(|| self.models.first().map(ModelConfig::key))
     }
 
     pub fn active_model(&self) -> Result<ModelConfig, SettingError> {
-        let alias = self.active_alias().ok_or_else(SettingError::no_models_configured)?;
-        self.model(alias).cloned().ok_or_else(|| SettingError::not_found(alias))
+        let (provider, model) = self.active_key().ok_or_else(SettingError::no_models_configured)?;
+        self.model(provider, model).cloned().ok_or_else(|| SettingError::not_found(provider, model))
     }
 
-    pub fn activate(&mut self, alias: impl AsRef<str>) -> Result<ModelConfig, SettingError> {
-        let alias = alias.as_ref();
-
-        let activated = self.model(alias).cloned().ok_or_else(|| SettingError::not_found(alias))?;
-
-        self.active = Some(alias.to_owned());
+    pub fn activate(
+        &mut self,
+        provider: &Provider,
+        model: &str,
+    ) -> Result<ModelConfig, SettingError> {
+        let activated = self
+            .model(provider, model)
+            .cloned()
+            .ok_or_else(|| SettingError::not_found(provider, model))?;
+        self.active = Some((provider.clone(), model.to_owned()));
         Ok(activated)
-    }
-
-    pub fn aliases(&self) -> Vec<String> {
-        let mut aliases = Vec::with_capacity(self.models.len());
-        for alias in self.models.keys() {
-            aliases.push(alias.clone());
-        }
-        aliases
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub enum ModelConfig {
-    #[serde(rename = "deepseek")]
-    Deepseek(Deepseek),
-    #[serde(rename = "openai")]
-    OpenAI(OpenAI),
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct ModelConfig {
+    provider: Provider,
+    model: String,
+    api_key: String,
+    base_url: String,
 }
 
 impl ModelConfig {
-    pub fn deepseek(
+    pub fn new(
+        provider: Provider,
         model: impl Into<String>,
         api_key: impl Into<String>,
         base_url: impl Into<String>,
     ) -> Self {
-        let model = model.into();
-        let api_key = api_key.into();
-        let base_url = base_url.into();
-
-        Self::Deepseek(Deepseek { model, api_key, base_url })
+        let provider = match provider.as_str() {
+            "openai" => Provider::OpenAI,
+            "deepseek" => Provider::DeepSeek,
+            _ => provider,
+        };
+        Self { provider, model: model.into(), api_key: api_key.into(), base_url: base_url.into() }
     }
 
-    pub fn openai(
-        model: impl Into<String>,
-        api_key: impl Into<String>,
-        base_url: impl Into<String>,
-    ) -> Self {
-        let model = model.into();
-        let api_key = api_key.into();
-        let base_url = base_url.into();
+    pub fn key(&self) -> (&Provider, &str) {
+        (&self.provider, &self.model)
+    }
 
-        Self::OpenAI(OpenAI { model, api_key, base_url })
+    pub const fn provider(&self) -> &Provider {
+        &self.provider
     }
 
     pub fn model(&self) -> &str {
-        match self {
-            Self::Deepseek(Deepseek { model, .. }) => model,
-            Self::OpenAI(OpenAI { model, .. }) => model,
-        }
+        &self.model
     }
 
-    pub const fn provider(&self) -> Provider {
-        match self {
-            ModelConfig::Deepseek(_) => Provider::DeepSeek,
-            ModelConfig::OpenAI(_) => Provider::OpenAI,
-        }
+    pub fn api_key(&self) -> &str {
+        &self.api_key
+    }
+
+    pub fn base_url(&self) -> &str {
+        &self.base_url
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+impl std::fmt::Debug for ModelConfig {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModelConfig")
+            .field("provider", self.provider())
+            .field("model", &self.model())
+            .field("base_url", &self.base_url)
+            .finish()
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Provider {
     DeepSeek,
     OpenAI,
+    #[serde(untagged)]
+    OpenAICompatible(String),
 }
 
 impl Provider {
-    pub const fn as_str(&self) -> &'static str {
+    pub const fn as_str(&self) -> &str {
         match self {
             Provider::DeepSeek => "deepseek",
             Provider::OpenAI => "openai",
+            Provider::OpenAICompatible(name) => name.as_str(),
         }
     }
 }
@@ -169,39 +187,5 @@ impl Provider {
 impl Display for Provider {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.as_str())
-    }
-}
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub struct Deepseek {
-    pub model: String,
-    pub api_key: String,
-    pub base_url: String,
-}
-
-impl std::fmt::Debug for Deepseek {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Deepseek")
-            .field("model", &self.model)
-            .field("base_url", &self.base_url)
-            .finish()
-    }
-}
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub struct OpenAI {
-    pub model: String,
-    pub api_key: String,
-    pub base_url: String,
-}
-
-impl std::fmt::Debug for OpenAI {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("OpenAI")
-            .field("model", &self.model)
-            .field("base_url", &self.base_url)
-            .finish()
     }
 }
