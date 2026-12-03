@@ -13,7 +13,7 @@ pub mod tools;
 
 use std::time::Duration;
 
-use aries_settings::ModelConfig;
+use aries_settings::{ModelConfig, Provider};
 use http::HeaderMap;
 use reqwest_retry::RetryTransientMiddleware;
 use reqwest_retry::policies::ExponentialBackoff;
@@ -39,14 +39,17 @@ pub fn create_model(config: &ModelConfig) -> Result<Model<OpenAiWire>, session::
         .with(middleware::LogRequestMiddleware)
         .build();
 
-    let model = config.model().to_owned();
-
-    let config = match config {
-        ModelConfig::Deepseek(c) => {
-            openai::OpenAIConfig::with_key(&openai::wire::DEEPSEEK, &c.api_key)
-                .with_base_url(&c.base_url)
+    let client_config = match config.provider {
+        Provider::DeepSeek => {
+            openai::OpenAIConfig::with_key(&openai::wire::DEEPSEEK, &config.api_key)
         },
-        ModelConfig::OpenAI(c) => openai::OpenAIConfig::new(&c.api_key).with_base_url(&c.base_url),
+        Provider::OpenAI | Provider::OpenAICompatible(_) => {
+            openai::OpenAIConfig::new(&config.api_key)
+        },
     };
-    Ok(config.connect(ReqwestMiddlewareClient::from(http_client)).completion(model))
+    let client = client_config
+        .with_base_url(&config.base_url)
+        .connect(ReqwestMiddlewareClient::from(http_client));
+
+    Ok(client.completion(&config.model))
 }

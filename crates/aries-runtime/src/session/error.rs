@@ -25,6 +25,9 @@ pub enum SessionError {
     #[error("agent not found: {0}")]
     AgentNotFound(String),
 
+    #[error("unknown model key: {0}")]
+    InvalidModelKey(String),
+
     #[error("invalid thought level: {0}")]
     InvalidThoughtLevel(String),
 
@@ -70,6 +73,10 @@ impl SessionError {
 
     pub fn agent_not_found(name: impl Into<String>) -> Self {
         Self::AgentNotFound(name.into())
+    }
+
+    pub fn invalid_model_key(key: impl Into<String>) -> Self {
+        Self::InvalidModelKey(key.into())
     }
 
     pub fn invalid_thought_level(level: impl Into<String>) -> Self {

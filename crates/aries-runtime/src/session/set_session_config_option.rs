@@ -27,11 +27,16 @@ impl Session {
         Ok(())
     }
 
-    async fn set_session_model(&mut self, alias: impl AsRef<str>) -> Result<(), SessionError> {
-        let alias = alias.as_ref();
-
+    async fn set_session_model(&mut self, key: impl AsRef<str>) -> Result<(), SessionError> {
+        let key = key.as_ref();
+        let selected = self
+            .setting
+            .models()
+            .find(|config| config.unique_key() == key)
+            .ok_or_else(|| SessionError::invalid_model_key(key))?;
         let mut setting = self.setting.clone();
-        let config = setting.activate(alias).map_err(SessionError::setting)?;
+        let config =
+            setting.activate(&selected.provider, &selected.model).map_err(SessionError::setting)?;
         let model = crate::create_model(&config)?;
 
         let loader = SettingLoader::new(self.gctx.root_dir());
