@@ -1,20 +1,21 @@
-use std::io::ErrorKind;
 use std::path::PathBuf;
 
 use agent_client_protocol::AcpAgentConfig;
 use aries_init::GlobalContext;
-use aries_settings::{Setting, SettingError, SettingLoader};
+use aries_settings::{SettingError, SettingLoader};
 use gpui_kit::assets::AllAssets;
 use gpui_kit::base::Root;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme, TitleBar};
 use gpui_kit::*;
 use thiserror::Error;
 use tokio::runtime::Handle;
 
-use crate::ipc::{Ipc, IpcError};
+use crate::ipc::Ipc;
 use crate::setup::Setup;
+use crate::workspace::settings::load_shared_setting;
 use crate::workspace::{UserAvatar, WorkspaceView};
-use crate::{OpenWorkspace, Quit, error, pet};
+use crate::{OpenWorkspace, Quit, RestoreWorkspace, error, pet};
 
 #[derive(Debug, Error)]
 pub enum StartupError {
@@ -22,9 +23,7 @@ pub enum StartupError {
     Runtime { source: std::io::Error },
     #[error("无法访问启动目录 {}", path.display())]
     Access { path: PathBuf, source: std::io::Error },
-    #[error("无法启动本地 IPC 服务")]
-    Ipc { source: IpcError },
-    #[error("无法读取共享模型配置")]
+    #[error("无法读取共享设置")]
     Settings { source: SettingError },
 }
 
@@ -35,10 +34,6 @@ impl StartupError {
 
     pub fn access(path: PathBuf, source: std::io::Error) -> Self {
         Self::Access { path, source }
-    }
-
-    pub fn ipc(source: IpcError) -> Self {
-        Self::Ipc { source }
     }
 
     fn settings(source: SettingError) -> Self {
@@ -52,42 +47,108 @@ pub fn run() -> Result<(), StartupError> {
         .build()
         .map_err(StartupError::runtime)?;
     let context = runtime.block_on(GlobalContext::new());
-    crate::panic::install(context.root_dir().join("logs").join("desktop-panic.log"));
+    let root_dir = context.root_dir();
+    crate::panic::install(root_dir.join("logs").join("desktop-panic.log"));
     let directory = context.current_dir().to_path_buf();
     let cwd = directory.canonicalize().map_err(|source| StartupError::access(directory, source))?;
-    let loader = SettingLoader::new(context.root_dir());
-    let setting = match runtime.block_on(loader.load()) {
-        Ok(setting) => setting,
-        Err(SettingError::JsonParse { .. }) => Setting::default(),
-        Err(SettingError::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
-            Setting::default()
-        },
-        Err(source) => return Err(StartupError::settings(source)),
-    };
+    let loader = SettingLoader::new(root_dir);
+    let setting = runtime.block_on(load_shared_setting(&loader)).map_err(StartupError::settings)?;
     let runtime_handle = runtime.handle().clone();
     let setup = (!setting.has_models())
         .then(|| Setup::new(loader, runtime_handle.clone(), setting.nickname().to_owned()));
-    let ipc = Ipc::start(runtime, &context).map_err(StartupError::ipc)?;
     let app = gpui_kit::application().with_assets(AllAssets);
-    app.on_reopen(pet::open_workspace);
-    let avatar = UserAvatar::load(setting.nickname(), context.root_dir());
+    app.on_reopen(|cx| cx.dispatch_action(&RestoreWorkspace));
+    let avatar = UserAvatar::load(setting.nickname(), root_dir.join(UserAvatar::FILE_NAME));
     app.run(move |cx| {
+        gpui_kit::init(cx);
         cx.set_global(avatar);
-        launch(cx, cwd, ipc, context, runtime_handle, setup);
+        launch(cx, cwd, context, runtime_handle, setup);
     });
     Ok(())
+}
+
+pub fn show_error(error: &StartupError) {
+    let StartupError::Settings { source } = error else {
+        return;
+    };
+    let (title, path) = match source {
+        SettingError::JsonParse { path, .. } => ("共享设置格式无效", path),
+        SettingError::Io { path, .. } => ("无法读取共享设置", path),
+        _ => return,
+    };
+    let notice = SettingsNotice::new(title, path.display().to_string());
+    gpui_kit::application().with_assets(AllAssets).run(move |cx| {
+        gpui_kit::init(cx);
+        crate::keymap::init(cx);
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        match gpui_kit::open_window(settings_notice_options(cx), cx, |window, cx| {
+            window.on_window_should_close(cx, |window, cx| {
+                window.defer(cx, |_, cx| cx.quit());
+                false
+            });
+            cx.new(|_| notice)
+        }) {
+            Ok(_) => cx.activate(true),
+            Err(error) => {
+                error::log("无法显示启动错误", error.as_ref());
+                cx.quit();
+            },
+        }
+    });
+}
+
+fn settings_notice_options(cx: &mut App) -> WindowOptions {
+    let mut options = WindowOptions::default();
+    let bounds = Bounds::centered(None, size(px(560.), px(260.)), cx);
+    options.window_bounds = Some(WindowBounds::Windowed(bounds));
+    options.titlebar = Some(TitlebarOptions::default());
+    options
+}
+
+struct SettingsNotice {
+    title: &'static str,
+    path: String,
+}
+
+impl SettingsNotice {
+    fn new(title: &'static str, path: String) -> Self {
+        Self { title, path }
+    }
+}
+
+impl Render for SettingsNotice {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("startup-settings-error")
+            .size_full()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_5()
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
+            .child(div().text_lg().font_weight(FontWeight::MEDIUM).child(self.title))
+            .child(gpui_kit::base::SelectableText::new("startup-settings-path", self.path.clone()))
+            .child("原文件未被修改。请检查文件内容和权限，或从备份恢复，再重新启动 Aries Desktop。")
+            .child(
+                div().flex().justify_end().child(
+                    Button::new("quit-after-startup-error")
+                        .label("退出")
+                        .on_click(|_, _, cx| cx.quit()),
+                ),
+            )
+    }
 }
 
 fn launch(
     cx: &mut App,
     cwd: PathBuf,
-    ipc: Ipc,
     context: GlobalContext,
     runtime: Handle,
     setup: Option<Setup>,
 ) {
-    gpui_kit::init(cx);
-    ipc.init(cx);
+    Ipc::init(&runtime, &context, cx);
     crate::keymap::init(cx);
     #[cfg(target_os = "macos")]
     install_menu(cx);
@@ -116,6 +177,14 @@ fn open_workspace(cx: &mut App, cwd: PathBuf, context: GlobalContext, runtime: H
     install_quit(handle, &workspace, cx);
     configure_window(handle, &workspace, cx);
     cx.on_action(|_: &OpenWorkspace, cx| pet::open_workspace(cx));
+    cx.on_action(move |_: &RestoreWorkspace, cx| {
+        cx.defer(move |cx| {
+            cx.activate(true);
+            if let Err(error) = handle.update(cx, |_, window, _| pet::show_main(window)) {
+                tracing::debug!(%error, "无法恢复主窗口");
+            }
+        });
+    });
     pet::init(&workspace, handle, position_file, cx);
     cx.activate(true);
 }
@@ -126,7 +195,7 @@ fn install_menu(cx: &mut App) {
 
     cx.on_action(|_: &Hide, cx| cx.hide());
     cx.set_menus([Menu::new("Aries Desktop").items([
-        MenuItem::action("打开 Aries…", OpenWorkspace),
+        MenuItem::action("显示工作区", RestoreWorkspace),
         MenuItem::action("设置…", OpenSettings),
         MenuItem::action("显示会话列表", ShowSessionsSidebar),
         MenuItem::action("显示文件树", ShowFilesSidebar),
@@ -170,10 +239,7 @@ fn install_quit(handle: AnyWindowHandle, workspace: &Entity<WorkspaceView>, cx: 
                 return;
             };
             if let Err(error) = handle.update(cx, |_, window, cx| {
-                if let Err(error) = pet::show_main(window) {
-                    tracing::debug!(%error, "无法恢复主窗口");
-                    return;
-                }
+                pet::show_main(window);
                 workspace.update(cx, |workspace, cx| workspace.request_quit(window, cx));
             }) {
                 error::log("无法请求退出", error.as_ref());
@@ -190,10 +256,10 @@ fn configure_window(handle: AnyWindowHandle, workspace: &Entity<WorkspaceView>, 
             window.defer(cx, move |window, cx| {
                 #[cfg(target_os = "macos")]
                 if pet::is_available(cx) {
-                    if let Err(error) = pet::hide_main(window) {
-                        tracing::debug!(%error, "无法隐藏主窗口");
+                    match pet::hide_main(window) {
+                        Ok(()) => return,
+                        Err(error) => tracing::debug!(%error, "无法隐藏主窗口"),
                     }
-                    return;
                 }
                 let _ = workspace.update(cx, |workspace, cx| workspace.request_quit(window, cx));
             });

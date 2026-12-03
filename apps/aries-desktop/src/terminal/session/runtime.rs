@@ -2,21 +2,6 @@ use crate::terminal::session::error::{ResizeError, StartError, WriteError};
 use crate::terminal::session::worker::{Worker, run};
 use crate::terminal::session::*;
 
-#[cfg_attr(not(unix), allow(dead_code))]
-pub enum Command {
-    Write(Vec<u8>),
-    Resize(Dimensions, u16, u16),
-}
-
-impl Command {
-    pub fn write(bytes: Vec<u8>) -> Self {
-        Self::Write(bytes)
-    }
-    pub fn resize(dimensions: Dimensions, width: u16, height: u16) -> Self {
-        Self::Resize(dimensions, width, height)
-    }
-}
-
 #[derive(Clone)]
 pub struct Listener {
     pub responses: Arc<Mutex<VecDeque<Vec<u8>>>>,
@@ -26,13 +11,13 @@ pub struct Listener {
 }
 
 impl Listener {
-    pub fn new(
-        responses: Arc<Mutex<VecDeque<Vec<u8>>>>,
-        size: Arc<Mutex<WindowSize>>,
-        overflow: Arc<AtomicBool>,
-        poisoned: Arc<AtomicBool>,
-    ) -> Self {
-        Self { responses, size, overflow, poisoned }
+    pub fn new(grid_size: GridSize) -> Self {
+        Self {
+            responses: Arc::new(Mutex::new(VecDeque::new())),
+            size: Arc::new(Mutex::new(grid_size.window_size())),
+            overflow: Arc::new(AtomicBool::new(false)),
+            poisoned: Arc::new(AtomicBool::new(false)),
+        }
     }
 }
 
@@ -67,62 +52,52 @@ impl EventListener for Listener {
 }
 
 pub struct Session {
-    terminal: Arc<Mutex<Term<Listener>>>,
+    screen: Arc<Mutex<Screen>>,
     status: Arc<Mutex<Status>>,
-    commands: mpsc::SyncSender<Command>,
+    input: mpsc::SyncSender<Vec<u8>>,
+    resize_requests: async_channel::Sender<GridSize>,
     cancelled: Arc<AtomicBool>,
     completion: async_channel::Receiver<()>,
 }
 
 impl Session {
-    pub fn start(
-        directory: impl AsRef<Path>,
-        dimensions: Dimensions,
+    fn new(
+        grid_size: GridSize,
         notifications: async_channel::Sender<()>,
-    ) -> Result<Self, StartError> {
-        validate_dimensions(dimensions)?;
-        let responses = Arc::new(Mutex::new(VecDeque::new()));
-        let overflow = Arc::new(AtomicBool::new(false));
-        let poisoned = Arc::new(AtomicBool::new(false));
-        let size = Arc::new(Mutex::new(WindowSize {
-            num_lines: dimensions.lines as u16,
-            num_cols: dimensions.columns as u16,
-            cell_width: 0,
-            cell_height: 0,
-        }));
-        let listener = Listener::new(responses, size, overflow, poisoned);
-        let terminal = Arc::new(Mutex::new(Term::new(
-            Config { scrolling_history: 10000, osc52: Osc52::Disabled, ..Config::default() },
-            &dimensions,
-            listener.clone(),
-        )));
+        completion: async_channel::Receiver<()>,
+    ) -> (Self, Worker) {
+        let listener = Listener::new(grid_size);
+        let screen = Arc::new(Mutex::new(Screen::new(grid_size, listener.clone())));
         let status = Arc::new(Mutex::new(Status::starting()));
         let cancelled = Arc::new(AtomicBool::new(false));
-        let (commands, receiver) = mpsc::sync_channel(128);
+        let (input, input_receiver) = mpsc::sync_channel(128);
+        let (resize_requests, resize_receiver) = async_channel::bounded(1);
+        let worker = Worker::new(
+            screen.clone(),
+            status.clone(),
+            input_receiver,
+            resize_receiver,
+            cancelled.clone(),
+            listener,
+            notifications,
+        );
+        (Self { screen, status, input, resize_requests, cancelled, completion }, worker)
+    }
+
+    pub fn start(
+        directory: impl AsRef<Path>,
+        grid_size: GridSize,
+        notifications: async_channel::Sender<()>,
+    ) -> Result<Self, StartError> {
+        validate_dimensions(grid_size.dimensions()).map_err(StartError::from)?;
         let (completed, completion) = async_channel::bounded(1);
-        let session = Self {
-            terminal: terminal.clone(),
-            status: status.clone(),
-            commands,
-            cancelled: cancelled.clone(),
-            completion,
-        };
+        let (session, worker) = Self::new(grid_size, notifications.clone(), completion);
+        let status = session.status.clone();
         let directory = directory.as_ref().to_owned();
         thread::Builder::new()
             .name("terminal-pty".into())
             .spawn(move || {
-                let result = run(
-                    directory,
-                    dimensions,
-                    Worker::new(
-                        terminal,
-                        status.clone(),
-                        receiver,
-                        cancelled,
-                        listener,
-                        notifications.clone(),
-                    ),
-                );
+                let result = run(directory, grid_size, worker);
                 if let Err(error) = result.inspect_err(|error| {
                     crate::error::log("终端工作线程失败", error);
                 }) && let Ok(mut status) = lock(&status, "status")
@@ -141,8 +116,8 @@ impl Session {
         let _ = self.completion.recv().await;
     }
 
-    pub fn terminal(&self) -> Result<MutexGuard<'_, Term<Listener>>, LockError> {
-        lock(&self.terminal, "screen")
+    pub fn screen(&self) -> Result<MutexGuard<'_, Screen>, LockError> {
+        lock(&self.screen, "screen")
     }
 
     pub fn status(&self) -> Status {
@@ -159,25 +134,16 @@ impl Session {
         if !matches!(*lock(&self.status, "status")?, Status::Starting | Status::Running) {
             return Err(WriteError::not_running());
         }
-        self.commands.try_send(Command::write(bytes)).map_err(|error| match error {
+        self.input.try_send(bytes).map_err(|error| match error {
             mpsc::TrySendError::Full(_) => WriteError::queue_full(),
             mpsc::TrySendError::Disconnected(_) => WriteError::queue_closed(),
         })
     }
 
-    pub fn resize(
-        &self,
-        dimensions: Dimensions,
-        cell_width: u16,
-        cell_height: u16,
-    ) -> Result<(), ResizeError> {
-        validate_dimensions(dimensions)?;
-        self.commands.try_send(Command::resize(dimensions, cell_width, cell_height)).map_err(
-            |error| match error {
-                mpsc::TrySendError::Full(_) => ResizeError::queue_full(),
-                mpsc::TrySendError::Disconnected(_) => ResizeError::queue_closed(),
-            },
-        )
+    pub fn resize(&self, grid_size: GridSize) -> Result<(), ResizeError> {
+        validate_dimensions(grid_size.dimensions()).map_err(ResizeError::from)?;
+        self.resize_requests.force_send(grid_size).map_err(|_| ResizeError::queue_closed())?;
+        Ok(())
     }
 }
 

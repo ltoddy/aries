@@ -53,16 +53,21 @@ impl SessionView {
     }
 
     pub fn system_prompt_available(&self) -> bool {
-        self.active_session_id().is_some_and(|id| self.system_prompt.is_available(id))
+        self.execution().loading_id().is_none()
+            && self.execution().session_id().is_some_and(|id| self.system_prompt.is_available(id))
     }
 
     pub fn open_system_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session_id) = self.active_session_id().cloned() else {
-            return;
-        };
-        if !self.system_prompt.is_available(&session_id) || self.system_prompt.is_loading() {
+        if !self.system_prompt_available() || self.system_prompt.is_loading() {
             return;
         }
+        let Some(session_id) = self.execution().session_id().cloned() else {
+            return;
+        };
+        let requested_tab = self
+            .tab_host()
+            .and_then(|host| host.upgrade())
+            .and_then(|host| host.read(cx).active_id());
         self.system_prompt.begin();
         let client = cx.global::<Ipc>().client();
         let requested = session_id.clone();
@@ -72,14 +77,29 @@ impl SessionView {
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = background.await;
             let _ = this.update_in(cx, |this, window, cx| {
+                this.system_prompt.ready();
+                cx.notify();
+                if this.execution().session_id() != Some(&session_id)
+                    || this.execution().loading_id().is_some()
+                    || this.tab_host().is_some_and(|host| {
+                        host.upgrade().is_none_or(|host| {
+                            let host = host.read(cx);
+                            host.active_id() != requested_tab
+                                || !host.is_active_session(&cx.weak_entity())
+                        })
+                    })
+                {
+                    return;
+                }
                 match result {
-                    Ok(response) if !response.system_prompt.is_empty() => {
-                        this.system_prompt.ready();
-                        this.show_system_prompt(
-                            SharedString::from(response.system_prompt),
-                            window,
-                            cx,
-                        );
+                    Ok(response) if !response.system_prompt.trim().is_empty() => {
+                        if !window.has_active_dialog(cx) {
+                            this.show_system_prompt(
+                                SharedString::from(response.system_prompt),
+                                window,
+                                cx,
+                            );
+                        }
                     },
                     Ok(_) => {
                         tracing::debug!("会话系统提示词为空");
@@ -90,7 +110,6 @@ impl SessionView {
                         this.system_prompt.fail(session_id);
                     },
                 }
-                cx.notify();
             });
         });
         self.system_prompt.track(task);

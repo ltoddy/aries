@@ -1,4 +1,13 @@
+use crate::workspace::workspace_view::closable_tab::ClosableTab;
 use crate::workspace::workspace_view::*;
+
+fn terminal_index(mut ids: impl Iterator<Item = EntityId>, id: EntityId) -> Option<usize> {
+    ids.position(|candidate| candidate == id)
+}
+
+fn terminal_after_close<T>(terminals: &[T], closed_ix: usize) -> Option<&T> {
+    terminals.get(closed_ix).or_else(|| terminals.last())
+}
 
 impl WorkspaceView {
     pub fn show_diff(
@@ -104,13 +113,18 @@ impl WorkspaceView {
         });
     }
 
+    fn terminal_index(&self, id: EntityId) -> Option<usize> {
+        terminal_index(self.terminals.iter().map(Entity::entity_id), id)
+    }
+
     pub fn active_terminal_view(&self) -> Option<&Entity<TerminalView>> {
-        self.terminals.get(self.active_terminal)
+        self.terminal_index(self.active_terminal?).map(|ix| &self.terminals[ix])
     }
 
     fn sync_terminal_visibility(&self, cx: &mut Context<Self>) {
-        for (index, terminal) in self.terminals.iter().enumerate() {
-            let visible = self.terminal_visible && index == self.active_terminal;
+        for terminal in &self.terminals {
+            let visible =
+                self.terminal_visible && self.active_terminal == Some(terminal.entity_id());
             terminal.update(cx, |terminal, cx| terminal.set_visible(visible, cx));
         }
     }
@@ -126,8 +140,8 @@ impl WorkspaceView {
 
     fn push_terminal(&mut self, directory: PathBuf, cx: &mut Context<Self>) {
         let terminal = cx.new(|cx| TerminalView::new(directory, cx));
+        self.active_terminal = Some(terminal.entity_id());
         self.terminals.push(terminal);
-        self.active_terminal = self.terminals.len() - 1;
     }
 
     pub fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -163,11 +177,11 @@ impl WorkspaceView {
         cx.notify();
     }
 
-    pub fn select_terminal(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if index >= self.terminals.len() {
+    fn select_terminal(&mut self, id: EntityId, window: &mut Window, cx: &mut Context<Self>) {
+        if self.terminal_index(id).is_none() {
             return;
         }
-        self.active_terminal = index;
+        self.active_terminal = Some(id);
         self.sync_terminal_visibility(cx);
         self.focus_active_terminal(window, cx);
         cx.notify();
@@ -178,22 +192,24 @@ impl WorkspaceView {
         if count < 2 {
             return;
         }
-        let index = if forward {
-            (self.active_terminal + 1) % count
-        } else {
-            (self.active_terminal + count - 1) % count
+        let Some(active_ix) = self.active_terminal.and_then(|id| self.terminal_index(id)) else {
+            return;
         };
-        self.select_terminal(index, window, cx);
+        let index = if forward { (active_ix + 1) % count } else { (active_ix + count - 1) % count };
+        self.select_terminal(self.terminals[index].entity_id(), window, cx);
     }
 
-    pub fn close_terminal(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if index >= self.terminals.len() {
+    pub fn close_terminal(&mut self, id: EntityId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.terminal_index(id) else {
             return;
-        }
+        };
         let terminal = self.terminals.remove(index);
         terminal.update(cx, |terminal, cx| terminal.close(cx));
+        if self.active_terminal == Some(id) {
+            self.active_terminal =
+                terminal_after_close(&self.terminals, index).map(Entity::entity_id);
+        }
         if self.terminals.is_empty() {
-            self.active_terminal = 0;
             self.terminal_visible = false;
             self.terminal_zoomed = false;
             self.sync_terminal_visibility(cx);
@@ -201,10 +217,6 @@ impl WorkspaceView {
                 self.terminal_previous_focus.take().unwrap_or_else(|| self.focus_handle.clone());
             window.focus(&focus, cx);
         } else {
-            if self.active_terminal > index {
-                self.active_terminal -= 1;
-            }
-            self.active_terminal = self.active_terminal.min(self.terminals.len() - 1);
             self.sync_terminal_visibility(cx);
             self.focus_active_terminal(window, cx);
         }
@@ -277,8 +289,12 @@ impl WorkspaceView {
     }
 
     fn render_terminal_header(&self, cx: &mut Context<Self>) -> AnyElement {
-        let tabs: Vec<_> =
-            (0..self.terminals.len()).map(|index| self.render_terminal_tab(index, cx)).collect();
+        let tabs: Vec<_> = self
+            .terminals
+            .iter()
+            .enumerate()
+            .map(|(ix, terminal)| self.render_terminal_tab(terminal, ix, cx))
+            .collect();
         let zoom_label = if self.terminal_zoomed { "还原" } else { "满屏" };
         let tab_bar = cx.theme().tab_bar;
         let border = cx.theme().border;
@@ -341,90 +357,40 @@ impl WorkspaceView {
             .into_any_element()
     }
 
-    fn render_terminal_tab(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
-        let Some(terminal) = self.terminals.get(index) else {
-            return div().into_any_element();
-        };
-        let active = index == self.active_terminal;
-        let title = self.terminal_title(index, cx);
-        let directory = terminal.read(cx).directory().display().to_string();
-        let radius = cx.theme().radius_tokens().md;
-        let active_foreground = cx.theme().tab_active_foreground;
-        let foreground = cx.theme().tab_foreground;
-        let active_background = cx.theme().tab_active;
-        let background = cx.theme().tab;
-        let hover = cx.theme().accent;
-        let transparent = cx.theme().transparent;
-        let muted = cx.theme().muted_foreground;
+    fn render_terminal_tab(
+        &self,
+        terminal: &Entity<TerminalView>,
+        ix: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = terminal.entity_id();
+        let directory = terminal.read(cx).directory();
+        let title = self.terminal_title(directory, ix, cx);
+        let directory = directory.display().to_string();
         let tab_label = format!("切换到终端 {title} · {directory}");
         let close_label = format!("关闭终端 {title}");
-        div()
-            .id(("terminal-tab", index))
-            .h_7()
-            .w(rems(11.25))
-            .min_w(rems(11.25))
-            .flex_shrink_0()
-            .pr_0p5()
-            .gap_1()
-            .flex()
-            .items_center()
-            .rounded(radius)
-            .bg(if active { active_background } else { background })
-            .when(!active, |tab| tab.hover(|style| style.bg(hover)))
-            .child(
-                Button::new(("terminal-tab-button", index))
-                    .custom(
-                        ButtonCustomVariant::new(cx)
-                            .foreground(if active { active_foreground } else { foreground })
-                            .hover(transparent),
-                    )
-                    .small()
-                    .h_full()
-                    .px_0()
-                    .rounded(radius)
-                    .flex_1()
-                    .min_w_0()
-                    .accessibility_label(tab_label)
-                    .tooltip(directory)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.select_terminal(index, window, cx);
-                    }))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .truncate()
-                            .line_clamp(1)
-                            .px_2()
-                            .text_left()
-                            .text_sm()
-                            .text_color(if active { active_foreground } else { foreground })
-                            .child(title),
-                    ),
-            )
-            .child(
-                Button::new(("close-terminal", index))
-                    .icon(Icon::new(IconName::X).size(rems(0.6875)))
-                    .ghost()
-                    .xsmall()
-                    .flex_shrink_0()
-                    .text_color(muted)
-                    .tooltip_with_action("关闭终端", &CloseTerminal, None)
-                    .accessibility_label(close_label)
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.close_terminal(index, window, cx);
-                    })),
+        ClosableTab::terminal(id, self.active_terminal == Some(id), cx)
+            .render(
+                |button, label| {
+                    button
+                        .accessibility_label(tab_label)
+                        .tooltip(directory)
+                        .child(label.child(title))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.select_terminal(id, window, cx);
+                        }))
+                },
+                |button| {
+                    button
+                        .tooltip_with_action("关闭终端", &CloseTerminal, None)
+                        .accessibility_label(close_label)
+                },
+                cx.listener(move |this, _, window, cx| this.close_terminal(id, window, cx)),
             )
             .into_any_element()
     }
 
-    fn terminal_title(&self, index: usize, cx: &App) -> SharedString {
-        let Some(terminal) = self.terminals.get(index) else {
-            return SharedString::default();
-        };
-        let directory = terminal.read(cx).directory();
+    fn terminal_title(&self, directory: &Path, ix: usize, cx: &App) -> SharedString {
         let name = directory
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
@@ -438,7 +404,7 @@ impl WorkspaceView {
         let ordinal = self
             .terminals
             .iter()
-            .take(index + 1)
+            .take(ix + 1)
             .filter(|view| view.read(cx).directory() == directory)
             .count();
         format!("{name} {ordinal}").into()

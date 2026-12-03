@@ -46,9 +46,11 @@ impl Execution {
                 let events = bridge.events().clone();
                 self.receiver = Some(cx.spawn_in(window, async move |view, cx| {
                     while let Ok(event) = events.recv().await {
+                        let retired = matches!(&event, Event::StopTimedOut);
                         if view
                             .update_in(cx, |this, window, cx| this.apply_event(event, window, cx))
                             .is_err()
+                            || retired
                         {
                             return;
                         }

@@ -1,8 +1,9 @@
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
 
+use crate::workspace::settings::SettingsButton;
 use crate::workspace::settings::palette::Palette;
-use crate::workspace::sidebar::Sidebar;
+use crate::workspace::sidebar::{FooterAction, SidebarFooter};
 use crate::workspace::workspace_view::{Pane, WorkspaceView};
 
 impl WorkspaceView {
@@ -49,15 +50,18 @@ impl WorkspaceView {
             .flex_col()
             .child(self.render_sidebar_tabs(cx))
             .child(div().flex_1().min_h_0().min_w_0().child(pane.render(self, style, window, cx)))
-            .child(Sidebar::render_footer(
-                Some(cx.weak_entity()),
-                Palette::new(cx.theme().mode),
-                self.is_settings_visible(),
-                self.is_usage_visible(),
-                self.is_extensions_visible(),
-                cx,
-            ))
+            .child(self.sidebar_footer(cx.weak_entity(), Palette::new(cx.theme().mode)))
             .into_any_element()
+    }
+
+    pub fn sidebar_footer(&self, host: WeakEntity<Self>, p: Palette) -> SidebarFooter {
+        let settings = SettingsButton::new(Some(host.clone()), p, self.is_settings_visible());
+        SidebarFooter::new(p, settings)
+            .extensions(
+                footer_action(host.clone(), Self::open_extensions)
+                    .selected(self.is_extensions_visible()),
+            )
+            .usage(footer_action(host, Self::open_usage).selected(self.is_usage_visible()))
     }
 
     fn render_sidebar_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -83,4 +87,16 @@ impl WorkspaceView {
         }
         cx.notify();
     }
+}
+
+fn footer_action(
+    host: WeakEntity<WorkspaceView>,
+    open: fn(&mut WorkspaceView, &mut Window, &mut Context<WorkspaceView>),
+) -> FooterAction {
+    FooterAction::new(move |window, cx| {
+        let host = host.clone();
+        window.defer(cx, move |window, cx| {
+            let _ = host.update(cx, |host, cx| open(host, window, cx));
+        });
+    })
 }

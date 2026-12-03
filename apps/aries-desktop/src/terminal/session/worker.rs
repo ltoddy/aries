@@ -1,12 +1,13 @@
 use crate::terminal::session::error::WorkerError;
-use crate::terminal::session::runtime::{Command, Listener};
+use crate::terminal::session::runtime::Listener;
 use crate::terminal::session::*;
 
 #[cfg_attr(not(unix), allow(dead_code))]
 pub struct Worker {
-    terminal: Arc<Mutex<Term<Listener>>>,
+    screen: Arc<Mutex<Screen>>,
     status: Arc<Mutex<Status>>,
-    receiver: mpsc::Receiver<Command>,
+    input: mpsc::Receiver<Vec<u8>>,
+    resize_requests: async_channel::Receiver<GridSize>,
     cancelled: Arc<AtomicBool>,
     listener: Listener,
     notifications: async_channel::Sender<()>,
@@ -14,28 +15,51 @@ pub struct Worker {
 
 impl Worker {
     pub fn new(
-        terminal: Arc<Mutex<Term<Listener>>>,
+        screen: Arc<Mutex<Screen>>,
         status: Arc<Mutex<Status>>,
-        receiver: mpsc::Receiver<Command>,
+        input: mpsc::Receiver<Vec<u8>>,
+        resize_requests: async_channel::Receiver<GridSize>,
         cancelled: Arc<AtomicBool>,
         listener: Listener,
         notifications: async_channel::Sender<()>,
     ) -> Self {
-        Self { terminal, status, receiver, cancelled, listener, notifications }
+        Self { screen, status, input, resize_requests, cancelled, listener, notifications }
+    }
+
+    #[cfg(unix)]
+    pub fn apply_pending_resize(
+        &self,
+        resize_pty: impl FnOnce(GridSize) -> Result<(), WorkerError>,
+    ) -> Result<(), WorkerError> {
+        let Ok(grid_size) = self.resize_requests.try_recv() else {
+            return Ok(());
+        };
+        let mut screen = lock(&self.screen, "screen").map_err(WorkerError::from)?;
+        if screen.grid_size() == grid_size {
+            return Ok(());
+        }
+        let mut size = lock(&self.listener.size, "size").map_err(WorkerError::from)?;
+        resize_pty(grid_size)?;
+        screen.resize(grid_size);
+        *size = grid_size.window_size();
+        drop(size);
+        drop(screen);
+        let _ = self.notifications.try_send(());
+        Ok(())
     }
 }
 
 #[cfg(not(unix))]
-pub fn run(_: PathBuf, _: Dimensions, _: Worker) -> Result<(), WorkerError> {
+pub fn run(_: PathBuf, _: GridSize, _: Worker) -> Result<(), WorkerError> {
     Err(WorkerError::unsupported_platform())
 }
 
 #[cfg(unix)]
-pub fn run(directory: PathBuf, dimensions: Dimensions, worker: Worker) -> Result<(), WorkerError> {
-    let Worker { terminal, status, receiver, cancelled, listener, notifications } = worker;
-    let Listener { responses, size, overflow, poisoned } = listener;
+pub fn run(directory: PathBuf, initial_size: GridSize, worker: Worker) -> Result<(), WorkerError> {
+    let Worker { screen, status, input, cancelled, listener, notifications, .. } = &worker;
+    let Listener { responses, overflow, poisoned, .. } = listener;
     if cancelled.load(Ordering::Acquire) {
-        *lock(&status, "status")? = Status::exited(0, None);
+        *lock(status, "status")? = Status::exited(0, None);
         return Ok(());
     }
     let directory = std::fs::canonicalize(&directory)
@@ -44,11 +68,7 @@ pub fn run(directory: PathBuf, dimensions: Dimensions, worker: Worker) -> Result
         return Err(WorkerError::not_directory(directory));
     }
     let pair = native_pty_system()
-        .openpty(PtySize {
-            rows: dimensions.lines as u16,
-            cols: dimensions.columns as u16,
-            ..PtySize::default()
-        })
+        .openpty(initial_size.pty_size())
         .map_err(|source| WorkerError::open_pty(source.into()))?;
     let mut reader = pair
         .master
@@ -71,7 +91,7 @@ pub fn run(directory: PathBuf, dimensions: Dimensions, worker: Worker) -> Result
     command.env("TERM", "xterm-256color");
     command.env("COLORTERM", "truecolor");
     if cancelled.load(Ordering::Acquire) {
-        *lock(&status, "status")? = Status::exited(0, None);
+        *lock(status, "status")? = Status::exited(0, None);
         return Ok(());
     }
     let mut child = pair
@@ -86,7 +106,7 @@ pub fn run(directory: PathBuf, dimensions: Dimensions, worker: Worker) -> Result
     };
     let mut failure = None;
     let loop_result = (|| -> Result<(), WorkerError> {
-        *lock(&status, "status")? = Status::running();
+        *lock(status, "status")? = Status::running();
         let _ = notifications.try_send(());
         let mut parser: Processor = Processor::new();
         let mut buffer = [0u8; 16384];
@@ -97,7 +117,7 @@ pub fn run(directory: PathBuf, dimensions: Dimensions, worker: Worker) -> Result
             if cancelled.load(Ordering::Acquire) {
                 break;
             }
-            if terminal.is_poisoned() {
+            if screen.is_poisoned() {
                 return Err(LockError::new("screen").into());
             }
             if status.is_poisoned() {
@@ -111,46 +131,19 @@ pub fn run(directory: PathBuf, dimensions: Dimensions, worker: Worker) -> Result
                 failure = Some(WorkerError::response_queue_overflow());
                 break;
             }
-            if pending.len() < 128 {
-                for _ in 0..(128 - pending.len()) {
-                    match receiver.try_recv() {
-                        Ok(Command::Write(bytes)) => pending.push_back(bytes),
-                        Ok(Command::Resize(dimensions, width, height)) => {
-                            let result = pair
-                                .master
-                                .resize(PtySize {
-                                    rows: dimensions.lines as u16,
-                                    cols: dimensions.columns as u16,
-                                    pixel_width: (dimensions.columns * width as usize)
-                                        .min(u16::MAX as usize)
-                                        as u16,
-                                    pixel_height: (dimensions.lines * height as usize)
-                                        .min(u16::MAX as usize)
-                                        as u16,
-                                })
-                                .map_err(|source| WorkerError::resize_pty(source.into()));
-                            if let Err(error) = result {
-                                failure = Some(error);
-                                break;
-                            }
-                            lock(&terminal, "screen")?.resize(dimensions);
-                            *lock(&size, "size")? = WindowSize {
-                                num_lines: dimensions.lines as u16,
-                                num_cols: dimensions.columns as u16,
-                                cell_width: width,
-                                cell_height: height,
-                            };
-                            let _ = notifications.try_send(());
-                        },
-                        Err(_) => break,
-                    }
-                }
+            for _ in 0..(128 - pending.len()) {
+                let Ok(bytes) = input.try_recv() else {
+                    break;
+                };
+                pending.push_back(bytes);
             }
-            if failure.is_some() {
-                break;
-            }
+            worker.apply_pending_resize(|size| {
+                pair.master
+                    .resize(size.pty_size())
+                    .map_err(|source| WorkerError::resize_pty(source.into()))
+            })?;
             {
-                let mut queue = lock(&responses, "response")?;
+                let mut queue = lock(responses, "response")?;
                 while pending.len() < 128 {
                     let Some(bytes) = queue.pop_front() else {
                         break;
@@ -196,7 +189,8 @@ pub fn run(directory: PathBuf, dimensions: Dimensions, worker: Worker) -> Result
                         break;
                     },
                     Ok(count) => {
-                        parser.advance(&mut *lock(&terminal, "screen")?, &buffer[..count]);
+                        let mut screen = lock(screen, "screen").map_err(WorkerError::from)?;
+                        parser.advance(screen.terminal_mut(), &buffer[..count]);
                         let _ = notifications.try_send(());
                     },
                     Err(error)
@@ -225,7 +219,8 @@ pub fn run(directory: PathBuf, dimensions: Dimensions, worker: Worker) -> Result
                 .sync_timeout()
                 .is_some_and(|deadline| Instant::now() >= deadline)
             {
-                parser.stop_sync(&mut *lock(&terminal, "screen")?);
+                let mut screen = lock(screen, "screen").map_err(WorkerError::from)?;
+                parser.stop_sync(screen.terminal_mut());
                 let _ = notifications.try_send(());
             }
             match child_exited(pid) {
@@ -285,6 +280,6 @@ pub fn run(directory: PathBuf, dimensions: Dimensions, worker: Worker) -> Result
     if let Some(error) = failure {
         return Err(error);
     }
-    *lock(&status, "status")? = Status::exited(exit.exit_code(), exit.signal().map(str::to_owned));
+    *lock(status, "status")? = Status::exited(exit.exit_code(), exit.signal().map(str::to_owned));
     Ok(())
 }

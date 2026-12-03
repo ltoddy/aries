@@ -2,11 +2,6 @@ use std::path::{Path, PathBuf};
 
 use aries_extension::AgentExtensions;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::scroll::{ScrollableElement, ScrollbarHandle};
-use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable, WindowExt};
-use gpui_kit::prelude::*;
 use gpui_kit::*;
 use thiserror::Error;
 
@@ -46,144 +41,16 @@ impl ExtensionEntry {
         let metadata = metadata.into();
         let path = location.to_owned();
         let location = location.display().to_string();
-        let details = format!("{name}\n{description}\n{metadata}\n{location}").into();
+        let details = SharedString::from(format!("{name}\n{description}\n{metadata}\n{location}"));
         Self {
-            name: name.to_owned().into(),
-            description: description.to_owned().into(),
+            name: SharedString::from(name.to_owned()),
+            description: SharedString::from(description.to_owned()),
             metadata,
-            location: location.into(),
+            location: SharedString::from(location),
             details,
             is_skill: false,
             path,
         }
-    }
-
-    fn render(
-        &self,
-        owner: WeakEntity<ExtensionsView>,
-        directory: Option<&Path>,
-        cx: &App,
-    ) -> AnyElement {
-        let details = self.details.clone();
-        let title = self.name.clone();
-        let path = self.path.clone();
-        let location = self.location.clone();
-        let description = self.description.clone();
-        let metadata = self.metadata.clone();
-        let display_path = directory
-            .and_then(|directory| self.path.strip_prefix(directory).ok())
-            .unwrap_or(&self.path)
-            .display()
-            .to_string();
-        div()
-            .id(self.location.clone())
-            .w_full()
-            .h(rems(ENTRY_HEIGHT))
-            .line_height(rems(1.25))
-            .min_w_0()
-            .px_4()
-            .py_3()
-            .hover(|row| row.bg(cx.theme().muted.opacity(0.4)))
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(summary(&self.name)),
-                    )
-                    .when(!self.is_skill, |row| {
-                        row.child(
-                            Button::new("extension-details")
-                                .small()
-                                .ghost()
-                                .label("详情…")
-                                .accessibility_label(format!("查看 {} 的详情", self.name))
-                                .on_click(move |_, window, cx| {
-                                    let title = title.clone();
-                                    let details = details.clone();
-                                    window.open_dialog(cx, move |dialog, _, cx| {
-                                        dialog
-                                            .title(title.clone())
-                                            .centered()
-                                            .width(cx.theme().font_size * 40.)
-                                            .child(
-                                                div()
-                                                    .id("extension-details-content")
-                                                    .max_h(rems(28.))
-                                                    .overflow_y_scroll()
-                                                    .flex()
-                                                    .flex_col()
-                                                    .gap_4()
-                                                    .child(details.clone()),
-                                            )
-                                    });
-                                }),
-                        )
-                    })
-                    .when(self.is_skill, |row| {
-                        row.child(
-                            Button::new("edit-skill")
-                                .ghost()
-                                .small()
-                                .label("编辑…")
-                                .accessibility_label(format!("编辑 {}", self.name))
-                                .on_click(move |_, window, cx| {
-                                    let _ = owner.update(cx, |view, cx| {
-                                        view.edit_skill(path.clone(), window, cx)
-                                    });
-                                }),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .id("extension-description")
-                    .truncate()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(summary(&self.description))
-                    .tooltip(move |window, cx| Tooltip::new(description.clone()).build(window, cx)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .when(!self.metadata.is_empty(), |row| {
-                        row.child(
-                            div()
-                                .id("extension-metadata")
-                                .max_w(relative(0.5))
-                                .truncate()
-                                .child(summary(&self.metadata))
-                                .tooltip(move |window, cx| {
-                                    Tooltip::new(metadata.clone()).build(window, cx)
-                                }),
-                        )
-                    })
-                    .child(
-                        div()
-                            .id("extension-location")
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(summary(&display_path))
-                            .tooltip(move |window, cx| {
-                                Tooltip::new(location.clone()).build(window, cx)
-                            }),
-                    ),
-            )
-            .into_any_element()
     }
 }
 
@@ -272,7 +139,7 @@ impl ExtensionData {
                 );
                 let config = serde_json::to_string_pretty(&definition.hooks)
                     .map_err(LoadExtensionsError::serialize)?;
-                entry.details = format!("{}\n\n{config}", entry.details).into();
+                entry.details = SharedString::from(format!("{}\n\n{config}", entry.details));
                 Ok(entry)
             })
             .collect::<Result<Vec<_>, LoadExtensionsError>>()?;
@@ -408,14 +275,6 @@ impl ExtensionsView {
         self.editor = Some(editor);
         cx.notify();
     }
-}
-fn summary(text: impl AsRef<str>) -> String {
-    text.as_ref()
-        .split(['\r', '\n'])
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 #[derive(Debug, Error)]

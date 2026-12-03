@@ -49,16 +49,11 @@ impl WriteError {
 pub enum ResizeError {
     #[error(transparent)]
     InvalidDimensions(#[from] InvalidDimensions),
-    #[error("终端尺寸调整队列已满，请稍后重试")]
-    QueueFull,
     #[error("终端尺寸调整队列已关闭，请重启 shell")]
     QueueClosed,
 }
 
 impl ResizeError {
-    pub fn queue_full() -> Self {
-        Self::QueueFull
-    }
     pub fn queue_closed() -> Self {
         Self::QueueClosed
     }

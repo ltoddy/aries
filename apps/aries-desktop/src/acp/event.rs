@@ -43,10 +43,19 @@ pub enum Event {
     Update(Box<SessionNotification>),
     Permission(Permission),
     Finished(Result<StopReason, Error>),
+    StopTimedOut,
     Disconnected(String),
 }
 
 impl Event {
+    pub fn stop_timed_out() -> Self {
+        Self::StopTimedOut
+    }
+
+    pub fn is_disconnect(&self) -> bool {
+        matches!(self, Self::StopTimedOut | Self::Disconnected(_))
+    }
+
     pub fn connected(
         list_sessions: bool,
         load_session: bool,

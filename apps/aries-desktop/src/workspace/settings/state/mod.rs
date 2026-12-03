@@ -19,7 +19,7 @@ use self::models::ModelSettings;
 use self::profile::ProfileSettings;
 use crate::error::{details, log, report};
 use crate::workspace::settings::preferences::{
-    PET_SIZE_DEFAULT, PET_SIZE_MAX, PET_SIZE_MIN, PET_SIZE_STEP, SavePreferencesError,
+    PET_SIZE_DEFAULT, PET_SIZE_MAX, PET_SIZE_MIN, PET_SIZE_STEP,
 };
 use crate::workspace::settings::typography::{BASE_FONT_SIZE, CODE_FONT_SIZE};
 use crate::workspace::settings::ui::render_shortcuts;
@@ -86,7 +86,7 @@ pub struct SettingsState {
     page: SettingsPage,
     models: Entity<ModelSettings>,
     profile: Entity<ProfileSettings>,
-    preferences_path: Option<PathBuf>,
+    preferences_path: PathBuf,
     window: AnyWindowHandle,
     settings: Preferences,
     settings_error: Option<String>,
@@ -109,17 +109,15 @@ impl SettingsState {
     }
 
     pub fn new(
-        preferences_path: Option<PathBuf>,
         root_dir: impl AsRef<Path>,
         runtime: Handle,
         host: WeakEntity<WorkspaceView>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (settings, load_error) = match preferences_path.as_deref() {
-            Some(path) => Preferences::load_or_default(path),
-            None => (Preferences::default(), None),
-        };
+        let root_dir = root_dir.as_ref();
+        let preferences_path = root_dir.join("desktop-settings.json");
+        let (settings, load_error) = Preferences::load_or_default(&preferences_path);
         let default_font_family = cx.theme().font_family.clone();
         palette::apply(settings.appearance(), cx);
         Theme::update(cx, |theme| {
@@ -167,7 +165,6 @@ impl SettingsState {
                 }
             }
         });
-        let root_dir = root_dir.as_ref();
         let loader = Arc::new(Mutex::new(SettingLoader::new(root_dir)));
         let avatar_path = root_dir.join(UserAvatar::FILE_NAME);
         let mut state = Self {
@@ -188,8 +185,6 @@ impl SettingsState {
         };
         if let Some(error) = load_error {
             state.report_error("无法读取设置，已使用默认值；原文件未修改", error, cx);
-        } else if state.preferences_path.is_none() {
-            state.report_error("设置无法保存", SavePreferencesError::missing_home(), cx);
         }
         state
     }
@@ -264,14 +259,7 @@ impl SettingsState {
     }
 
     pub fn save_settings(&mut self, cx: &mut Context<Self>) {
-        let Some(path) = self.preferences_path.clone() else {
-            self.report_error("设置已生效，但未保存", SavePreferencesError::missing_home(), cx);
-            let _ = self.host.update(cx, |host, cx| host.notify_settings_sidebar(cx));
-            cx.refresh_windows();
-            let _ = self.host.update(cx, |_, cx| cx.notify());
-            cx.notify();
-            return;
-        };
+        let path = self.preferences_path.clone();
         let settings = self.settings.clone();
         self.save_revision += 1;
         let revision = self.save_revision;

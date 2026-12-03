@@ -61,6 +61,17 @@ impl RenderOnce for SettingsButton {
     }
 }
 
+pub fn settings_row_chrome(separated: bool, cx: &App) -> Div {
+    div()
+        .mx_2p5()
+        .py_2()
+        .min_h(rems(2.375))
+        .flex()
+        .items_center()
+        .gap_4()
+        .when(separated, |row| row.border_t_1().border_color(cx.theme().border.opacity(0.5)))
+}
+
 pub fn render_shortcuts(send_key: SendKey, cx: &App) -> impl IntoElement {
     div().flex().flex_col().gap_6().text_color(cx.theme().foreground).children(
         groups(send_key).into_iter().map(|(title, rows)| {
@@ -76,18 +87,9 @@ pub fn render_shortcuts(send_key: SendKey, cx: &App) -> impl IntoElement {
                         .rounded(cx.theme().radius_tokens().lg)
                         .bg(cx.theme().group_box)
                         .children(rows.into_iter().enumerate().map(|(index, (label, keys))| {
-                            div()
-                                .mx_2p5()
-                                .py_2()
-                                .min_h(rems(2.375))
-                                .flex()
-                                .items_center()
+                            settings_row_chrome(index > 0, cx)
                                 .justify_between()
-                                .gap_4()
                                 .text_sm()
-                                .when(index > 0, |row| {
-                                    row.border_t_1().border_color(cx.theme().border.opacity(0.5))
-                                })
                                 .child(div().flex_1().min_w_0().child(label))
                                 .child(
                                     div()

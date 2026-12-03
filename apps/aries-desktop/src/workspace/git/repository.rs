@@ -7,6 +7,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
 
+use crate::workspace::files::EntryGitStatus;
 use crate::workspace::git::error::RepositoryError;
 use crate::workspace::git::index::IndexAction;
 
@@ -146,14 +147,15 @@ pub enum StatusKind {
 impl StatusKind {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Conflicted => "冲突",
-            Self::Renamed => "重命名",
-            Self::Deleted => "删除",
-            Self::Untracked => "未跟踪",
-            Self::Added => "新增",
-            Self::TypeChanged => "类型变更",
-            Self::Modified => "修改",
+            Self::Conflicted => EntryGitStatus::conflicted(),
+            Self::Renamed => EntryGitStatus::renamed(),
+            Self::Deleted => EntryGitStatus::deleted(),
+            Self::Untracked => EntryGitStatus::untracked(),
+            Self::Added => EntryGitStatus::added(),
+            Self::TypeChanged => EntryGitStatus::type_changed(),
+            Self::Modified => EntryGitStatus::modified(),
         }
+        .label()
     }
 }
 

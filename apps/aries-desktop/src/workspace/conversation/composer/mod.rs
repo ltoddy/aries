@@ -2,16 +2,9 @@ use std::future::Future;
 use std::path::PathBuf;
 
 use agent_client_protocol::v1::schema::{AvailableCommand, ContentBlock, PromptCapabilities};
-use gpui_kit::assets::IconName;
-use gpui_kit::base::motion::{Presence, Transition};
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{
-    Enter, Escape, IndentInline, InputEvent, MoveDown, MoveUp, Textarea, TextareaState,
-};
+use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, Size, WindowExt};
+use gpui_kit::component::{ActiveTheme, WindowExt};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use thiserror::Error;
@@ -25,7 +18,12 @@ use crate::workspace::conversation::slash_commands::{CommandMenu, CommandMenuAct
 
 mod attachments;
 mod commands;
-mod render;
+mod draft_cards;
+mod presentation;
+
+pub use self::presentation::{
+    ComposerButtons, ComposerInput, ComposerLayout, PermissionPrompt, SendMode,
+};
 
 pub struct Composer {
     input: Entity<TextareaState>,
@@ -91,6 +89,10 @@ impl Composer {
             input.set_value("", window, cx);
             input.focus(window, cx);
         });
+    }
+
+    pub fn remove_attachment(&mut self, id: u64) {
+        self.attachments.retain(|attachment| attachment.id() != id);
     }
 
     pub fn clear_attachments(&mut self) {

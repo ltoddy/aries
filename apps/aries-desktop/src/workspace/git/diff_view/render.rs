@@ -1,7 +1,8 @@
 use gpui_kit::component::diff::DiffGutterMarker;
 
 use crate::copy::copy_button;
-use crate::workspace::diff::diff_body;
+use crate::workspace::diff::{diff_body, diff_toolbar};
+use crate::workspace::files::EntryGitStatus;
 use crate::workspace::git::diff_patch::ChangeBlock;
 use crate::workspace::git::diff_view::*;
 
@@ -144,11 +145,11 @@ impl GitDiffView {
             return div().into_any_element();
         };
         let status = match file.status() {
-            DiffFileStatus::Added => Some("新增"),
-            DiffFileStatus::Deleted => Some("删除"),
-            DiffFileStatus::Renamed => Some("重命名"),
+            DiffFileStatus::Added => Some(EntryGitStatus::added().label()),
+            DiffFileStatus::Deleted => Some(EntryGitStatus::deleted().label()),
+            DiffFileStatus::Renamed => Some(EntryGitStatus::renamed().label()),
             DiffFileStatus::Copied => Some("复制"),
-            DiffFileStatus::Conflicted => Some("冲突"),
+            DiffFileStatus::Conflicted => Some(EntryGitStatus::conflicted().label()),
             _ => None,
         };
         div()
@@ -221,9 +222,6 @@ impl Render for GitDiffView {
                 _ => None,
             })
             .unwrap_or_else(|| path.clone());
-        let toolbar_snapshot = self.tool_snapshot();
-        let mode = self.state.read(cx).mode();
-        let added_file = self.is_added_file(cx);
         let has_diff = self.error.is_none() && !self.state.read(cx).files().is_empty();
         let body = if let Some(error) = &self.error {
             div()
@@ -251,6 +249,7 @@ impl Render for GitDiffView {
             let view = cx.weak_entity();
             let menu_view = view.clone();
             let click_view = view.clone();
+            let marker_snapshot = self.tool_snapshot();
             let markers = self.change_markers(cx);
             let marked = !markers.is_empty();
             let mut diff = diff_body(&self.state)
@@ -273,7 +272,7 @@ impl Render for GitDiffView {
                     };
                     let (actions, busy) = {
                         let this = view.read(cx);
-                        (this.marker_actions(&position), this.writes_busy(cx))
+                        (this.marker_actions(&marker_snapshot, &position), this.writes_busy(cx))
                     };
                     let label = match actions.len() {
                         0 => "这个变更块",
@@ -288,37 +287,48 @@ impl Render for GitDiffView {
                         .icon(icon)
                         .accessibility_label(label)
                         .tooltip(label)
-                        .disabled(busy);
-                    if actions.len() <= 1 {
-                        return button
-                            .on_click(move |_, window, cx| {
-                                let position = position.clone();
-                                let _ = view.update(cx, |this, cx| {
-                                    this.change_at(position, window, cx);
-                                });
+                        .disabled(busy || actions.is_empty());
+                    let snapshot = marker_snapshot.clone();
+                    let menu_view = view.clone();
+                    let menu_snapshot = snapshot.clone();
+                    let apply = move |action, window: &mut Window, cx: &mut App| {
+                        let _ = view.update(cx, |this, cx| {
+                            this.apply_marker_action(
+                                &snapshot,
+                                position.clone(),
+                                action,
+                                window,
+                                cx,
+                            );
+                        });
+                    };
+                    match actions.as_slice() {
+                        [] => button.into_any_element(),
+                        [(_, action, _)] => {
+                            let action = *action;
+                            button
+                                .on_click(move |_, window, cx| apply(action, window, cx))
+                                .into_any_element()
+                        },
+                        _ => button
+                            .dropdown_menu(move |mut menu, _, cx| {
+                                if !menu_view
+                                    .upgrade()
+                                    .is_some_and(|view| menu_snapshot.is_current(view.read(cx)))
+                                {
+                                    return menu;
+                                }
+                                for &(_, action, label) in &actions {
+                                    let apply = apply.clone();
+                                    menu =
+                                        menu.item(PopupMenuItem::new(label).on_click(
+                                            move |_, window, cx| apply(action, window, cx),
+                                        ));
+                                }
+                                menu
                             })
-                            .into_any_element();
+                            .into_any_element(),
                     }
-                    button
-                        .dropdown_menu(move |mut menu, _, _| {
-                            for (index, action, label) in actions.iter() {
-                                let index = *index;
-                                let action = *action;
-                                let label = *label;
-                                let position = position.clone();
-                                let view = view.clone();
-                                menu = menu.item(PopupMenuItem::new(label).on_click(
-                                    move |_, window, cx| {
-                                        let position = position.clone();
-                                        let _ = view.update(cx, |this, cx| {
-                                            this.apply_change(index, action, position, window, cx);
-                                        });
-                                    },
-                                ));
-                            }
-                            menu
-                        })
-                        .into_any_element()
                 });
             }
             div()
@@ -377,138 +387,125 @@ impl Render for GitDiffView {
                     cx.stop_propagation();
                 },
             ))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .flex_wrap()
-                    .flex_shrink_0()
-                    .px_3()
-                    .py_1()
-                    .border_b_1()
-                    .border_color(cx.theme().border.opacity(0.5))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .flex_1()
-                            .min_w(rems(12.))
-                            .child(self.render_file_selector(&title, cx))
-                            .child(
-                                div().flex().items_center().flex_shrink_0().child(
-                                    copy_button(
-                                        SharedString::from(format!("copy-diff-path:{path}")),
-                                        path,
-                                        "复制文件路径",
-                                    )
-                                    .small(),
-                                ),
-                            ),
-                    )
-                    .child(self.render_file_summary(cx))
-                    .child(self.render_file_navigation(cx))
-                    .child(
-                        Button::new("open-diff-source")
-                            .small()
-                            .ghost()
-                            .label("查看完整文件")
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.open_source(window, cx)),
-                            ),
-                    )
-                    .when(self.spinner, |toolbar| toolbar.child(Spinner::new().small()))
-                    .child(
-                        Button::new("refresh-diff")
-                            .small()
-                            .ghost()
-                            .compact()
-                            .icon(IconName::RefreshCw)
-                            .disabled(self.controls_busy(cx))
-                            .accessibility_label("刷新 diff")
-                            .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
-                    )
-                    .child(
-                        Button::new("close-diff")
-                            .small()
-                            .ghost()
-                            .compact()
-                            .icon(IconName::X)
-                            .accessibility_label("收起 diff")
-                            .tooltip("收起 diff · Esc")
-                            .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .flex_shrink_0()
-                    .px_3()
-                    .py_1()
-                    .border_b_1()
-                    .border_color(cx.theme().border.opacity(0.5))
-                    .capture_any_mouse_down(cx.listener(
-                        move |this, event: &MouseDownEvent, _, cx| {
-                            if event.button == MouseButton::Left {
-                                this.restore_tool_snapshot(&toolbar_snapshot, cx);
-                            }
-                        },
-                    ))
-                    .child(
-                        Button::new("unified-diff")
-                            .small()
-                            .ghost()
-                            .compact()
-                            .icon(IconName::Square)
-                            .accessibility_label("单栏")
-                            .tooltip("单栏")
-                            .selected(mode == DiffMode::Unified)
-                            .when(mode == DiffMode::Unified, |button| {
-                                button
-                                    .bg(cx.theme().foreground.opacity(0.08))
-                                    .text_color(cx.theme().foreground)
-                            })
-                            .on_click(
-                                cx.listener(|this, _, _, cx| this.set_mode(DiffMode::Unified, cx)),
-                            ),
-                    )
-                    .child(
-                        Button::new("split-diff")
-                            .small()
-                            .ghost()
-                            .compact()
-                            .icon(IconName::Columns2)
-                            .accessibility_label("左右对照")
-                            .tooltip(if added_file {
-                                "新增文件仅支持单栏"
-                            } else {
-                                "左右对照"
-                            })
-                            .disabled(added_file)
-                            .selected(mode == DiffMode::Split)
-                            .when(mode == DiffMode::Split, |button| {
-                                button
-                                    .bg(cx.theme().foreground.opacity(0.08))
-                                    .text_color(cx.theme().foreground)
-                            })
-                            .on_click(
-                                cx.listener(|this, _, _, cx| this.set_mode(DiffMode::Split, cx)),
-                            ),
-                    )
-                    .flex_wrap()
-                    .child(self.render_write_action(cx))
-                    .child(self.render_discard_action(cx))
-                    .child(self.render_tools(cx)),
-            )
+            .child(self.render_header(path, &title, cx))
+            .child(self.render_toolbar(cx))
             .when(self.search_open, |view| view.child(self.render_search(cx)))
             .when_some(self.tool_error.clone(), |view, error| {
                 view.child(div().px_3().py_1().text_sm().text_color(cx.theme().danger).child(error))
             })
             .child(div().flex_1().min_w_0().min_h_0().child(body))
             .into_any_element()
+    }
+}
+
+impl GitDiffView {
+    fn render_header(&self, path: String, title: &str, cx: &mut Context<Self>) -> Div {
+        diff_toolbar(cx)
+            .gap_2()
+            .flex_wrap()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .flex_1()
+                    .min_w(rems(12.))
+                    .child(self.render_file_selector(title, cx))
+                    .child(
+                        div().flex().items_center().flex_shrink_0().child(
+                            copy_button(
+                                SharedString::from(format!("copy-diff-path:{path}")),
+                                path,
+                                "复制文件路径",
+                            )
+                            .small(),
+                        ),
+                    ),
+            )
+            .child(self.render_file_summary(cx))
+            .child(self.render_file_navigation(cx))
+            .child(
+                Button::new("open-diff-source")
+                    .small()
+                    .ghost()
+                    .label("查看完整文件")
+                    .on_click(cx.listener(|this, _, window, cx| this.open_source(window, cx))),
+            )
+            .when(self.spinner, |toolbar| toolbar.child(Spinner::new().small()))
+            .child(
+                Button::new("refresh-diff")
+                    .small()
+                    .ghost()
+                    .compact()
+                    .icon(IconName::RefreshCw)
+                    .disabled(self.controls_busy(cx))
+                    .accessibility_label("刷新 diff")
+                    .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
+            )
+            .child(
+                Button::new("close-diff")
+                    .small()
+                    .ghost()
+                    .compact()
+                    .icon(IconName::X)
+                    .accessibility_label("收起 diff")
+                    .tooltip("收起 diff · Esc")
+                    .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
+            )
+    }
+
+    fn render_toolbar(&self, cx: &mut Context<Self>) -> Div {
+        let toolbar_snapshot = self.tool_snapshot();
+        let mode = self.state.read(cx).mode();
+        let added_file = self.is_added_file(cx);
+        diff_toolbar(cx)
+            .gap_1()
+            .capture_any_mouse_down(cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                if event.button == MouseButton::Left {
+                    this.restore_tool_snapshot(&toolbar_snapshot, cx);
+                }
+            }))
+            .child(
+                Button::new("unified-diff")
+                    .small()
+                    .ghost()
+                    .compact()
+                    .icon(IconName::Square)
+                    .accessibility_label("单栏")
+                    .tooltip("单栏")
+                    .selected(mode == DiffMode::Unified)
+                    .when(mode == DiffMode::Unified, |button| {
+                        button
+                            .bg(cx.theme().foreground.opacity(0.08))
+                            .text_color(cx.theme().foreground)
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.set_mode(DiffMode::Unified, cx))),
+            )
+            .child(
+                Button::new("split-diff")
+                    .small()
+                    .ghost()
+                    .compact()
+                    .icon(IconName::Columns2)
+                    .accessibility_label("左右对照")
+                    .tooltip(if added_file {
+                        "新增文件仅支持单栏"
+                    } else {
+                        "左右对照"
+                    })
+                    .disabled(added_file)
+                    .selected(mode == DiffMode::Split)
+                    .when(mode == DiffMode::Split, |button| {
+                        button
+                            .bg(cx.theme().foreground.opacity(0.08))
+                            .text_color(cx.theme().foreground)
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.set_mode(DiffMode::Split, cx))),
+            )
+            .flex_wrap()
+            .child(self.render_write_action(cx))
+            .child(self.render_discard_action(cx))
+            .child(self.render_tools(cx))
     }
 }
 

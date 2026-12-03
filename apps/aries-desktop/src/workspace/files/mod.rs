@@ -10,3 +10,4 @@ pub use self::file_tree::{
 pub use self::file_view::{
     CloseFile, CopyFile, FileView, FindFile, NextMatch, OpenFile, PreviousMatch, SaveFile,
 };
+pub use self::git_status::EntryGitStatus;

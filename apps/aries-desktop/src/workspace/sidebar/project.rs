@@ -2,13 +2,14 @@ use std::path::Path;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::workspace::SessionView;
 use crate::workspace::settings::palette::Palette;
+use crate::workspace::sidebar::menu_trigger::sidebar_menu_trigger;
 use crate::workspace::sidebar::motion::SidebarRow;
 use crate::workspace::sidebar::session::SessionRowView;
 use crate::workspace::sidebar::{SESSION_LIMIT, Sidebar};
@@ -105,21 +106,12 @@ impl<'a> ProjectView<'a> {
                             div()
                                 .relative()
                                 .flex_shrink_0()
-                                .child(
-                                    Button::new(SharedString::from(format!(
-                                        "project-menu:{}",
-                                        cwd.display()
-                                    )))
-                                    .icon(Icon::new(IconName::Ellipsis).size(rems(0.8125)))
-                                    .ghost()
-                                    .small()
-                                    .tooltip("项目操作")
-                                    .accessibility_label(format!(
-                                        "项目 {} 的更多操作",
-                                        cwd.display()
-                                    ))
-                                    .disabled(!delete_enabled)
-                                    .dropdown_menu_with_anchor(Anchor::TopRight, {
+                                .child(sidebar_menu_trigger(
+                                    SharedString::from(format!("project-menu:{}", cwd.display())),
+                                    "项目操作",
+                                    format!("项目 {} 的更多操作", cwd.display()),
+                                    |button| button.disabled(!delete_enabled),
+                                    {
                                         let delete_anchor = delete_anchor.clone();
                                         move |menu, _, cx| {
                                             let mut menu = menu;
@@ -175,8 +167,8 @@ impl<'a> ProjectView<'a> {
                                                     }),
                                             )
                                         }
-                                    }),
-                                )
+                                    },
+                                ))
                                 .when_some(
                                     self.owner.render_session_delete_popup(&delete_anchor, p, cx),
                                     |button, popup| button.child(popup),

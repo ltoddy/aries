@@ -353,7 +353,7 @@ impl SessionView {
             self.management.capabilities = session_capabilities.as_ref().clone();
             return false;
         }
-        if let Event::Disconnected(_) = event {
+        if event.is_disconnect() {
             self.management.capabilities = SessionCapabilities::new();
             self.management.locked = false;
             if let Some((session, _)) = self.management.pending.take() {

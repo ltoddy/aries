@@ -1,6 +1,6 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, Disableable, Icon, Selectable, Sizable};
 use gpui_kit::prelude::*;
@@ -10,6 +10,7 @@ use crate::workspace::SessionView;
 use crate::workspace::session::{ExecutionState, SessionOperation};
 use crate::workspace::settings::palette::Palette;
 use crate::workspace::sidebar::Sidebar;
+use crate::workspace::sidebar::menu_trigger::sidebar_menu_trigger;
 use crate::workspace::sidebar::motion::{SessionSurface, SidebarRow};
 
 pub struct SessionRowView<'a> {
@@ -148,15 +149,13 @@ impl<'a> SessionRowView<'a> {
                                 .relative()
                                 .flex_shrink_0()
                                 .when(has_actions, |actions| actions.child(
-                                    Button::new(SharedString::from(format!("session-menu:{id}")))
-                                        .icon(Icon::new(IconName::Ellipsis).size(rems(0.8125)))
-                                        .ghost()
-                                        .small()
-                                        .text_color(p.muted())
-                                        .tooltip("会话操作")
-                                        .accessibility_label(action_label)
-                                        .disabled(!enabled || !self.owner.can_manage_sessions())
-                                        .dropdown_menu_with_anchor(Anchor::TopRight, {
+                                    sidebar_menu_trigger(
+                                        SharedString::from(format!("session-menu:{id}")),
+                                        "会话操作",
+                                        action_label,
+                                        |button| button.text_color(p.muted())
+                                            .disabled(!enabled || !self.owner.can_manage_sessions()),
+                                        {
                                             let delete_anchor = delete_anchor.clone();
                                             let menu_id = session.session_id.clone();
                                             move |mut menu, _, cx| {
@@ -200,7 +199,8 @@ impl<'a> SessionRowView<'a> {
                                                 }
                                                 menu
                                             }
-                                        }),
+                                        },
+                                    ),
                                 ))
                                 .when_some(
                                     enabled

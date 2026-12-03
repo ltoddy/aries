@@ -1,5 +1,5 @@
 use std::fs::{self, File, OpenOptions};
-use std::io::{BufReader, Write};
+use std::io::{BufReader, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,7 +12,7 @@ use crate::workspace::git::diff_operations::run_apply;
 use crate::workspace::git::diff_operations::validate::{
     repository_root, validate_relative_path, validate_target,
 };
-use crate::workspace::git::error::GitIoError;
+use crate::workspace::git::error::{GitIoError, RepositoryError};
 
 static NEXT_BACKUP: AtomicU64 = AtomicU64::new(0);
 
@@ -89,21 +89,31 @@ impl DiscardBackupEntry {
         Ok(backup)
     }
 
-    fn read(directory: impl AsRef<Path>) -> Result<Self> {
+    fn read_if_present(directory: impl AsRef<Path>) -> Result<Option<Self>> {
         let directory = directory.as_ref();
+        let manifest = directory.join("backup.json");
+        match manifest.try_exists() {
+            Ok(true) => {},
+            Ok(false) => return Ok(None),
+            Err(error) if error.kind() == ErrorKind::NotADirectory => return Ok(None),
+            Err(source) => {
+                return Err(GitOperationError::from(GitIoError::new(
+                    "checking backup manifest",
+                    &manifest,
+                    source,
+                )));
+            },
+        }
         let summary: Self = serde_json::from_reader(BufReader::new(backup_manifest(directory)?))
             .map_err(GitOperationError::reading_discard_backup_summary)?;
         if !summary.root.is_absolute() {
             return Err(GitOperationError::relative_backup_root());
         }
         validate_relative_path(&summary.path)?;
-        Ok(Self::new(
-            fs::canonicalize(directory).map_err(|source| {
-                GitIoError::new("resolving backup directory", directory, source)
-            })?,
-            summary.root,
-            summary.path,
-        ))
+        let directory = fs::canonicalize(directory)
+            .map_err(|source| GitIoError::new("resolving backup directory", directory, source))
+            .map_err(GitOperationError::from)?;
+        Ok(Some(Self::new(directory, summary.root, summary.path)))
     }
 }
 
@@ -158,27 +168,53 @@ impl DiscardBackup {
         Ok(backup)
     }
 
-    pub fn entries(base: impl AsRef<Path>) -> Result<Vec<Result<DiscardBackupEntry>>> {
+    pub fn entries(
+        base: impl AsRef<Path>,
+        directory: impl AsRef<Path>,
+    ) -> Result<(Vec<DiscardBackupEntry>, Vec<GitOperationError>)> {
         let base = base.as_ref();
-        if !base.exists() {
-            return Ok(Vec::new());
-        }
-        let mut directories = fs::read_dir(base)
-            .map_err(|source| GitIoError::new("listing discard backups", base, source))?
-            .map(|entry| entry.map(|entry| entry.path()))
-            .collect::<std::io::Result<Vec<_>>>()
-            .map_err(|source| GitIoError::new("reading discard backup entries", base, source))?;
-        directories.sort();
-        let mut backups = Vec::new();
-        for directory in directories {
-            if directory.join("backup.json").exists() {
-                backups.push(
-                    DiscardBackupEntry::read(&directory)
-                        .map_err(|source| GitOperationError::backup_entry(&directory, source)),
-                );
+        let directory = directory.as_ref();
+        let repository = Repository::discover(directory)
+            .map_err(|source| {
+                RepositoryError::git("discovering backup repository", directory, source)
+            })
+            .map_err(GitOperationError::from)?;
+        let root = repository_root(&repository)?;
+        let entries = match fs::read_dir(base) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                return Ok((Vec::new(), Vec::new()));
+            },
+            Err(source) => {
+                return Err(GitOperationError::from(GitIoError::new(
+                    "listing discard backups",
+                    base,
+                    source,
+                )));
+            },
+        };
+        let mut directories = Vec::new();
+        let mut errors = Vec::new();
+        for entry in entries {
+            match entry {
+                Ok(entry) => directories.push(entry.path()),
+                Err(source) => errors.push(GitOperationError::from(GitIoError::new(
+                    "reading discard backup entries",
+                    base,
+                    source,
+                ))),
             }
         }
-        Ok(backups)
+        directories.sort_unstable();
+        let mut backups = Vec::new();
+        for directory in directories {
+            match DiscardBackupEntry::read_if_present(&directory) {
+                Ok(Some(entry)) if entry.root() == root => backups.push(entry),
+                Ok(_) => {},
+                Err(error) => errors.push(GitOperationError::backup_entry(&directory, error)),
+            }
+        }
+        Ok((backups, errors))
     }
 
     pub fn restore(&self) -> Result<()> {

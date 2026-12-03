@@ -1,5 +1,6 @@
 use crate::workspace::settings::preferences::{PET_SIZE_MAX, PET_SIZE_MIN};
 use crate::workspace::settings::state::*;
+use crate::workspace::settings::ui::settings_row_chrome;
 
 impl Render for SettingsState {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -15,16 +16,10 @@ impl Render for SettingsState {
         let font_select = self.font_select.clone();
         let error = self.settings_error.clone();
         let saving = self.settings_saving;
-        let path = self.preferences_path.as_ref().map(|path| path.display().to_string());
+        let path = self.preferences_path.display();
         let appearances = [Appearance::System, Appearance::Light, Appearance::Dark];
         let theme_view = view.clone();
         let retry = view.clone();
-        let font_smaller = view.clone();
-        let font_larger = view.clone();
-        let font_reset = view.clone();
-        let pet_smaller = view.clone();
-        let pet_reset = view.clone();
-        let pet_larger = view.clone();
         let pet_switch = view.clone();
         let navigation = div().flex().flex_col().gap_1().children(
             [
@@ -66,6 +61,40 @@ impl Render for SettingsState {
             .when(page == SettingsPage::Models, |content| content.child(self.models.clone()))
             .when(page == SettingsPage::Profile, |content| content.child(self.profile.clone()))
             .when(page == SettingsPage::Appearance, |content| {
+                let font_size_view = view.clone();
+                let font_size_stepper = settings_value_stepper(
+                    Button::new("settings-font-smaller")
+                        .disabled(font_size <= 12.0)
+                        .accessibility_label("减小字号"),
+                    Button::new("settings-font-reset")
+                        .label(format!("{font_size} px"))
+                        .tooltip("恢复默认字号（16 px）")
+                        .accessibility_label("恢复默认字号"),
+                    Button::new("settings-font-larger")
+                        .disabled(font_size >= 24.0)
+                        .accessibility_label("增大字号"),
+                    move |action, cx| {
+                        let _ = font_size_view
+                            .update(cx, |this, cx| this.change_font_size(action.step(), cx));
+                    },
+                );
+                let pet_size_view = view.clone();
+                let pet_size_stepper = settings_value_stepper(
+                    Button::new("settings-pet-smaller")
+                        .disabled(pet_size <= PET_SIZE_MIN)
+                        .accessibility_label("缩小宠物"),
+                    Button::new("settings-pet-reset")
+                        .label(format!("{pet_size}%"))
+                        .tooltip("恢复默认大小（100%）")
+                        .accessibility_label("恢复默认宠物大小"),
+                    Button::new("settings-pet-larger")
+                        .disabled(pet_size >= PET_SIZE_MAX)
+                        .accessibility_label("放大宠物"),
+                    move |action, cx| {
+                        let _ = pet_size_view
+                            .update(cx, |this, cx| this.change_pet_size(action.step(), cx));
+                    },
+                );
                 content
                     .child(
                         div()
@@ -115,14 +144,7 @@ impl Render for SettingsState {
                                     .rounded(cx.theme().radius_tokens().lg)
                                     .bg(cx.theme().group_box)
                                     .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap_4()
-                                            .mx_2p5()
-                                            .py_2()
-                                            .min_h(rems(2.375))
-                                            .child(div().w(rems(3.)).flex_shrink_0().child("字体"))
+                                        appearance_row("字体", false, cx)
                                             .child(
                                                 div().flex_1().min_w_0().child(
                                                     Select::new(&font_select)
@@ -136,73 +158,8 @@ impl Render for SettingsState {
                                             ),
                                     )
                                     .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap_4()
-                                            .mx_2p5()
-                                            .py_2()
-                                            .min_h(rems(2.375))
-                                            .border_t_1()
-                                            .border_color(cx.theme().border.opacity(0.5))
-                                            .child(div().w(rems(3.)).flex_shrink_0().child("字号"))
-                                            .child(
-                                                div()
-                                                    .flex()
-                                                    .flex_1()
-                                                    .min_w_0()
-                                                    .items_center()
-                                                    .justify_end()
-                                                    .gap_1()
-                                                    .child(
-                                                        Button::new("settings-font-smaller")
-                                                            .icon(IconName::Minus)
-                                                            .small()
-                                                            .disabled(font_size <= 12.0)
-                                                            .accessibility_label("减小字号")
-                                                            .on_click(move |_, _, cx| {
-                                                                let _ = font_smaller.update(
-                                                                    cx,
-                                                                    |this, cx| {
-                                                                        this.change_font_size(
-                                                                            -1, cx,
-                                                                        )
-                                                                    },
-                                                                );
-                                                            }),
-                                                    )
-                                                    .child(
-                                                        Button::new("settings-font-reset")
-                                                            .label(format!("{font_size} px"))
-                                                            .small()
-                                                            .w(rems(4.5))
-                                                            .tooltip("恢复默认字号（16 px）")
-                                                            .accessibility_label("恢复默认字号")
-                                                            .on_click(move |_, _, cx| {
-                                                                let _ = font_reset.update(
-                                                                    cx,
-                                                                    |this, cx| {
-                                                                        this.change_font_size(0, cx)
-                                                                    },
-                                                                );
-                                                            }),
-                                                    )
-                                                    .child(
-                                                        Button::new("settings-font-larger")
-                                                            .icon(IconName::Plus)
-                                                            .small()
-                                                            .disabled(font_size >= 24.0)
-                                                            .accessibility_label("增大字号")
-                                                            .on_click(move |_, _, cx| {
-                                                                let _ = font_larger.update(
-                                                                    cx,
-                                                                    |this, cx| {
-                                                                        this.change_font_size(1, cx)
-                                                                    },
-                                                                );
-                                                            }),
-                                                    ),
-                                            ),
+                                        appearance_row("字号", true, cx)
+                                            .child(font_size_stepper),
                                     ),
                             )
                             .child(
@@ -225,14 +182,7 @@ impl Render for SettingsState {
                                     .rounded(cx.theme().radius_tokens().lg)
                                     .bg(cx.theme().group_box)
                                     .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap_4()
-                                            .mx_2p5()
-                                            .py_2()
-                                            .min_h(rems(2.375))
-                                            .child(div().w(rems(3.)).flex_shrink_0().child("显示"))
+                                        appearance_row("显示", false, cx)
                                             .child(
                                                 div()
                                                     .flex()
@@ -259,73 +209,8 @@ impl Render for SettingsState {
                                             ),
                                     )
                                     .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap_4()
-                                            .mx_2p5()
-                                            .py_2()
-                                            .min_h(rems(2.375))
-                                            .border_t_1()
-                                            .border_color(cx.theme().border.opacity(0.5))
-                                            .child(div().w(rems(3.)).flex_shrink_0().child("大小"))
-                                            .child(
-                                                div()
-                                                    .flex()
-                                                    .flex_1()
-                                                    .min_w_0()
-                                                    .items_center()
-                                                    .justify_end()
-                                                    .gap_1()
-                                                    .child(
-                                                        Button::new("settings-pet-smaller")
-                                                            .icon(IconName::Minus)
-                                                            .small()
-                                                            .disabled(pet_size <= PET_SIZE_MIN)
-                                                            .accessibility_label("缩小宠物")
-                                                            .on_click(move |_, _, cx| {
-                                                                let _ = pet_smaller.update(
-                                                                    cx,
-                                                                    |this, cx| {
-                                                                        this.change_pet_size(
-                                                                            -1, cx,
-                                                                        )
-                                                                    },
-                                                                );
-                                                            }),
-                                                    )
-                                                    .child(
-                                                        Button::new("settings-pet-reset")
-                                                            .label(format!("{pet_size}%"))
-                                                            .small()
-                                                            .w(rems(4.5))
-                                                            .tooltip("恢复默认大小（100%）")
-                                                            .accessibility_label("恢复默认宠物大小")
-                                                            .on_click(move |_, _, cx| {
-                                                                let _ = pet_reset.update(
-                                                                    cx,
-                                                                    |this, cx| {
-                                                                        this.change_pet_size(0, cx)
-                                                                    },
-                                                                );
-                                                            }),
-                                                    )
-                                                    .child(
-                                                        Button::new("settings-pet-larger")
-                                                            .icon(IconName::Plus)
-                                                            .small()
-                                                            .disabled(pet_size >= PET_SIZE_MAX)
-                                                            .accessibility_label("放大宠物")
-                                                            .on_click(move |_, _, cx| {
-                                                                let _ = pet_larger.update(
-                                                                    cx,
-                                                                    |this, cx| {
-                                                                        this.change_pet_size(1, cx)
-                                                                    },
-                                                                );
-                                                            }),
-                                                    ),
-                                            ),
+                                        appearance_row("大小", true, cx)
+                                            .child(pet_size_stepper),
                                     )
                                     .child(
                                         div()
@@ -480,18 +365,83 @@ impl Render for SettingsState {
                                                 ),
                                         )
                                     })
-                                    .when_some(path, |content, path| {
-                                        content.child(
-                                            div()
-                                                .text_xs()
-                                                .whitespace_normal()
-                                                .text_color(cx.theme().muted_foreground)
-                                                .child(format!("保存位置：{path}")),
-                                        )
-                                    }),
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .whitespace_normal()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(format!("保存位置：{path}")),
+                                    ),
                             ),
                     ),
                 ),
         )
     }
+}
+
+fn appearance_row(label: &'static str, separated: bool, cx: &App) -> Div {
+    settings_row_chrome(separated, cx).child(div().w(rems(3.)).flex_shrink_0().child(label))
+}
+
+enum ValueStepperAction {
+    Decrease,
+    Reset,
+    Increase,
+}
+
+impl ValueStepperAction {
+    fn decrease() -> Self {
+        Self::Decrease
+    }
+
+    fn reset() -> Self {
+        Self::Reset
+    }
+
+    fn increase() -> Self {
+        Self::Increase
+    }
+
+    fn step(self) -> i32 {
+        match self {
+            Self::Decrease => -1,
+            Self::Reset => 0,
+            Self::Increase => 1,
+        }
+    }
+}
+
+fn settings_value_stepper(
+    decrease: Button,
+    reset: Button,
+    increase: Button,
+    on_action: impl Fn(ValueStepperAction, &mut App) + Clone + 'static,
+) -> Div {
+    let on_decrease = on_action.clone();
+    let on_reset = on_action.clone();
+    div()
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .items_center()
+        .justify_end()
+        .gap_1()
+        .child(
+            decrease
+                .icon(IconName::Minus)
+                .small()
+                .on_click(move |_, _, cx| on_decrease(ValueStepperAction::decrease(), cx)),
+        )
+        .child(
+            reset
+                .small()
+                .w(rems(4.5))
+                .on_click(move |_, _, cx| on_reset(ValueStepperAction::reset(), cx)),
+        )
+        .child(
+            increase
+                .icon(IconName::Plus)
+                .small()
+                .on_click(move |_, _, cx| on_action(ValueStepperAction::increase(), cx)),
+        )
 }

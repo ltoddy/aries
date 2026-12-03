@@ -1,26 +1,51 @@
-use std::future;
+use std::future::Future;
+use std::io::ErrorKind;
+use std::sync::Arc;
 use std::time::Duration;
 
 use aries_init::GlobalContext;
+use aries_ipc::ServeError;
 use aries_proto::aries_service_client::AriesServiceClient;
 use aries_proto::{
     GetSessionSystemPromptRequest, GetSessionSystemPromptResponse, GetTodayTokenUsageRequest,
     GetTodayTokenUsageResponse, ListTokenUsagesRequest, ListTokenUsagesResponse,
 };
-use gpui_kit::{App, Global};
+use gpui_kit::{App, Global, Subscription};
 use thiserror::Error;
-use tokio::runtime::{Handle, Runtime};
+use tokio::runtime::Handle;
+use tokio::sync::{oneshot, watch};
+use tokio::task::JoinHandle;
 use tokio::time;
 use tonic::transport::{Channel, Endpoint};
+use tonic::{Code, Request, Response, Status};
 
 use crate::error;
 
 const CONNECT_RETRY_DELAY: Duration = Duration::from_millis(50);
+const CONNECT_ATTEMPT_TIMEOUT: Duration = Duration::from_millis(500);
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(3);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
+const SHUTDOWN_GRACE: Duration = Duration::from_millis(100);
+const SHUTDOWN_ABORT_WAIT: Duration = Duration::from_millis(50);
+
+type Service = AriesServiceClient<Channel>;
 
 #[derive(Debug, Error)]
 pub enum IpcError {
     #[error("无法连接本地 IPC 服务")]
     Endpoint { source: tonic::transport::Error },
+    #[error("本地 IPC 套接字路径不是有效的 UTF-8")]
+    SocketPath,
+    #[error("本地 IPC 服务启动超时")]
+    StartupTimeout,
+    #[error("本地 IPC 服务异常退出")]
+    Server { source: ServeError },
+    #[error("本地 IPC 服务已停止")]
+    Stopped,
+    #[error("本地 IPC 服务不可用")]
+    Unavailable { source: Arc<Self> },
+    #[error("本地 IPC 请求超时")]
+    RequestTimeout,
     #[error("无法查询本地 IPC 服务的用量数据")]
     ListTokenUsages { source: tonic::Status },
     #[error("无法查询本地 IPC 服务的当日用量数据")]
@@ -32,6 +57,30 @@ pub enum IpcError {
 impl IpcError {
     fn endpoint(source: tonic::transport::Error) -> Self {
         Self::Endpoint { source }
+    }
+
+    fn socket_path() -> Self {
+        Self::SocketPath
+    }
+
+    fn startup_timeout(_: time::error::Elapsed) -> Self {
+        Self::StartupTimeout
+    }
+
+    fn server(source: ServeError) -> Self {
+        Self::Server { source }
+    }
+
+    fn stopped() -> Self {
+        Self::Stopped
+    }
+
+    fn unavailable(source: Arc<Self>) -> Self {
+        Self::Unavailable { source }
+    }
+
+    fn request_timeout(_: time::error::Elapsed) -> Self {
+        Self::RequestTimeout
     }
 
     fn list_token_usages(source: tonic::Status) -> Self {
@@ -47,89 +96,284 @@ impl IpcError {
     }
 }
 
-#[derive(Clone)]
+#[derive(Debug)]
+enum Readiness {
+    Starting,
+    Owned(Service),
+    External(Service),
+    Unavailable(Arc<IpcError>),
+}
+
+impl Readiness {
+    fn starting() -> Self {
+        Self::Starting
+    }
+
+    fn owned(service: Service) -> Self {
+        Self::Owned(service)
+    }
+
+    fn external(service: Service) -> Self {
+        Self::External(service)
+    }
+
+    fn unavailable(error: IpcError) -> Self {
+        Self::Unavailable(Arc::new(error))
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct Client {
     runtime: Handle,
-    service: AriesServiceClient<Channel>,
+    readiness: watch::Receiver<Readiness>,
 }
 
 impl Client {
-    fn new(runtime: Handle, service: AriesServiceClient<Channel>) -> Self {
-        Self { runtime, service }
+    fn new(runtime: Handle, readiness: watch::Receiver<Readiness>) -> Self {
+        Self { runtime, readiness }
     }
 
     pub fn list_token_usages(&self) -> Result<ListTokenUsagesResponse, IpcError> {
-        let mut service = self.service.clone();
-        self.runtime
-            .block_on(service.list_token_usages(ListTokenUsagesRequest {}))
-            .map(tonic::Response::into_inner)
-            .map_err(IpcError::list_token_usages)
+        self.request(IpcError::list_token_usages, |mut service| async move {
+            service.list_token_usages(rpc_request(ListTokenUsagesRequest::default())).await
+        })
     }
 
     pub fn get_today_token_usage(&self) -> Result<GetTodayTokenUsageResponse, IpcError> {
-        let mut service = self.service.clone();
-        self.runtime
-            .block_on(service.get_today_token_usage(GetTodayTokenUsageRequest {}))
-            .map(tonic::Response::into_inner)
-            .map_err(IpcError::get_today_token_usage)
+        self.request(IpcError::get_today_token_usage, |mut service| async move {
+            service.get_today_token_usage(rpc_request(GetTodayTokenUsageRequest::default())).await
+        })
     }
 
     pub fn get_session_system_prompt(
         &self,
         session_id: String,
     ) -> Result<GetSessionSystemPromptResponse, IpcError> {
-        let mut service = self.service.clone();
-        self.runtime
-            .block_on(
-                service.get_session_system_prompt(GetSessionSystemPromptRequest { session_id }),
-            )
-            .map(tonic::Response::into_inner)
-            .map_err(IpcError::get_session_system_prompt)
+        let request = system_prompt_request(session_id);
+        self.request(IpcError::get_session_system_prompt, |mut service| async move {
+            service.get_session_system_prompt(rpc_request(request)).await
+        })
+    }
+
+    fn request<T, F>(
+        &self,
+        status_error: fn(tonic::Status) -> IpcError,
+        call: impl FnOnce(Service) -> F,
+    ) -> Result<T, IpcError>
+    where
+        F: Future<Output = Result<tonic::Response<T>, tonic::Status>>,
+    {
+        self.runtime.block_on(async {
+            let service = wait_for_service(self.readiness.clone(), STARTUP_TIMEOUT).await?;
+            bounded_request(REQUEST_TIMEOUT, call(service), status_error).await
+        })
+    }
+}
+
+fn system_prompt_request(session_id: String) -> GetSessionSystemPromptRequest {
+    GetSessionSystemPromptRequest { session_id }
+}
+
+fn rpc_request<T>(message: T) -> Request<T> {
+    let mut request = Request::new(message);
+    request.set_timeout(REQUEST_TIMEOUT);
+    request
+}
+
+async fn bounded_request<T>(
+    timeout: Duration,
+    request: impl Future<Output = Result<Response<T>, Status>>,
+    status_error: fn(Status) -> IpcError,
+) -> Result<T, IpcError> {
+    time::timeout(timeout, request)
+        .await
+        .map_err(IpcError::request_timeout)?
+        .map(Response::into_inner)
+        .map_err(status_error)
+}
+
+async fn wait_for_service(
+    mut readiness: watch::Receiver<Readiness>,
+    timeout: Duration,
+) -> Result<Service, IpcError> {
+    let ready =
+        time::timeout(timeout, readiness.wait_for(|state| !matches!(state, Readiness::Starting)))
+            .await
+            .map_err(IpcError::startup_timeout)?
+            .map_err(|_| IpcError::stopped())?;
+    match &*ready {
+        Readiness::Owned(service) | Readiness::External(service) => Ok(service.clone()),
+        Readiness::Unavailable(source) => Err(IpcError::unavailable(source.clone())),
+        Readiness::Starting => Err(IpcError::stopped()),
+    }
+}
+
+#[derive(Debug)]
+struct ServerTask {
+    task: JoinHandle<()>,
+    shutdown: Option<oneshot::Sender<()>>,
+}
+
+impl ServerTask {
+    fn spawn<F>(runtime: &Handle, run: impl FnOnce(oneshot::Receiver<()>) -> F) -> Self
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let (shutdown, requested) = oneshot::channel();
+        Self { task: runtime.spawn(run(requested)), shutdown: Some(shutdown) }
+    }
+
+    async fn shutdown(mut self, grace: Duration) {
+        if let Some(shutdown) = self.shutdown.take() {
+            let _ = shutdown.send(());
+        }
+        if time::timeout(grace, &mut self.task).await.is_err() {
+            tracing::debug!("本地 IPC 服务关闭超时，正在取消任务");
+            self.task.abort();
+            let _ = time::timeout(SHUTDOWN_ABORT_WAIT, &mut self.task).await;
+        }
+    }
+}
+
+impl Drop for ServerTask {
+    fn drop(&mut self) {
+        self.task.abort();
     }
 }
 
 pub struct Ipc {
-    #[expect(dead_code, reason = "keeps the runtime that drives the IPC server and client alive")]
-    runtime: Runtime,
     client: Client,
+    _shutdown: Subscription,
 }
 
 impl Global for Ipc {}
 
 impl Ipc {
-    pub fn start(runtime: Runtime, context: &GlobalContext) -> Result<Self, IpcError> {
-        let endpoint = Endpoint::from_shared(format!(
-            "unix:{}",
-            context.root_dir().join("aries.sock").display()
-        ))
-        .map_err(IpcError::endpoint)?;
-        let gctx = context.clone();
-        runtime.spawn(async move {
-            let result = aries_ipc::serve(gctx, future::pending()).await;
-            if let Err(source) = result {
-                error::log("本地 IPC 服务退出", &source);
+    fn new(client: Client, shutdown: Subscription) -> Self {
+        Self { client, _shutdown: shutdown }
+    }
+
+    pub fn init(runtime: &Handle, context: &GlobalContext, cx: &mut App) {
+        let (state, readiness) = watch::channel(Readiness::starting());
+        let context = context.clone();
+        let mut server =
+            Some(ServerTask::spawn(runtime, |shutdown| start(context, state, shutdown)));
+        let runtime_for_shutdown = runtime.clone();
+        let shutdown = cx.on_app_quit(move |_| {
+            let task = server
+                .take()
+                .map(|server| runtime_for_shutdown.spawn(server.shutdown(SHUTDOWN_GRACE)));
+            async move {
+                if let Some(task) = task {
+                    let _ = task.await;
+                }
             }
         });
-        let service = runtime.block_on(connect(&endpoint));
-        let client = Client::new(runtime.handle().clone(), service);
-        tracing::info!("Aries Desktop connected to the local IPC server");
-        Ok(Self { runtime, client })
+        cx.set_global(Self::new(Client::new(runtime.clone(), readiness), shutdown));
     }
 
     pub fn client(&self) -> Client {
         self.client.clone()
     }
+}
 
-    pub fn init(self, cx: &mut App) {
-        cx.set_global(self);
+async fn start(
+    context: GlobalContext,
+    state: watch::Sender<Readiness>,
+    shutdown: oneshot::Receiver<()>,
+) {
+    let path = context.root_dir().join("aries.sock");
+    let endpoint = path
+        .to_str()
+        .ok_or_else(IpcError::socket_path)
+        .and_then(|path| Endpoint::from_shared(format!("unix:{path}")).map_err(IpcError::endpoint));
+    let endpoint = match endpoint {
+        Ok(endpoint) => endpoint.connect_timeout(CONNECT_ATTEMPT_TIMEOUT),
+        Err(error) => {
+            unavailable(&state, error);
+            return;
+        },
+    };
+    supervise(
+        aries_ipc::serve(context, async move {
+            let _ = shutdown.await;
+        }),
+        connect(&endpoint),
+        state,
+        STARTUP_TIMEOUT,
+    )
+    .await;
+}
+
+async fn supervise(
+    server: impl Future<Output = Result<(), ServeError>>,
+    connect: impl Future<Output = Service>,
+    state: watch::Sender<Readiness>,
+    timeout: Duration,
+) {
+    let connect = time::timeout(timeout, connect);
+    tokio::pin!(server, connect);
+    tokio::select! {
+        biased;
+        result = &mut server => {
+            match result {
+                Err(ServeError::Bind(source)) if source.kind() == ErrorKind::AddrInUse => {
+                    match connect.await {
+                        Ok(service) => {
+                            tracing::debug!("已连接现有本地 IPC 服务");
+                            state.send_replace(Readiness::external(service));
+                        },
+                        Err(error) => unavailable(&state, IpcError::startup_timeout(error)),
+                    }
+                },
+                result => unavailable(&state, server_exit(result)),
+            }
+        },
+        result = &mut connect => {
+            match result {
+                Ok(service) => {
+                    tracing::debug!("已连接桌面本地 IPC 服务");
+                    state.send_replace(Readiness::owned(service));
+                    unavailable(&state, server_exit(server.await));
+                },
+                Err(error) => unavailable(&state, IpcError::startup_timeout(error)),
+            }
+        },
     }
 }
 
-async fn connect(endpoint: &Endpoint) -> AriesServiceClient<Channel> {
+fn server_exit(result: Result<(), ServeError>) -> IpcError {
+    match result {
+        Ok(()) => IpcError::stopped(),
+        Err(source) => IpcError::server(source),
+    }
+}
+
+fn unavailable(state: &watch::Sender<Readiness>, error: IpcError) {
+    tracing::debug!(error = %error::details(&error), "本地 IPC 服务不可用");
+    state.send_replace(Readiness::unavailable(error));
+}
+
+async fn connect(endpoint: &Endpoint) -> Service {
     loop {
-        if let Ok(channel) = endpoint.connect().await {
-            return AriesServiceClient::new(channel);
+        if let Ok(Some(service)) = time::timeout(CONNECT_ATTEMPT_TIMEOUT, async {
+            let channel = endpoint.connect().await.ok()?;
+            let mut service = Service::new(channel);
+            let result =
+                service.get_session_system_prompt(GetSessionSystemPromptRequest::default()).await;
+            prompt_probe_answered(result).then_some(service)
+        })
+        .await
+        {
+            return service;
         }
         time::sleep(CONNECT_RETRY_DELAY).await;
+    }
+}
+
+fn prompt_probe_answered(result: Result<Response<GetSessionSystemPromptResponse>, Status>) -> bool {
+    match result {
+        Ok(_) => true,
+        Err(status) => status.code() == Code::NotFound,
     }
 }

@@ -54,7 +54,7 @@ impl SessionView {
             p,
             cx,
         );
-        let composer = self.composer.render(self, p, window, cx);
+        let composer = self.render_composer(p, window, cx);
         div()
             .flex_1()
             .min_w_0()

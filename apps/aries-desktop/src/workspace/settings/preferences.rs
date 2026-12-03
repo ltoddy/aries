@@ -46,6 +46,10 @@ pub enum LoadPreferencesError {
 }
 
 impl LoadPreferencesError {
+    fn is_missing(&self) -> bool {
+        matches!(self, Self::Read { source, .. } if source.kind() == io::ErrorKind::NotFound)
+    }
+
     pub fn read(path: &Path, source: io::Error) -> Self {
         Self::Read { path: path.to_owned(), source }
     }
@@ -61,8 +65,6 @@ impl LoadPreferencesError {
 
 #[derive(Debug, Error)]
 pub enum SavePreferencesError {
-    #[error("未找到用户主目录，设置无法保存")]
-    MissingHome,
     #[error("无法序列化设置到 {}", path.display())]
     Serialize { path: PathBuf, source: serde_json::Error },
     #[error("无法创建设置目录 {}", path.display())]
@@ -74,10 +76,6 @@ pub enum SavePreferencesError {
 }
 
 impl SavePreferencesError {
-    pub fn missing_home() -> Self {
-        Self::MissingHome
-    }
-
     pub fn serialize(path: &Path, source: serde_json::Error) -> Self {
         Self::Serialize { path: path.to_owned(), source }
     }
@@ -249,11 +247,7 @@ impl Preferences {
     pub fn load_or_default(path: impl AsRef<Path>) -> (Self, Option<LoadPreferencesError>) {
         match Self::load(path) {
             Ok(settings) => (settings, None),
-            Err(LoadPreferencesError::Read { source, .. })
-                if source.kind() == io::ErrorKind::NotFound =>
-            {
-                (Self::default(), None)
-            },
+            Err(error) if error.is_missing() => (Self::default(), None),
             Err(error) => (Self::default(), Some(error)),
         }
     }

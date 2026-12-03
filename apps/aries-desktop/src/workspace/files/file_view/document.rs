@@ -214,8 +214,27 @@ impl FileDocument {
         bytes
     }
 
-    pub fn same_original(&self, other: &Self) -> bool {
-        self.original == other.original
+    pub fn preserve_draft_on_refresh(
+        &self,
+        draft: &str,
+        disk: &Result<FileContent, ReadFileError>,
+        save_error: &mut Option<String>,
+    ) -> bool {
+        if draft == self.content.as_ref() {
+            return false;
+        }
+        let conflict = match disk {
+            Ok(FileContent::Text(document))
+                if self.original == document.original
+                    && same_file_identity(&self.metadata, &document.metadata) =>
+            {
+                return true;
+            },
+            Ok(_) => SaveFileError::conflict().to_string(),
+            Err(error) => format!("{} {error}", SaveFileError::conflict()),
+        };
+        *save_error = Some(conflict);
+        true
     }
 
     pub fn ending_label(&self) -> &'static str {
@@ -355,11 +374,11 @@ fn read_resolved_file(path: &Path, location: &Path) -> Result<FileContent, ReadF
 pub enum SaveFileError {
     #[error("保存失败，草稿仍保留：{}：{source}", path.display())]
     Io { path: PathBuf, source: io::Error },
-    #[error("文件已被外部修改或移动，未覆盖，将重新读取磁盘文件。")]
+    #[error("磁盘文件已更改或无法确认。草稿仍保留，自动保存已暂停，未覆盖磁盘文件。")]
     Conflict,
     #[error("文件为只读，未保存。草稿仍保留，请检查文件权限。")]
     Readonly,
-    #[error("无法检查磁盘文件，未保存，将重新读取：{0}")]
+    #[error("无法检查磁盘文件，未保存。草稿仍保留：{0}")]
     Read(#[source] ReadFileError),
 }
 
