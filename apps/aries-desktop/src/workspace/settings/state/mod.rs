@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use aries_settings::SettingLoader;
 use gpui_kit::assets::IconName;
@@ -12,8 +13,10 @@ use gpui_kit::component::{ActiveTheme, Disableable, Selectable, Sizable, Theme};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tokio::runtime::Handle;
+use tokio::sync::Mutex;
 
 use self::models::ModelSettings;
+use self::profile::ProfileSettings;
 use crate::error::{details, log, report};
 use crate::workspace::WorkspaceView;
 use crate::workspace::settings::preferences::{
@@ -26,6 +29,7 @@ use crate::workspace::settings::{Appearance, Preferences, SendKey, palette};
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsPage {
     Appearance,
+    Profile,
     Models,
     MessageInput,
     Shortcuts,
@@ -35,6 +39,7 @@ impl SettingsPage {
     fn id(self) -> &'static str {
         match self {
             Self::Appearance => "settings-page-appearance",
+            Self::Profile => "settings-page-profile",
             Self::Models => "settings-page-models",
             Self::MessageInput => "settings-page-message-input",
             Self::Shortcuts => "settings-page-shortcuts",
@@ -44,6 +49,7 @@ impl SettingsPage {
     fn label(self) -> &'static str {
         match self {
             Self::Appearance => "外观",
+            Self::Profile => "个人资料",
             Self::Models => "模型",
             Self::MessageInput => "消息输入",
             Self::Shortcuts => "快捷键",
@@ -79,6 +85,7 @@ impl SearchableListItem for FontOption {
 pub struct SettingsState {
     page: SettingsPage,
     models: Entity<ModelSettings>,
+    profile: Entity<ProfileSettings>,
     preferences_path: Option<PathBuf>,
     window: AnyWindowHandle,
     settings: Preferences,
@@ -160,9 +167,11 @@ impl SettingsState {
                 }
             }
         });
+        let loader = Arc::new(Mutex::new(loader));
         let mut state = Self {
             page: SettingsPage::Appearance,
-            models: cx.new(|_| ModelSettings::new(loader, runtime)),
+            models: cx.new(|_| ModelSettings::new(loader.clone(), runtime.clone())),
+            profile: cx.new(|cx| ProfileSettings::new(loader, runtime, window, cx)),
             preferences_path,
             window: window.window_handle(),
             settings,
@@ -294,3 +303,4 @@ impl SettingsState {
 
 mod models;
 mod page;
+mod profile;

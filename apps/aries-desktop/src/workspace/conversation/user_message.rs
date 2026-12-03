@@ -4,12 +4,12 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::copy::copy_button;
-use crate::workspace::SessionView;
 use crate::workspace::conversation::attachment::Attachment;
 use crate::workspace::conversation::media::MessageImages;
 use crate::workspace::conversation::model::Message;
 use crate::workspace::settings::palette::Palette;
 use crate::workspace::settings::typography;
+use crate::workspace::{SessionView, UserAvatar};
 
 #[derive(IntoElement)]
 pub struct UserMessage {
@@ -65,13 +65,14 @@ impl RenderOnce for UserMessage {
             .group("user-message")
             .w_full()
             .flex()
-            .items_end()
+            .items_start()
             .justify_end()
             .gap_1()
             .when(!text.is_empty(), |row| {
                 row.child(
                     div()
                         .h_6()
+                        .self_end()
                         .flex()
                         .flex_shrink_0()
                         .items_center()
@@ -102,6 +103,7 @@ impl RenderOnce for UserMessage {
                         )
                     }),
             )
+            .when_some(cx.try_global::<UserAvatar>(), |row, avatar| row.child(avatar.element()))
             .into_any_element()
     }
 }

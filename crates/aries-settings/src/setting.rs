@@ -42,6 +42,11 @@ impl Setting {
         &self.nickname
     }
 
+    pub fn set_nickname(&mut self, nickname: impl Into<String>) {
+        let nickname = nickname.into();
+        self.nickname = nickname;
+    }
+
     pub fn has_models(&self) -> bool {
         !self.models.is_empty()
     }
