@@ -1,6 +1,8 @@
+use std::cell::Cell;
 use std::collections::{HashSet, VecDeque};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 use agent_client_protocol::AcpAgentConfig;
@@ -35,7 +37,8 @@ use crate::workspace::{SessionRenderMode, SessionView};
 use crate::{
     CloseTab, CloseTerminal, NewSession, NewTerminal, NextTab, NextTerminal, NextUserMessage,
     OpenSettings, PreviousTab, PreviousTerminal, PreviousUserMessage, ShowFilesSidebar,
-    ShowGitSidebar, ShowSessionsSidebar, ToggleSidebar, ToggleTerminal,
+    ShowGitSidebar, ShowSessionsSidebar, SplitTabDown, SplitTabRight, ToggleSidebar,
+    ToggleTerminal,
 };
 
 mod file_operations;
@@ -48,11 +51,14 @@ mod render;
 mod session_tabs;
 mod sidebar;
 mod tab;
+mod tab_groups;
 mod tab_ops;
 mod tab_render;
+mod tab_split;
 
 pub use self::pane::Pane;
 pub use self::tab::{DiffTab, FileTab, Tab, TabMeta, WorkspaceTab};
+use self::tab_groups::{SplitSide, TabGroup, TabGroupId, TabGroups, TabNode};
 
 pub enum FileTabAction {
     Retarget(OpenFile),
@@ -145,7 +151,7 @@ impl Render for DragTab {
 #[derive(Clone, Copy)]
 pub enum TabCommand {
     Close(usize),
-    CloseAll,
+    CloseAll(usize),
     CloseOthers(usize),
 }
 
@@ -154,8 +160,8 @@ impl TabCommand {
         Self::Close(id)
     }
 
-    fn close_all() -> Self {
-        Self::CloseAll
+    fn close_all(id: usize) -> Self {
+        Self::CloseAll(id)
     }
 
     fn close_others(id: usize) -> Self {
@@ -279,9 +285,11 @@ pub struct WorkspaceView {
     file_operation_wait: Option<Task<()>>,
     archived_tabs: Vec<Tab<SessionView>>,
     background_tabs: Vec<Tab<SessionView>>,
-    active: usize,
+    tab_groups: TabGroups,
     next_id: usize,
-    tab_scroll: ScrollHandle,
+    tab_dragging: Rc<Cell<bool>>,
+    _tab_drag_keys: Subscription,
+    _tab_drag_activation: Subscription,
     fps_counter: Entity<FpsCounter>,
     focus_handle: FocusHandle,
     terminals: Vec<Entity<TerminalView>>,
@@ -300,7 +308,7 @@ impl fmt::Debug for WorkspaceView {
         f.debug_struct("WorkspaceView")
             .field("cwd", &self.cwd)
             .field("tabs", &self.tabs.len())
-            .field("active", &self.active)
+            .field("active", &self.active_id())
             .finish_non_exhaustive()
     }
 }
@@ -347,6 +355,25 @@ impl WorkspaceView {
         let extensions = cx.new(|cx| ExtensionsView::new(root_dir.to_path_buf(), cx));
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
+        let tab_dragging = Rc::new(Cell::new(false));
+        let window_id = window.window_handle().window_id();
+        let tab_drag_keys = cx.intercept_keystrokes({
+            let tab_dragging = tab_dragging.clone();
+            move |event, window, cx| {
+                if window.window_handle().window_id() == window_id
+                    && event.keystroke.key == "escape"
+                    && tab_dragging.replace(false)
+                    && cx.stop_active_drag(window)
+                {
+                    cx.stop_propagation();
+                }
+            }
+        });
+        let tab_drag_activation = cx.observe_window_activation(window, |this, window, cx| {
+            if !window.is_window_active() && this.tab_dragging.replace(false) {
+                cx.stop_active_drag(window);
+            }
+        });
         Self {
             cwd,
             backups_dir,
@@ -373,9 +400,11 @@ impl WorkspaceView {
             file_operation_wait: None,
             archived_tabs: Vec::new(),
             background_tabs: Vec::new(),
-            active: 0,
+            tab_groups: TabGroups::new(window, cx),
             next_id: 0,
-            tab_scroll: ScrollHandle::new(),
+            tab_dragging,
+            _tab_drag_keys: tab_drag_keys,
+            _tab_drag_activation: tab_drag_activation,
             fps_counter: cx.new(|cx| FpsCounter::new(window, cx)),
             focus_handle,
             terminals: Vec::new(),

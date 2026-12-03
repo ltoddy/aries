@@ -29,7 +29,17 @@ impl Render for WorkspaceView {
             Pixels::ZERO
         };
         let panel_style = div().size_full().style().clone();
-        let content = self.render_content(p, panel_style.clone(), cx);
+        let height = (window.viewport_size().height - font_size * 2.625).max(Pixels::ZERO);
+        let terminal_height = if self.terminal_visible && !self.terminals.is_empty() {
+            self.terminal_layout.read(cx).sizes().get(1).copied().unwrap_or(height / 3.)
+        } else {
+            Pixels::ZERO
+        };
+        let available = size(
+            (width - sidebar_width - font_size).max(Pixels::ZERO),
+            (height - terminal_height).max(Pixels::ZERO),
+        );
+        let content = self.render_tab_groups(p, available, cx);
         let content = self.render_terminal_layout(content, window, cx);
         let main = div()
             .flex_1()
@@ -56,6 +66,7 @@ impl Render for WorkspaceView {
         div()
             .size_full()
             .track_focus(&self.focus_handle)
+            .child(tab_drag_lifecycle(self.tab_dragging.clone()))
             .capture_action(cx.listener(|this, _: &SaveFile, window, cx| {
                 if let Some(id) = this.active_id() {
                     this.save_file_tab(id, window, cx);
@@ -105,6 +116,12 @@ impl Render for WorkspaceView {
             .on_action(
                 cx.listener(|this, _: &NextTab, window, cx| this.switch_tab(true, window, cx)),
             )
+            .on_action(cx.listener(|this, _: &SplitTabRight, window, cx| {
+                this.split_selected_tab(SplitSide::right(), window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SplitTabDown, window, cx| {
+                this.split_selected_tab(SplitSide::bottom(), window, cx);
+            }))
             .on_action(cx.listener(|this, _: &PreviousUserMessage, _, cx| {
                 if this.is_sessions_visible()
                     && let Some(view) = this.active_view()
@@ -184,11 +201,12 @@ impl Render for WorkspaceView {
 impl WorkspaceView {
     pub fn render_content(
         &self,
+        tab: Option<&WorkspaceTab>,
         p: Palette,
         style: StyleRefinement,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(tab) = self.active_tab() else {
+        let Some(tab) = tab else {
             return self.render_empty_main(p, cx);
         };
         match tab {
@@ -199,6 +217,8 @@ impl WorkspaceView {
             WorkspaceTab::Diff(tab) => {
                 if tab.view().read(cx).is_open() {
                     tab.view().clone().cached(style).into_any_element()
+                } else if self.tab_groups.is_split() {
+                    div().size_full().into_any_element()
                 } else {
                     render_detail(tab.session().clone().cached(style))
                 }
@@ -283,6 +303,36 @@ impl WorkspaceView {
         self.sidebar.update(cx, |view, cx| view.set_sidebar_session(session_id, cx));
         self.sync_file_directory(cx);
     }
+}
+
+fn tab_drag_lifecycle(dragging: Rc<Cell<bool>>) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |_, (), window, _| {
+            let released = dragging.clone();
+            window.on_mouse_event(move |_: &MouseUpEvent, phase, window, _| {
+                if phase == DispatchPhase::Capture && released.replace(false) {
+                    window.refresh();
+                }
+            });
+            let moved = dragging.clone();
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture && moved.get() {
+                    let viewport = Bounds::new(Point::default(), window.viewport_size());
+                    if !viewport.contains(&event.position) {
+                        moved.set(false);
+                        cx.stop_active_drag(window);
+                    }
+                }
+            });
+            window.on_mouse_event(move |_: &MouseExitEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture && dragging.replace(false) {
+                    cx.stop_active_drag(window);
+                }
+            });
+        },
+    )
+    .absolute()
 }
 
 fn render_detail(element: impl IntoElement) -> AnyElement {

@@ -11,7 +11,8 @@ use crate::workspace::settings::SendKey;
 use crate::workspace::skill_editor::SaveSkill;
 use crate::{
     CloseTab, NextTab, NextUserMessage, OpenWorkspace, PreviousTab, PreviousUserMessage, Quit,
-    ShowFilesSidebar, ShowGitSidebar, ShowSessionsSidebar, ToggleSidebar,
+    ShowFilesSidebar, ShowGitSidebar, ShowSessionsSidebar, SplitTabDown, SplitTabRight,
+    ToggleSidebar,
 };
 #[cfg(target_os = "macos")]
 use crate::{
@@ -46,6 +47,8 @@ const PREVIOUS_TAB: &str = if MACOS { "cmd-shift-[" } else { "ctrl-shift-[" };
 const NEXT_TAB: &str = if MACOS { "cmd-shift-]" } else { "ctrl-shift-]" };
 const PREVIOUS_TAB_ALTERNATE: &str = "ctrl-shift-tab";
 const NEXT_TAB_ALTERNATE: &str = "ctrl-tab";
+const SPLIT_TAB_RIGHT: &str = if MACOS { "cmd-alt-shift-right" } else { "ctrl-alt-shift-right" };
+const SPLIT_TAB_DOWN: &str = if MACOS { "cmd-alt-shift-down" } else { "ctrl-alt-shift-down" };
 const PREVIOUS_USER_MESSAGE: &str = if MACOS { "cmd-alt-up" } else { "ctrl-alt-up" };
 const NEXT_USER_MESSAGE: &str = if MACOS { "cmd-alt-down" } else { "ctrl-alt-down" };
 const ESCAPE: &str = "escape";
@@ -83,6 +86,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(NEXT_TAB, NextTab, None),
         KeyBinding::new(PREVIOUS_TAB_ALTERNATE, PreviousTab, None),
         KeyBinding::new(NEXT_TAB_ALTERNATE, NextTab, None),
+        KeyBinding::new(SPLIT_TAB_RIGHT, SplitTabRight, None),
+        KeyBinding::new(SPLIT_TAB_DOWN, SplitTabDown, None),
         KeyBinding::new(PREVIOUS_USER_MESSAGE, PreviousUserMessage, None),
         KeyBinding::new(NEXT_USER_MESSAGE, NextUserMessage, None),
         KeyBinding::new(FIND, Search, Some(GIT_DIFF)),
@@ -130,6 +135,8 @@ pub fn groups(send_key: SendKey) -> Vec<(&'static str, Vec<(&'static str, String
     }
     sessions.push(shortcut("下一个标签", &[NEXT_TAB, NEXT_TAB_ALTERNATE]));
     sessions.push(shortcut("上一个标签", &[PREVIOUS_TAB, PREVIOUS_TAB_ALTERNATE]));
+    sessions.push(shortcut("向右分屏", &[SPLIT_TAB_RIGHT]));
+    sessions.push(shortcut("向下分屏", &[SPLIT_TAB_DOWN]));
     sessions.push(shortcut("下一条用户消息", &[NEXT_USER_MESSAGE]));
     sessions.push(shortcut("上一条用户消息", &[PREVIOUS_USER_MESSAGE]));
 

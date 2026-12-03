@@ -10,7 +10,7 @@ impl WorkspaceView {
     }
 
     pub fn active_page(&self) -> Option<WorkspacePage> {
-        self.tabs.get(self.active).and_then(WorkspaceTab::page)
+        self.active_tab().and_then(WorkspaceTab::page)
     }
 
     pub fn is_sessions_visible(&self) -> bool {
@@ -43,8 +43,7 @@ impl WorkspaceView {
             None => {
                 let id = self.next_id;
                 self.next_id += 1;
-                self.tabs.push(WorkspaceTab::new_page(id, page));
-                self.tabs.len() - 1
+                self.push_tab(WorkspaceTab::new_page(id, page))
             },
         };
         self.select_tab(index, window, cx);

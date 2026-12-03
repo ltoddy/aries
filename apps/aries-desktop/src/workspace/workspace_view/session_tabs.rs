@@ -3,12 +3,12 @@ use crate::workspace::workspace_view::*;
 
 impl WorkspaceView {
     pub fn selected_session_view(&self) -> Option<&Entity<SessionView>> {
-        let tab = self.tabs.get(self.active)?;
+        let tab = self.active_tab()?;
         tab.session().or_else(|| tab.diff_session())
     }
 
     pub fn selected_file_view(&self) -> Option<&Entity<FileView>> {
-        self.tabs.get(self.active).and_then(WorkspaceTab::file)
+        self.active_tab().and_then(WorkspaceTab::file)
     }
 
     pub fn active_view(&self) -> Option<&Entity<SessionView>> {
@@ -141,9 +141,9 @@ impl WorkspaceView {
             cx,
         );
         let subscription = Self::observe_tab(&view, window, cx);
-        self.tabs.push(WorkspaceTab::new_session(id, view.clone(), subscription));
+        let index = self.push_tab(WorkspaceTab::new_session(id, view.clone(), subscription));
         self.file_tree.update(cx, |tree, cx| tree.set_directory(directory.clone(), cx));
-        self.activate_tab(self.tabs.len() - 1, window, cx);
+        self.activate_tab(index, window, cx);
         let view = view.downgrade();
         cx.spawn_in(window, async move |_, cx| {
             let _ = cx.update(|window, cx| {
@@ -187,8 +187,8 @@ impl WorkspaceView {
         {
             let tab = self.archived_tabs.remove(index);
             tab.view().update(cx, |view, cx| view.reload_archived_session(session, window, cx));
-            self.tabs.push(WorkspaceTab::resumed_session(tab));
-            self.select_tab(self.tabs.len() - 1, window, cx);
+            let index = self.push_tab(WorkspaceTab::resumed_session(tab));
+            self.select_tab(index, window, cx);
             return;
         }
         if let Some(index) = self.find_session_tab(&session_id, cx) {
@@ -218,9 +218,8 @@ impl WorkspaceView {
         );
         let subscription = Self::observe_tab(&view, window, cx);
         view.update(cx, |view, cx| view.queue_session_load(session, cx));
-        self.tabs.push(WorkspaceTab::new_session(id, view, subscription));
-        self.active = self.tabs.len() - 1;
-        self.tab_scroll.scroll_to_item(self.active);
+        self.push_tab(WorkspaceTab::new_session(id, view, subscription));
+        self.select_tab_id(id);
         self.set_sidebar_session(session_id, cx);
         self.focus_active_tab(window, cx);
         cx.notify();
@@ -236,8 +235,8 @@ impl WorkspaceView {
             return;
         }
         let tab = self.background_tabs.remove(index);
-        self.tabs.push(WorkspaceTab::resumed_session(tab));
-        self.select_tab(self.tabs.len() - 1, window, cx);
+        let index = self.push_tab(WorkspaceTab::resumed_session(tab));
+        self.select_tab(index, window, cx);
     }
 
     pub fn find_session_tab(&self, id: &SessionId, cx: &App) -> Option<usize> {
@@ -314,14 +313,12 @@ impl WorkspaceView {
         }
         self.tabs
             .retain(|tab| tab.diff_session().is_none_or(|view| !view.read(cx).matches_session(id)));
-        self.active = active_id
-            .and_then(|id| self.tab_index(id))
-            .unwrap_or_else(|| self.active.min(self.tabs.len().saturating_sub(1)));
+        self.reconcile_tab_groups();
         let changed_active = active_id != self.active_id();
         if changed_active {
             self.invalidate_file_navigation(cx);
         }
-        self.tab_scroll.scroll_to_item(self.active);
+        self.scroll_active_tab();
         self.sync_sidebar_active_session(cx);
         if changed_active {
             self.defer_active_tab_focus(cx);

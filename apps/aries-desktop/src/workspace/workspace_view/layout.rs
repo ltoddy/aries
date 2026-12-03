@@ -24,17 +24,18 @@ impl WorkspaceView {
             let id = self.next_id;
             self.next_id += 1;
             let subscription = Self::observe_diff(id, &diff, window, cx);
-            let insert = self
-                .tabs
-                .iter()
-                .position(|tab| {
-                    tab.session().is_some_and(|view| view.entity_id() == session.entity_id())
-                })
-                .map(|index| index + 1)
-                .unwrap_or(self.tabs.len());
-            let tab = Tab::new(id, diff, subscription);
-            self.tabs.insert(insert, WorkspaceTab::new_diff(DiffTab::new(tab, session)));
-            insert
+            let source = self.tabs.iter().position(|tab| {
+                tab.session().is_some_and(|view| view.entity_id() == session.entity_id())
+            });
+            let tab =
+                WorkspaceTab::new_diff(DiffTab::new(Tab::new(id, diff, subscription), session));
+            if let Some(source) = source {
+                let insert = source + 1;
+                self.insert_tab(insert, tab);
+                insert
+            } else {
+                self.push_tab(tab)
+            }
         };
         self.invalidate_file_navigation(cx);
         self.select_tab(index, window, cx);
@@ -80,7 +81,10 @@ impl WorkspaceView {
                 cx.defer(move |cx| {
                     let _ = window.update(cx, |_, window, cx| {
                         let _ = owner.update(cx, |this, cx| {
-                            if this.selected_file_directory(cx).is_none() && this.sidebar_visible {
+                            if this.selected_file_directory(cx).is_none()
+                                && this.sidebar_visible
+                                && this.sidebar_focus_handle.contains_focused(window, cx)
+                            {
                                 this.sidebar_sessions_focus_handle.focus(window, cx);
                             }
                         });
