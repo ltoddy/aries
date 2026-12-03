@@ -19,84 +19,52 @@ pub async fn execute(_: AddModelArgs, gctx: GlobalContext) -> Result<()> {
     println!("Current models:");
     print_models(&setting);
 
-    let theme = ColorfulTheme::default();
-    let providers = [Provider::DeepSeek, Provider::OpenAI];
-    let items = providers.iter().map(|p| p.to_string()).collect::<Vec<_>>();
-    let provider = &providers[Select::with_theme(&theme)
-        .with_prompt("provider")
-        .items(&items)
-        .default(0)
-        .interact()
-        .map_err(Error::dialog)?];
-
-    let (alias, model) = match provider {
-        Provider::DeepSeek => {
-            let base_url = Input::<String>::with_theme(&theme)
-                .with_prompt("base url")
-                .allow_empty(false)
-                .default(String::from("https://api.deepseek.com"))
-                .interact_text()
-                .map_err(Error::dialog)?;
-
-            let api_key = Input::<String>::with_theme(&theme)
-                .with_prompt("api key")
-                .allow_empty(false)
-                .interact_text()
-                .map_err(Error::dialog)?;
-
-            let model = Input::<String>::with_theme(&theme)
-                .with_prompt("model name")
-                .allow_empty(false)
-                .interact_text()
-                .map_err(Error::dialog)?;
-
-            let alias = Input::<String>::with_theme(&theme)
-                .with_prompt("alias")
-                .allow_empty(false)
-                .interact_text()
-                .map_err(Error::dialog)?;
-
-            (alias, ModelConfig::deepseek(model, api_key, base_url))
-        },
-        Provider::OpenAI => {
-            let base_url = Input::<String>::with_theme(&theme)
-                .with_prompt("base url")
-                .allow_empty(false)
-                .default(String::from("https://api.openai.com/v1"))
-                .interact_text()
-                .map_err(Error::dialog)?;
-
-            let api_key = Input::<String>::with_theme(&theme)
-                .with_prompt("api key")
-                .allow_empty(false)
-                .interact_text()
-                .map_err(Error::dialog)?;
-
-            let model = Input::<String>::with_theme(&theme)
-                .with_prompt("model name")
-                .allow_empty(false)
-                .interact_text()
-                .map_err(Error::dialog)?;
-
-            let alias = Input::<String>::with_theme(&theme)
-                .with_prompt("alias")
-                .allow_empty(false)
-                .interact_text()
-                .map_err(Error::dialog)?;
-
-            (alias, ModelConfig::openai(model, api_key, base_url))
-        },
-    };
-
-    if setting.model(&alias).is_some() {
-        println!("a model with alias `{alias}` already exists.");
+    let model = prompt_model().map_err(Error::dialog)?;
+    if setting.model(&model.provider, &model.model).is_some() {
+        println!("model `{}` already exists.", model.unique_key());
         return Ok(());
     }
 
-    setting.add_model(alias, model);
+    setting.add_model(model);
     loader.save(&setting).await.map_err(Error::setting)?;
 
     println!("model added.");
 
     Ok(())
+}
+
+fn prompt_model() -> Result<ModelConfig, dialoguer::Error> {
+    let theme = ColorfulTheme::default();
+    let choice = Select::with_theme(&theme)
+        .with_prompt("provider")
+        .items(["deepseek", "openai", "OpenAI-compatible"])
+        .default(0)
+        .interact()?;
+    let (provider, default_url) = match choice {
+        0 => (Provider::DeepSeek, Some("https://api.deepseek.com")),
+        1 => (Provider::OpenAI, Some("https://api.openai.com/v1")),
+        _ => {
+            let name = Input::<String>::with_theme(&theme)
+                .with_prompt("provider name")
+                .allow_empty(false)
+                .interact_text()?;
+            (Provider::OpenAICompatible(name), None)
+        },
+    };
+
+    let mut url_input =
+        Input::<String>::with_theme(&theme).with_prompt("base url").allow_empty(false);
+    if let Some(url) = default_url {
+        url_input = url_input.default(url.to_owned());
+    }
+    let base_url = url_input.interact_text()?;
+    let api_key = Input::<String>::with_theme(&theme)
+        .with_prompt("api key")
+        .allow_empty(false)
+        .interact_text()?;
+    let model = Input::<String>::with_theme(&theme)
+        .with_prompt("model name")
+        .allow_empty(false)
+        .interact_text()?;
+    Ok(ModelConfig::new(provider, model, api_key, base_url))
 }

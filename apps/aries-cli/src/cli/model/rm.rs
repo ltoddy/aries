@@ -16,8 +16,8 @@ pub async fn execute(_: RmModelArgs, gctx: GlobalContext) -> Result<()> {
     let loader = SettingLoader::new(gctx.root_dir());
     let mut setting = loader.load().await.map_err(Error::load_setting)?;
 
-    let aliases = setting.aliases();
-    if aliases.is_empty() {
+    let models: Vec<_> = setting.models().collect();
+    if models.is_empty() {
         println!("No models configured yet.");
         return Ok(());
     }
@@ -26,27 +26,31 @@ pub async fn execute(_: RmModelArgs, gctx: GlobalContext) -> Result<()> {
     print_models(&setting);
 
     let theme = ColorfulTheme::default();
-    let alias = &aliases[Select::with_theme(&theme)
-        .with_prompt("alias")
-        .items(&aliases)
+    let index = Select::with_theme(&theme)
+        .with_prompt("model")
+        .items(models.iter().map(|model| model.unique_key()))
         .default(0)
         .interact()
-        .map_err(Error::dialog)?];
+        .map_err(Error::dialog)?;
+    let selected = models[index];
+    let key = selected.unique_key();
 
-    if setting.active_alias() == Some(alias.as_str()) {
+    if setting.active_key() == Some(selected.key()) {
         println!(
-            "model `{alias}` is currently active and cannot be removed; only inactive models can be removed."
+            "model `{key}` is currently active and cannot be removed; only inactive models can be removed."
         );
         return Ok(());
     }
 
-    if setting.remove_model(alias).is_none() {
-        println!("no model found with alias `{alias}`.");
+    let provider = selected.provider.clone();
+    let model = selected.model.clone();
+    if setting.remove_model(&provider, model).is_none() {
+        println!("no model found with key `{key}`.");
         return Ok(());
     }
 
     loader.save(&setting).await.map_err(Error::setting)?;
 
-    println!("model `{alias}` removed.");
+    println!("model `{key}` removed.");
     Ok(())
 }
