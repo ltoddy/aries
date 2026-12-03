@@ -113,10 +113,10 @@ impl Setting {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct ModelConfig {
-    provider: Provider,
-    model: String,
-    api_key: String,
-    base_url: String,
+    pub provider: Provider,
+    pub model: String,
+    pub api_key: String,
+    pub base_url: String,
 }
 
 impl ModelConfig {
@@ -138,28 +138,16 @@ impl ModelConfig {
         (&self.provider, &self.model)
     }
 
-    pub const fn provider(&self) -> &Provider {
-        &self.provider
-    }
-
-    pub fn model(&self) -> &str {
-        &self.model
-    }
-
-    pub fn api_key(&self) -> &str {
-        &self.api_key
-    }
-
-    pub fn base_url(&self) -> &str {
-        &self.base_url
+    pub fn unique_key(&self) -> String {
+        format!("{}/{}", self.provider, self.model)
     }
 }
 
 impl std::fmt::Debug for ModelConfig {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ModelConfig")
-            .field("provider", self.provider())
-            .field("model", &self.model())
+            .field("provider", &self.provider)
+            .field("model", &self.model)
             .field("base_url", &self.base_url)
             .finish()
     }
