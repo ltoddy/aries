@@ -29,6 +29,7 @@ impl Render for SettingsState {
         let navigation = div().flex().flex_col().gap_1().children(
             [
                 SettingsPage::Appearance,
+                SettingsPage::Profile,
                 SettingsPage::Models,
                 SettingsPage::MessageInput,
                 SettingsPage::Shortcuts,
@@ -63,6 +64,7 @@ impl Render for SettingsState {
             .text_sm()
             .text_color(cx.theme().foreground)
             .when(page == SettingsPage::Models, |content| content.child(self.models.clone()))
+            .when(page == SettingsPage::Profile, |content| content.child(self.profile.clone()))
             .when(page == SettingsPage::Appearance, |content| {
                 content
                     .child(
@@ -427,7 +429,7 @@ impl Render for SettingsState {
                         ),
                 )
                 .children(
-                    (page != SettingsPage::Models).then_some(
+                    (!matches!(page, SettingsPage::Models | SettingsPage::Profile)).then_some(
                         div()
                             .id("settings-save-status")
                             .h_auto()

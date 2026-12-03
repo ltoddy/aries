@@ -12,7 +12,6 @@ use gpui_kit::*;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::acp::Event;
-use crate::workspace::WorkspaceView;
 use crate::workspace::conversation::prompt_queue::PromptQueue;
 use crate::workspace::conversation::timeline::Timeline;
 use crate::workspace::conversation::{CommandMenuAction, Composer};
@@ -25,6 +24,7 @@ use crate::workspace::session::model::SessionDeletion;
 use crate::workspace::settings::SendKey;
 use crate::workspace::settings::palette::Palette;
 use crate::workspace::sidebar::Sidebar;
+use crate::workspace::{UserAvatar, WorkspaceView};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionRenderMode {
@@ -90,6 +90,7 @@ impl SessionView {
                 }
             }
         });
+        let avatar = cx.observe_global::<UserAvatar>(|_, cx| cx.notify());
         let escape = cx.observe_keystrokes(|this, event, _, cx| {
             if event.keystroke.key == "escape" {
                 this.cancel_session_deletion(cx);
@@ -114,7 +115,7 @@ impl SessionView {
             render_mode: SessionRenderMode::Full,
             tab_session_request: None,
             tab_new_request: false,
-            _subscriptions: vec![changes, quit, escape],
+            _subscriptions: vec![changes, quit, avatar, escape],
         }
     }
     fn coordinate<R>(

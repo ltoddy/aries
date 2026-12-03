@@ -13,7 +13,7 @@ use tokio::runtime::Handle;
 
 use crate::ipc::{Ipc, IpcError};
 use crate::setup::Setup;
-use crate::workspace::WorkspaceView;
+use crate::workspace::{UserAvatar, WorkspaceView};
 use crate::{OpenWorkspace, Quit, error, pet};
 
 #[derive(Debug, Error)]
@@ -70,7 +70,11 @@ pub fn run() -> Result<(), StartupError> {
     let ipc = Ipc::start(runtime, &context).map_err(StartupError::ipc)?;
     let app = gpui_kit::application().with_assets(AllAssets);
     app.on_reopen(pet::open_workspace);
-    app.run(move |cx| launch(cx, cwd, ipc, context, runtime_handle, setup));
+    let avatar = UserAvatar::new(setting.nickname().into());
+    app.run(move |cx| {
+        cx.set_global(avatar);
+        launch(cx, cwd, ipc, context, runtime_handle, setup);
+    });
     Ok(())
 }
 

@@ -1,4 +1,5 @@
 use std::io::ErrorKind;
+use std::sync::Arc;
 
 use aries_settings::{ModelConfig, Setting, SettingError, SettingLoader};
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -8,11 +9,12 @@ use gpui_kit::component::{ActiveTheme, Disableable, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tokio::runtime::Handle;
+use tokio::sync::Mutex;
 
 use crate::model_form::ModelForm;
 
 pub struct ModelSettings {
-    loader: SettingLoader,
+    loader: Arc<Mutex<SettingLoader>>,
     runtime: Handle,
     setting: Option<Setting>,
     draft: Option<ModelDraft>,
@@ -145,7 +147,7 @@ async fn load_setting(loader: &SettingLoader) -> Result<Setting, String> {
 }
 
 impl ModelSettings {
-    pub fn new(loader: SettingLoader, runtime: Handle) -> Self {
+    pub fn new(loader: Arc<Mutex<SettingLoader>>, runtime: Handle) -> Self {
         Self {
             loader,
             runtime,
@@ -166,7 +168,10 @@ impl ModelSettings {
         self.feedback = None;
         cx.notify();
         let loader = self.loader.clone();
-        let load = self.runtime.spawn(async move { load_setting(&loader).await });
+        let load = self.runtime.spawn(async move {
+            let loader = loader.lock().await;
+            load_setting(&loader).await
+        });
         cx.spawn(async move |view, cx| {
             let result = load.await.unwrap_or_else(|_| Err("无法完成读取，请重试。".to_owned()));
             let _ = view.update(cx, |this, cx| {
@@ -302,6 +307,7 @@ impl ModelSettings {
         cx.notify();
         let loader = self.loader.clone();
         let save = self.runtime.spawn(async move {
+            let loader = loader.lock().await;
             let mut setting = load_setting(&loader).await?;
             let feedback = change.apply(&mut setting);
             if feedback.is_ok() {
