@@ -2,13 +2,15 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
+use crate::setting::Provider;
+
 #[derive(Debug, Error)]
 pub enum SettingError {
     #[error("no models configured")]
     NoModelsConfigured,
 
-    #[error("active model `{0}` not found in configuration")]
-    ActiveModelNotFound(String),
+    #[error("active model `{provider}/{model}` not found in configuration")]
+    ActiveModelNotFound { provider: Provider, model: String },
 
     #[error("io error for {}: {source}", path.display())]
     Io { path: PathBuf, source: std::io::Error },
@@ -25,9 +27,8 @@ impl SettingError {
         Self::NoModelsConfigured
     }
 
-    pub fn not_found(alias: impl Into<String>) -> Self {
-        let alias = alias.into();
-        Self::ActiveModelNotFound(alias)
+    pub fn not_found(provider: &Provider, model: &str) -> Self {
+        Self::ActiveModelNotFound { provider: provider.clone(), model: model.to_owned() }
     }
 
     pub fn io(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
