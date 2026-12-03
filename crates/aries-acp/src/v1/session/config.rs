@@ -55,15 +55,21 @@ fn mode_option(
 }
 
 fn model_option(setting: &Setting) -> SessionConfigOption {
-    let options = setting
-        .models()
-        .map(|(alias, _)| SessionConfigSelectOption::new(alias.to_owned(), alias))
-        .collect();
+    let active = setting.active_key();
+    let mut current = String::new();
+    let mut options = Vec::new();
+    for model in setting.models() {
+        let key = model.unique_key();
+        if active == Some(model.key()) {
+            current = key.clone();
+        }
+        options.push(SessionConfigSelectOption::new(key.clone(), key));
+    }
 
     SessionConfigOption::select(
         SessionConfig::Model.to_string(),
         SessionConfig::Model.to_string(),
-        setting.active_alias().unwrap_or_default().to_owned(),
+        current,
         SessionConfigSelectOptions::Ungrouped(options),
     )
     .description("The language model that powers this session. Switch models to change providers, capabilities, or context window size.")
