@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use aries_settings::SettingLoader;
@@ -18,13 +18,13 @@ use tokio::sync::Mutex;
 use self::models::ModelSettings;
 use self::profile::ProfileSettings;
 use crate::error::{details, log, report};
-use crate::workspace::WorkspaceView;
 use crate::workspace::settings::preferences::{
     PET_SIZE_DEFAULT, PET_SIZE_MAX, PET_SIZE_MIN, PET_SIZE_STEP, SavePreferencesError,
 };
 use crate::workspace::settings::typography::{BASE_FONT_SIZE, CODE_FONT_SIZE};
 use crate::workspace::settings::ui::render_shortcuts;
 use crate::workspace::settings::{Appearance, Preferences, SendKey, palette};
+use crate::workspace::{UserAvatar, WorkspaceView};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsPage {
@@ -110,7 +110,7 @@ impl SettingsState {
 
     pub fn new(
         preferences_path: Option<PathBuf>,
-        loader: SettingLoader,
+        root_dir: impl AsRef<Path>,
         runtime: Handle,
         host: WeakEntity<WorkspaceView>,
         window: &mut Window,
@@ -167,11 +167,13 @@ impl SettingsState {
                 }
             }
         });
-        let loader = Arc::new(Mutex::new(loader));
+        let root_dir = root_dir.as_ref();
+        let loader = Arc::new(Mutex::new(SettingLoader::new(root_dir)));
+        let avatar_path = root_dir.join(UserAvatar::FILE_NAME);
         let mut state = Self {
             page: SettingsPage::Appearance,
             models: cx.new(|_| ModelSettings::new(loader.clone(), runtime.clone())),
-            profile: cx.new(|cx| ProfileSettings::new(loader, runtime, window, cx)),
+            profile: cx.new(|cx| ProfileSettings::new(loader, runtime, avatar_path, window, cx)),
             preferences_path,
             window: window.window_handle(),
             settings,

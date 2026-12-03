@@ -70,7 +70,7 @@ pub fn run() -> Result<(), StartupError> {
     let ipc = Ipc::start(runtime, &context).map_err(StartupError::ipc)?;
     let app = gpui_kit::application().with_assets(AllAssets);
     app.on_reopen(pet::open_workspace);
-    let avatar = UserAvatar::new(setting.nickname().into());
+    let avatar = UserAvatar::load(setting.nickname(), context.root_dir());
     app.run(move |cx| {
         cx.set_global(avatar);
         launch(cx, cwd, ipc, context, runtime_handle, setup);
