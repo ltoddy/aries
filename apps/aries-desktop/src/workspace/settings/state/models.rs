@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use aries_settings::{ModelConfig, Setting, SettingError, SettingLoader};
+use aries_settings::{ModelConfig, Provider, Setting, SettingError, SettingLoader};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::spinner::Spinner;
@@ -35,14 +35,14 @@ impl PageFocus {
 }
 
 struct ModelDraft {
-    original: Option<(String, ModelConfig)>,
+    original: Option<Arc<ModelConfig>>,
     form: ModelForm,
     _submit: Vec<Subscription>,
 }
 
 impl ModelDraft {
     fn new(
-        existing: Option<(&str, &ModelConfig)>,
+        existing: Option<&ModelConfig>,
         window: &mut Window,
         cx: &mut Context<ModelSettings>,
     ) -> Self {
@@ -58,78 +58,78 @@ impl ModelDraft {
                 })
             })
             .collect();
-        let original = existing.map(|(alias, config)| (alias.to_owned(), config.clone()));
+        let original = existing.cloned().map(Arc::new);
         Self { original, form, _submit: submit }
     }
 }
 
 enum ModelChange {
-    Save { original: Option<(String, ModelConfig)>, alias: String, config: ModelConfig },
-    SetDefault(String),
-    Delete { alias: String, expected: ModelConfig, warned_last: bool },
+    Save { original: Option<Arc<ModelConfig>>, config: ModelConfig },
+    SetDefault(Provider, String),
+    Delete { expected: ModelConfig, warned_last: bool },
 }
 
 impl ModelChange {
-    fn save(original: Option<(String, ModelConfig)>, alias: String, config: ModelConfig) -> Self {
-        Self::Save { original, alias, config }
+    fn save(original: Option<Arc<ModelConfig>>, config: ModelConfig) -> Self {
+        Self::Save { original, config }
     }
 
-    fn set_default(alias: &str) -> Self {
-        Self::SetDefault(alias.to_owned())
+    fn set_default(provider: &Provider, model: &str) -> Self {
+        Self::SetDefault(provider.clone(), model.to_owned())
     }
 
-    fn delete(alias: String, expected: ModelConfig, warned_last: bool) -> Self {
-        Self::Delete { alias, expected, warned_last }
+    fn delete(expected: ModelConfig, warned_last: bool) -> Self {
+        Self::Delete { expected, warned_last }
     }
 
     fn apply(self, setting: &mut Setting) -> Result<&'static str, &'static str> {
         match self {
-            Self::Save { original, alias, config } => {
-                let original_alias = original.as_ref().map(|(alias, _)| alias.as_str());
-                if original_alias != Some(alias.as_str()) && setting.model(&alias).is_some() {
-                    return Err("此模型别名已存在，请换一个别名。");
+            Self::Save { original, config } => {
+                let original_key = original.as_deref().map(ModelConfig::key);
+                let (provider, model) = config.key();
+                if original_key != Some((provider, model))
+                    && setting.model(provider, model).is_some()
+                {
+                    return Err("此提供商已配置同名模型，请更换模型名称或编辑已有配置。");
                 }
-                if let Some((original_alias, expected)) = &original {
-                    ensure_unchanged(setting, original_alias, expected)?;
+                if let Some(expected) = original.as_deref() {
+                    ensure_unchanged(setting, expected)?;
                 }
-                let renamed = original_alias.filter(|name| *name != alias.as_str());
-                let renamed_default = renamed.is_some() && setting.active_alias() == renamed;
-                if let Some(original_alias) = renamed {
-                    setting.remove_model(original_alias);
+                let renamed = original_key.filter(|key| *key != config.key());
+                let default = (renamed.is_some() && setting.active_key() == renamed)
+                    .then(|| (provider.clone(), model.to_owned()));
+                if let Some((provider, model)) = renamed {
+                    setting.remove_model(provider, model);
                 }
-                let default = renamed_default.then(|| alias.clone());
-                setting.add_model(alias, config);
-                if let Some(default) = default {
-                    setting.activate(default).map_err(|_| "无法保留默认模型，未保存更改。")?;
+                setting.add_model(config);
+                if let Some((provider, model)) = default {
+                    setting
+                        .activate(&provider, &model)
+                        .map_err(|_| "无法保留默认模型，未保存更改。")?;
                 }
                 Ok("模型已保存。")
             },
-            Self::SetDefault(alias) => {
-                setting.activate(alias).map_err(|_| "此模型已不存在，请重新选择。")?;
+            Self::SetDefault(provider, model) => {
+                setting.activate(&provider, &model).map_err(|_| "此模型已不存在，请重新选择。")?;
                 Ok("已设为默认模型。")
             },
-            Self::Delete { alias, expected, warned_last } => {
-                ensure_unchanged(setting, &alias, &expected)?;
+            Self::Delete { expected, warned_last } => {
+                ensure_unchanged(setting, &expected)?;
                 if setting.models().len() == 1 && !warned_last {
                     return Err("此模型现在是最后一个模型，请重新确认删除。");
                 }
-                setting.remove_model(alias);
+                setting.remove_model(&expected.provider, &expected.model);
                 Ok("模型已删除。")
             },
         }
     }
 }
 
-fn ensure_unchanged(
-    setting: &Setting,
-    alias: &str,
-    expected: &ModelConfig,
-) -> Result<(), &'static str> {
-    let current = setting.model(alias).ok_or("此模型已不存在，请返回列表后重新选择。")?;
-    let snapshot = |model: &ModelConfig| {
-        serde_json::to_value(model).map_err(|_| "无法比较模型配置，未保存更改。")
-    };
-    if snapshot(current)? != snapshot(expected)? {
+fn ensure_unchanged(setting: &Setting, expected: &ModelConfig) -> Result<(), &'static str> {
+    let current = setting
+        .model(&expected.provider, &expected.model)
+        .ok_or("此模型已不存在，请返回列表后重新选择。")?;
+    if current.api_key != expected.api_key || current.base_url != expected.base_url {
         return Err("此模型已在其他地方修改，请返回列表后重新操作。");
     }
     Ok(())
@@ -208,13 +208,18 @@ impl ModelSettings {
         self.setting.is_some() && self.progress.is_none() && self.draft.is_none()
     }
 
-    fn open_draft(&mut self, alias: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_draft(
+        &mut self,
+        key: Option<(&Provider, &str)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.list_enabled() {
             return;
         }
-        let existing = alias
-            .and_then(|alias| self.setting.as_ref()?.model(alias).map(|config| (alias, config)));
-        if alias.is_some() && existing.is_none() {
+        let existing =
+            key.and_then(|(provider, model)| self.setting.as_ref()?.model(provider, model));
+        if key.is_some() && existing.is_none() {
             return;
         }
         let draft = ModelDraft::new(existing, window, cx);
@@ -258,8 +263,8 @@ impl ModelSettings {
             return;
         };
         match draft.form.draft(cx) {
-            Ok((alias, config)) => {
-                self.persist(ModelChange::save(draft.original.clone(), alias, config), window, cx);
+            Ok(config) => {
+                self.persist(ModelChange::save(draft.original.clone(), config), window, cx);
             },
             Err(message) => {
                 self.feedback = Some(Err(message.into()));
@@ -268,27 +273,39 @@ impl ModelSettings {
         }
     }
 
-    fn set_default(&mut self, alias: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn set_default(
+        &mut self,
+        provider: &Provider,
+        model: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.list_enabled() {
-            self.persist(ModelChange::set_default(alias), window, cx);
+            self.persist(ModelChange::set_default(provider, model), window, cx);
         }
     }
 
-    fn confirm_delete(&mut self, alias: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn confirm_delete(
+        &mut self,
+        provider: &Provider,
+        model: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.list_enabled() {
             return;
         }
         let Some(setting) = &self.setting else {
             return;
         };
-        let Some(expected) = setting.model(alias).cloned() else {
+        let Some(expected) = setting.model(provider, model).cloned() else {
             return;
         };
         let last = setting.models().len() == 1;
         let detail = if last {
             "这是最后一个模型。删除后，需要添加新模型才能开始对话。"
-        } else if setting.active_alias() == Some(alias) {
-            "删除后，其余模型中按别名排序的第一项将成为默认模型。"
+        } else if setting.active_key() == Some(expected.key()) {
+            "删除后，剩余模型中的第一项将成为默认模型。"
         } else {
             "此操作无法撤销。"
         };
@@ -296,18 +313,17 @@ impl ModelSettings {
         cx.notify();
         let choice = window.prompt(
             PromptLevel::Warning,
-            &format!("删除模型「{alias}」？"),
+            &format!("删除模型「{}」？", expected.unique_key()),
             Some(detail),
             &[PromptButton::cancel("取消"), PromptButton::new("删除")],
             cx,
         );
-        let alias = alias.to_owned();
         cx.spawn_in(window, async move |view, cx| {
             let confirmed = matches!(choice.await, Ok(1));
             let _ = view.update_in(cx, |this, window, cx| {
                 this.progress = None;
                 if confirmed {
-                    this.persist(ModelChange::delete(alias, expected, last), window, cx);
+                    this.persist(ModelChange::delete(expected, last), window, cx);
                 } else {
                     cx.notify();
                 }
@@ -405,11 +421,10 @@ impl ModelSettings {
                                     .child("还没有配置模型。添加模型后即可开始对话。"),
                             )
                         })
-                        .children(setting.models().enumerate().map(|(ix, (alias, config))| {
+                        .children(setting.models().enumerate().map(|(ix, config)| {
                             self.render_row(
-                                alias,
                                 config,
-                                setting.active_alias() == Some(alias),
+                                setting.active_key() == Some(config.key()),
                                 ix != 0,
                                 cx,
                             )
@@ -420,7 +435,6 @@ impl ModelSettings {
 
     fn render_row(
         &self,
-        alias: &str,
         config: &ModelConfig,
         is_default: bool,
         separated: bool,
@@ -428,12 +442,16 @@ impl ModelSettings {
     ) -> AnyElement {
         let theme = cx.theme();
         let disabled = !self.list_enabled();
-        let alias = SharedString::from(alias.to_owned());
-        let edit = alias.clone();
-        let default = alias.clone();
-        let delete = alias.clone();
+        let label = config.unique_key();
+        let edit = (config.provider.clone(), config.model.clone());
+        let (default_provider, default_model) = edit.clone();
+        let (delete_provider, delete_model) = edit.clone();
+        let (edit_provider, edit_model) = edit;
         div()
-            .id(SharedString::from(format!("settings-model:{alias}")))
+            .id(SharedString::from(format!(
+                "settings-model:{}:{label}",
+                config.provider.as_str().len()
+            )))
             .flex()
             .items_center()
             .gap_3()
@@ -457,7 +475,7 @@ impl ModelSettings {
                                     .min_w_0()
                                     .truncate()
                                     .font_weight(FontWeight::MEDIUM)
-                                    .child(alias.clone()),
+                                    .child(config.model.clone()),
                             )
                             .when(is_default, |row| {
                                 row.child(
@@ -469,13 +487,13 @@ impl ModelSettings {
                                 )
                             }),
                     )
-                    .child(div().truncate().text_xs().text_color(theme.muted_foreground).child(
-                        format!(
-                            "{} / {}",
-                            ModelForm::provider_label(config.provider()),
-                            config.model()
-                        ),
-                    )),
+                    .child(
+                        div()
+                            .truncate()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(config.provider.to_string()),
+                    ),
             )
             .child(
                 div()
@@ -487,10 +505,10 @@ impl ModelSettings {
                             .ghost()
                             .small()
                             .label("设为默认")
-                            .accessibility_label(format!("将 {alias} 设为默认模型"))
+                            .accessibility_label(format!("将 {label} 设为默认模型"))
                             .disabled(disabled || is_default)
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.set_default(default.as_ref(), window, cx);
+                                this.set_default(&default_provider, &default_model, window, cx);
                             })),
                     )
                     .child(
@@ -498,10 +516,10 @@ impl ModelSettings {
                             .ghost()
                             .small()
                             .label("编辑…")
-                            .accessibility_label(format!("编辑模型 {alias}"))
+                            .accessibility_label(format!("编辑模型 {label}"))
                             .disabled(disabled)
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.open_draft(Some(edit.as_ref()), window, cx);
+                                this.open_draft(Some((&edit_provider, &edit_model)), window, cx);
                             })),
                     )
                     .child(
@@ -509,10 +527,10 @@ impl ModelSettings {
                             .ghost()
                             .small()
                             .label("删除…")
-                            .accessibility_label(format!("删除模型 {alias}"))
+                            .accessibility_label(format!("删除模型 {label}"))
                             .disabled(disabled)
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.confirm_delete(delete.as_ref(), window, cx);
+                                this.confirm_delete(&delete_provider, &delete_model, window, cx);
                             })),
                     ),
             )
@@ -523,17 +541,17 @@ impl ModelSettings {
         let theme = cx.theme();
         let disabled = self.progress.is_some();
         let heading = match &draft.original {
-            Some((alias, _)) => format!("编辑模型「{alias}」"),
+            Some(original) => format!("编辑模型「{}」", original.unique_key()),
             None => "添加模型".to_owned(),
         };
         let form = draft.form.render(
             disabled,
             cx,
-            cx.listener(|this, ix, _, cx| {
+            cx.listener(|this, ix, window, cx| {
                 if this.progress.is_none()
                     && let Some(draft) = &mut this.draft
                 {
-                    draft.form.set_provider(*ix);
+                    draft.form.set_provider(*ix, window, cx);
                     cx.notify();
                 }
             }),
