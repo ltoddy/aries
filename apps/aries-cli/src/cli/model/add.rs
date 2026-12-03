@@ -20,7 +20,7 @@ pub async fn execute(_: AddModelArgs, gctx: GlobalContext) -> Result<()> {
     print_models(&setting);
 
     let theme = ColorfulTheme::default();
-    let providers: [Provider; 3] = [Provider::Azure, Provider::DeepSeek, Provider::OpenAI];
+    let providers = [Provider::DeepSeek, Provider::OpenAI];
     let items = providers.iter().map(|p| p.to_string()).collect::<Vec<_>>();
     let provider = &providers[Select::with_theme(&theme)
         .with_prompt("provider")
@@ -30,41 +30,6 @@ pub async fn execute(_: AddModelArgs, gctx: GlobalContext) -> Result<()> {
         .map_err(Error::dialog)?];
 
     let (alias, model) = match provider {
-        Provider::Azure => {
-            let azure_endpoint = Input::<String>::with_theme(&theme)
-                .with_prompt("azure endpoint")
-                .allow_empty(false)
-                .default(String::from("https://{your-resource-name}.openai.azure.com"))
-                .interact_text()
-                .map_err(Error::dialog)?;
-
-            let api_version = Input::<String>::with_theme(&theme)
-                .with_prompt("api version")
-                .allow_empty(false)
-                .default(String::from("2024-10-21"))
-                .interact_text()
-                .map_err(Error::dialog)?;
-
-            let api_key = Input::<String>::with_theme(&theme)
-                .with_prompt("api key")
-                .allow_empty(false)
-                .interact_text()
-                .map_err(Error::dialog)?;
-
-            let model = Input::<String>::with_theme(&theme)
-                .with_prompt("model name")
-                .allow_empty(false)
-                .interact_text()
-                .map_err(Error::dialog)?;
-
-            let alias = Input::<String>::with_theme(&theme)
-                .with_prompt("alias")
-                .allow_empty(false)
-                .interact_text()
-                .map_err(Error::dialog)?;
-
-            (alias, ModelConfig::azure(model, api_key, azure_endpoint, api_version))
-        },
         Provider::DeepSeek => {
             let base_url = Input::<String>::with_theme(&theme)
                 .with_prompt("base url")

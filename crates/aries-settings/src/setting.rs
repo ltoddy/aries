@@ -105,8 +105,6 @@ impl Setting {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub enum ModelConfig {
-    #[serde(rename = "azure")]
-    Azure(Azure),
     #[serde(rename = "deepseek")]
     Deepseek(Deepseek),
     #[serde(rename = "openai")]
@@ -114,20 +112,6 @@ pub enum ModelConfig {
 }
 
 impl ModelConfig {
-    pub fn azure(
-        model: impl Into<String>,
-        api_key: impl Into<String>,
-        azure_endpoint: impl Into<String>,
-        api_version: impl Into<String>,
-    ) -> Self {
-        let model = model.into();
-        let api_key = api_key.into();
-        let azure_endpoint = azure_endpoint.into();
-        let api_version = api_version.into();
-
-        Self::Azure(Azure { model, api_key, azure_endpoint, api_version })
-    }
-
     pub fn deepseek(
         model: impl Into<String>,
         api_key: impl Into<String>,
@@ -154,7 +138,6 @@ impl ModelConfig {
 
     pub fn model(&self) -> &str {
         match self {
-            Self::Azure(Azure { model, .. }) => model,
             Self::Deepseek(Deepseek { model, .. }) => model,
             Self::OpenAI(OpenAI { model, .. }) => model,
         }
@@ -162,7 +145,6 @@ impl ModelConfig {
 
     pub const fn provider(&self) -> Provider {
         match self {
-            ModelConfig::Azure(_) => Provider::Azure,
             ModelConfig::Deepseek(_) => Provider::DeepSeek,
             ModelConfig::OpenAI(_) => Provider::OpenAI,
         }
@@ -171,7 +153,6 @@ impl ModelConfig {
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 pub enum Provider {
-    Azure,
     DeepSeek,
     OpenAI,
 }
@@ -179,7 +160,6 @@ pub enum Provider {
 impl Provider {
     pub const fn as_str(&self) -> &'static str {
         match self {
-            Provider::Azure => "azure",
             Provider::DeepSeek => "deepseek",
             Provider::OpenAI => "openai",
         }
@@ -189,25 +169,6 @@ impl Provider {
 impl Display for Provider {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.as_str())
-    }
-}
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub struct Azure {
-    pub model: String,
-    pub api_key: String,
-    pub azure_endpoint: String,
-    pub api_version: String,
-}
-
-impl std::fmt::Debug for Azure {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Azure")
-            .field("model", &self.model)
-            .field("azure_endpoint", &self.azure_endpoint)
-            .field("api_version", &self.api_version)
-            .finish()
     }
 }
 
