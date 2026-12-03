@@ -238,6 +238,18 @@ impl GitDiffView {
 
     pub fn marker_actions(
         &self,
+        snapshot: &ToolSnapshot,
+        position: &DiffLinePosition,
+    ) -> Vec<(usize, DiffAction, &'static str)> {
+        snapshot
+            .resolve(&self.directory, self.target.as_ref(), self.revision, &self.patch, || {
+                self.resolve_marker_actions(position)
+            })
+            .unwrap_or_default()
+    }
+
+    fn resolve_marker_actions(
+        &self,
         position: &DiffLinePosition,
     ) -> Vec<(usize, DiffAction, &'static str)> {
         let Some(target) = self.target.as_ref() else {
@@ -261,36 +273,26 @@ impl GitDiffView {
         actions
     }
 
-    pub fn apply_change(
+    pub fn apply_marker_action(
         &mut self,
-        index: usize,
-        action: DiffAction,
+        snapshot: &ToolSnapshot,
         position: DiffLinePosition,
+        action: DiffAction,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.writes_busy(cx) {
+            return;
+        }
+        let Some((index, _, _)) = self
+            .marker_actions(snapshot, &position)
+            .into_iter()
+            .find(|(_, current, _)| *current == action)
+        else {
+            return;
+        };
         self.current_block = Some(index);
         self.location = Some(position);
         self.request_change(action, ToolScope::block(), window, cx);
-    }
-
-    pub fn change_at(
-        &mut self,
-        position: DiffLinePosition,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(target) = self.target.as_ref() else {
-            return;
-        };
-        let group = target.group;
-        let Some(model) = self.model.as_ref() else {
-            return;
-        };
-        let Some((block, action)) = change_action(model, group, &position) else {
-            return;
-        };
-        let index = block.index();
-        self.apply_change(index, action, position, window, cx);
     }
 }

@@ -9,9 +9,8 @@ use gpui_kit::*;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::ClickHandler;
 use crate::workspace::conversation::model::Message;
-use crate::workspace::conversation::text::{DisclosureChevron, code_block_actions, link_handler};
+use crate::workspace::conversation::text::{DisclosureChevron, transcript_markdown};
 use crate::workspace::settings::palette::Palette;
-use crate::workspace::settings::typography;
 
 #[derive(IntoElement)]
 pub struct ThoughtMessage {
@@ -130,21 +129,7 @@ impl RenderOnce for ThoughtMessage {
                         .w_full()
                         .min_w_0()
                         .child(
-                            TextView::new(&markdown)
-                                .map(typography::style_markdown)
-                                .selectable(true)
-                                .scrollable(false)
-                                .when_some(session, |view, session| {
-                                    view.on_link_click(link_handler(session))
-                                })
-                                .w_full()
-                                .code_block_actions(move |code_block, _window, cx| {
-                                    code_block_actions(
-                                        id.clone(),
-                                        code_block,
-                                        cx.theme().muted_foreground,
-                                    )
-                                })
+                            transcript_markdown(TextView::new(&markdown), id, session, None)
                                 .text_color(p.muted()),
                         )
                         .into_any_element(),

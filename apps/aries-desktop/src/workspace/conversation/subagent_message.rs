@@ -7,9 +7,8 @@ use gpui_kit::*;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::ClickHandler;
 use crate::workspace::conversation::model::subagent::SubagentState;
-use crate::workspace::conversation::text::{code_block_actions, link_handler};
+use crate::workspace::conversation::text::transcript_markdown;
 use crate::workspace::settings::palette::Palette;
-use crate::workspace::settings::typography;
 
 #[derive(IntoElement)]
 pub struct SubagentMessage {
@@ -196,18 +195,12 @@ impl RenderOnce for SubagentEntry {
             .w_full()
             .px_2()
             .py_1()
-            .child(
-                TextView::markdown(id.clone(), text)
-                    .map(typography::style_markdown)
-                    .selectable(true)
-                    .scrollable(false)
-                    .when_some(session, |view, session| view.on_link_click(link_handler(session)))
-                    .w_full()
-                    .code_block_actions(move |code_block, _window, _cx| {
-                        code_block_actions(&id, code_block, p.muted())
-                    })
-                    .into_any_element(),
-            )
+            .child(transcript_markdown(
+                TextView::markdown(id.clone(), text),
+                id,
+                session,
+                Some(p.muted()),
+            ))
             .into_any_element()
     }
 }

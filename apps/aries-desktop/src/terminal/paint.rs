@@ -8,8 +8,7 @@ use gpui_kit::{
     rgb, size,
 };
 
-use crate::terminal::TerminalView;
-use crate::workspace::settings::typography;
+use crate::terminal::{PaintedGrid, TerminalView};
 
 const ANSI: [u32; 16] = [
     0x000000, 0xcd0000, 0x00cd00, 0xcdcd00, 0x0000ee, 0xcd00cd, 0x00cdcd, 0xe5e5e5, 0x7f7f7f,
@@ -167,18 +166,27 @@ pub fn paint(
     window: &mut Window,
     cx: &mut Context<TerminalView>,
 ) {
+    view.painted_grid = None;
+    view.cursor_bounds = None;
     let Some(session) = &view.session else {
         return;
     };
-    let (cells, cursor, display_offset, colors, selection) = {
-        let Ok(terminal) = session.terminal() else {
+    let (cells, cursor, colors, selection, grid) = {
+        let Ok(screen) = session.screen() else {
             return;
         };
-        let content = terminal.renderable_content();
+        let content = screen.terminal().renderable_content();
+        let grid = PaintedGrid::new(
+            bounds,
+            screen.grid_size(),
+            screen.resize_revision(),
+            content.display_offset,
+        );
         let cells: Vec<_> =
             content.display_iter.map(|cell| (cell.point, cell.cell.clone())).collect();
-        (cells, content.cursor, content.display_offset, *content.colors, content.selection)
+        (cells, content.cursor, *content.colors, content.selection, grid)
     };
+    view.painted_grid = Some(grid);
     let foreground = color(
         Color::Named(NamedColor::Foreground),
         &colors,
@@ -193,11 +201,13 @@ pub fn paint(
         cx.theme().background,
         false,
     );
-    let font_size = typography::code_size_in_window(window);
-    let cell_size = view.cell_size;
+    let font_size = px(grid.size.font_size());
+    let cell_size = size(px(grid.size.cell_width()), px(grid.size.cell_height()));
+    let rows = grid.size.dimensions().lines;
+    let display_offset = grid.display_offset;
     let focused = view.focus_handle.is_focused(window);
     let cursor_row = cursor.point.line.0 + display_offset as i32;
-    view.cursor_bounds = Bounds::new(
+    let cursor_bounds = Bounds::new(
         bounds.origin
             + point(
                 cell_size.width * cursor.point.column.0 as f32,
@@ -205,6 +215,7 @@ pub fn paint(
             ),
         cell_size,
     );
+    view.cursor_bounds = Some(cursor_bounds);
     let cursor_color =
         color(Color::Named(NamedColor::Cursor), &colors, foreground, background, false);
     let mut ascii_font = gpui_kit::font("Menlo");
@@ -217,7 +228,7 @@ pub fn paint(
         }
         for (position, cell) in &cells {
             let row = position.line.0 + display_offset as i32;
-            if row < 0 || row as usize >= view.dimensions.lines {
+            if row < 0 || row as usize >= rows {
                 continue;
             }
             let mut bg = color(cell.bg, &colors, foreground, background, false);
@@ -253,7 +264,7 @@ pub fn paint(
             && focused
             && cursor.shape == CursorShape::Block
             && cursor_row >= 0
-            && (cursor_row as usize) < view.dimensions.lines
+            && (cursor_row as usize) < rows
             && let Some((_, cell)) = cells.iter().find(|(position, _)| *position == cursor.point)
             && !cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
         {
@@ -263,14 +274,14 @@ pub fn paint(
                 cell_size.width
             };
             window.paint_quad(fill(
-                Bounds::new(view.cursor_bounds.origin, size(width, cell_size.height)),
+                Bounds::new(cursor_bounds.origin, size(width, cell_size.height)),
                 cursor_color,
             ));
         }
         let mut pending: Option<Run> = None;
         for (position, cell) in cells {
             let row = position.line.0 + display_offset as i32;
-            if row < 0 || row as usize >= view.dimensions.lines {
+            if row < 0 || row as usize >= rows {
                 continue;
             }
             if cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
@@ -408,7 +419,7 @@ pub fn paint(
                 None,
             );
             let preedit_bounds =
-                Bounds::new(view.cursor_bounds.origin, size(line.width(), cell_size.height));
+                Bounds::new(cursor_bounds.origin, size(line.width(), cell_size.height));
             window.paint_quad(fill(preedit_bounds, background));
             let _ = line.paint(
                 preedit_bounds.origin,

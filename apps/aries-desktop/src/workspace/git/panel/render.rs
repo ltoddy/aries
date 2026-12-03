@@ -138,27 +138,17 @@ impl GitPanel {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let repository = git2::Repository::discover(&directory).map_err(|source| {
-                        RepositoryError::git("discovering backup repository", &directory, source)
-                    })?;
-                    let root = std::fs::canonicalize(
-                        repository.workdir().ok_or_else(GitOperationError::no_workdir)?,
-                    )
-                    .map_err(GitOperationError::resolving_repository_workdir)?;
-                    let mut backups = Vec::new();
-                    let mut errors = Vec::new();
-                    for entry in DiscardBackup::entries(&backups_dir)? {
-                        match entry {
-                            Ok(entry) if entry.root() == root => backups.push(entry),
-                            Ok(_) => {},
-                            Err(error) => {
-                                log("无法读取备份记录", &error);
-                                errors.push(details(&error));
-                            },
-                        }
-                    }
-                    let error = (!errors.is_empty())
-                        .then(|| GitOperationError::backup_entries(errors.len(), errors.join("\n")));
+                    let (backups, errors) = DiscardBackup::entries(&backups_dir, &directory)?;
+                    let error = (!errors.is_empty()).then(|| {
+                        let messages: Vec<_> = errors
+                            .iter()
+                            .map(|error| {
+                                log("无法读取备份记录", error);
+                                details(error)
+                            })
+                            .collect();
+                        GitOperationError::backup_entries(errors.len(), messages.join("\n"))
+                    });
                     Ok::<_, GitOperationError>((backups, error, directory))
                 })
                 .await;

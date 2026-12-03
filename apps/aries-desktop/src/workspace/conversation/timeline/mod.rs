@@ -19,14 +19,13 @@ use crate::workspace::conversation::model::display::UpdateDisplay;
 use crate::workspace::conversation::model::subagent::SubagentState;
 use crate::workspace::conversation::model::{Conversation, Role};
 use crate::workspace::conversation::subagent_message::SubagentMessage;
-use crate::workspace::conversation::text::{code_block_actions, link_handler};
+use crate::workspace::conversation::text::transcript_markdown;
 use crate::workspace::conversation::thought_message::ThoughtMessage;
 use crate::workspace::conversation::timeline::turns::TurnLayout;
 use crate::workspace::conversation::tool_content::ToolDiffs;
 use crate::workspace::conversation::tool_message::{MessageStatusIcon, ToolMessage};
 use crate::workspace::conversation::user_message::UserMessage;
 use crate::workspace::settings::palette::Palette;
-use crate::workspace::settings::typography;
 use crate::{NextUserMessage, PreviousUserMessage};
 
 fn user_message_target(

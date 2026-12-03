@@ -66,6 +66,40 @@ impl LoadState {
     }
 }
 
+struct HeatmapWeek {
+    start: Date,
+    days: [Option<Date>; 7],
+}
+
+impl HeatmapWeek {
+    fn new(first: Date, count: i32, start: i32) -> Self {
+        let days = std::array::from_fn(|row| {
+            let ordinal = start + i32::try_from(row).ok()?;
+            if !(0..count).contains(&ordinal) {
+                return None;
+            }
+            first.checked_add(Span::new().days(ordinal)).ok()
+        });
+        Self { start: first.saturating_add(Span::new().days(start)), days }
+    }
+
+    fn month_label(&self, first: Date) -> String {
+        self.days
+            .iter()
+            .flatten()
+            .find(|date| date.day() == 1 || **date == first)
+            .map(|date| format!("{}月", date.month()))
+            .unwrap_or_default()
+    }
+}
+
+fn heatmap_weeks(first: Date, last: Date) -> impl Iterator<Item = HeatmapWeek> {
+    let offset = i32::from(first.weekday().to_sunday_zero_offset());
+    let count = (last - first).get_days() + 1;
+    let weeks = (offset + count + 6) / 7;
+    (0..weeks).map(move |week| HeatmapWeek::new(first, count, week * 7 - offset))
+}
+
 pub struct UsageView {
     data: Option<UsageData>,
     state: LoadState,
@@ -182,14 +216,10 @@ impl UsageView {
     fn render_heatmap(&self, cx: &mut Context<Self>) -> AnyElement {
         let first = self.first_day();
         let last = self.last_day();
-        let offset = i32::from(first.weekday().to_sunday_zero_offset());
-        let count = (last - first).get_days() + 1;
-        let weeks = (offset + count + 6) / 7;
-        let days = self.days();
-        let maximum = days.into_iter().flat_map(|days| days.values()).copied().max().unwrap_or(0);
+        let maximum =
+            self.days().into_iter().flat_map(|days| days.values()).copied().max().unwrap_or(0);
         let primary = cx.theme().primary;
         let border = cx.theme().border;
-        let muted = cx.theme().muted;
         div()
             .flex()
             .items_start()
@@ -230,24 +260,9 @@ impl UsageView {
                     .flex()
                     .items_start()
                     .gap_1()
-                    .children((0..weeks).map(|week| {
-                        let start = week * 7 - offset;
-                        let month = (0..7)
-                            .find_map(|row| {
-                                let ordinal = start + row;
-                                if !(0..count).contains(&ordinal) {
-                                    return None;
-                                }
-                                let date = first.checked_add(Span::new().days(ordinal)).ok()?;
-                                (date.day() == 1 || date == first)
-                                    .then(|| format!("{}月", date.month()))
-                            })
-                            .unwrap_or_default();
+                    .children(heatmap_weeks(first, last).map(|week| {
                         div()
-                            .id(SharedString::from(format!(
-                                "usage-week-{}",
-                                first.saturating_add(Span::new().days(start))
-                            )))
+                            .id(SharedString::from(format!("usage-week-{}", week.start)))
                             .flex_shrink_0()
                             .flex()
                             .flex_col()
@@ -261,73 +276,68 @@ impl UsageView {
                                         .w_12()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child(month),
+                                        .child(week.month_label(first)),
                                 ),
                             )
-                            .children((0..7).map(|row| {
-                                let ordinal = start + row;
-                                let date = first.checked_add(Span::new().days(ordinal)).ok();
-                                let date = date.filter(|_| (0..count).contains(&ordinal));
-                                let Some(date) = date else {
-                                    return div().size_4().into_any_element();
-                                };
-                                let usage = days.and_then(|days| days.get(&date));
-                                let color = usage
-                                    .filter(|usage| **usage > 0)
-                                    .map(|usage| {
-                                        let level = if maximum == 0 {
-                                            1.
-                                        } else {
-                                            *usage as f32 / maximum as f32
-                                        };
-                                        primary.opacity(if level <= 0.25 {
-                                            0.25
-                                        } else if level <= 0.5 {
-                                            0.45
-                                        } else if level <= 0.75 {
-                                            0.7
-                                        } else {
-                                            1.
-                                        })
-                                    })
-                                    .unwrap_or(muted);
-                                let label = usage
-                                    .map(|usage| {
-                                        format!("{date}：{} tokens", number::compact(*usage))
-                                    })
-                                    .unwrap_or_else(|| format!("{date}：无记录"));
-                                div()
-                                    .id(SharedString::from(format!("usage-day-{date}")))
-                                    .role(Role::GridCell)
-                                    .aria_label(label.clone())
-                                    .when(self.selected == date, |cell| {
-                                        cell.aria_active_descendant()
-                                    })
-                                    .tooltip(move |window, cx| {
-                                        Tooltip::new(label.clone()).build(window, cx)
-                                    })
-                                    .size_4()
-                                    .rounded_sm()
-                                    .border_1()
-                                    .p(rems(0.0625))
-                                    .border_color(if self.selected == date {
-                                        primary
-                                    } else {
-                                        border
-                                    })
-                                    .hover(move |style| {
-                                        style.border_color(primary).bg(primary.opacity(0.2))
-                                    })
-                                    .child(div().size_full().rounded_sm().bg(color))
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.selected = date;
-                                        this.focus.focus(window, cx);
-                                        cx.notify();
-                                    }))
-                                    .into_any_element()
-                            }))
+                            .children(
+                                week.days
+                                    .into_iter()
+                                    .map(|date| self.render_heatmap_day(date, maximum, cx)),
+                            )
                     })),
             )
+            .into_any_element()
+    }
+
+    fn render_heatmap_day(
+        &self,
+        date: Option<Date>,
+        maximum: u64,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let Some(date) = date else {
+            return div().size_4().into_any_element();
+        };
+        let usage = self.days().and_then(|days| days.get(&date)).copied();
+        let theme = cx.theme();
+        let primary = theme.primary;
+        let color = usage
+            .filter(|usage| *usage > 0)
+            .map(|usage| {
+                let level = if maximum == 0 { 1. } else { usage as f32 / maximum as f32 };
+                primary.opacity(if level <= 0.25 {
+                    0.25
+                } else if level <= 0.5 {
+                    0.45
+                } else if level <= 0.75 {
+                    0.7
+                } else {
+                    1.
+                })
+            })
+            .unwrap_or(theme.muted);
+        let label = usage
+            .map(|usage| format!("{date}：{} tokens", number::compact(usage)))
+            .unwrap_or_else(|| format!("{date}：无记录"));
+        let selected = self.selected == date;
+        div()
+            .id(SharedString::from(format!("usage-day-{date}")))
+            .role(Role::GridCell)
+            .aria_label(label.clone())
+            .when(selected, |cell| cell.aria_active_descendant())
+            .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+            .size_4()
+            .rounded_sm()
+            .border_1()
+            .p(rems(0.0625))
+            .border_color(if selected { primary } else { theme.border })
+            .hover(move |style| style.border_color(primary).bg(primary.opacity(0.2)))
+            .child(div().size_full().rounded_sm().bg(color))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.selected = date;
+                this.focus.focus(window, cx);
+                cx.notify();
+            }))
             .into_any_element()
     }
 

@@ -4,8 +4,7 @@ use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::ContextMenuExt;
-use gpui_kit::component::{ActiveTheme, Sizable, Theme, h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::component::{ActiveTheme, Sizable, Theme};
 use gpui_kit::*;
 
 use crate::ipc::Ipc;
@@ -13,8 +12,9 @@ use crate::ipc::Ipc;
 use crate::pet::Mover;
 use crate::pet::position::{Desktop, Placement, Position};
 use crate::pet::sprites::{Clip, Sprites};
+use crate::pet::status_card::PetStatusCard;
 use crate::pet::{PetActivity, PetError, PetSession, native};
-use crate::workspace::{WorkspaceView, number};
+use crate::workspace::WorkspaceView;
 use crate::{OpenWorkspace, Quit};
 
 const USAGE_DEBOUNCE: Duration = Duration::from_millis(100);
@@ -616,81 +616,44 @@ impl PetView {
             return None;
         }
         let gap = rems(0.25).to_pixels(window.rem_size());
-        let entity = cx.entity();
+        let waiting = waiting.map(|session| {
+            let id = session.id();
+            Button::new(("pet-waiting", id))
+                .ghost()
+                .small()
+                .w_full()
+                .label("等待授权")
+                .accessibility_label("等待授权，打开对应会话")
+                .track_focus(&self.waiting_focus)
+                .on_click(move |_, _, cx| open_session(Some(id), cx))
+        });
+        let mut card =
+            PetStatusCard::new(window.bounds().size.width - gap * 2., self.today_usage, waiting);
+        if self.anchored {
+            let entity = cx.entity();
+            card = card.with_overlay(
+                canvas(
+                    move |bounds, window, cx| {
+                        entity.update(cx, |this, _| {
+                            let regions = [region, bounds];
+                            if this.input_regions.as_slice() != regions {
+                                window.set_input_region(Some(&regions));
+                                this.input_regions = regions.to_vec();
+                            }
+                        });
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            );
+        }
         Some(
             anchored()
                 .anchor(Anchor::BottomCenter)
                 .attach(region, Anchor::TopCenter)
                 .offset(point(px(0.), -gap))
-                .child(
-                    v_flex()
-                        .relative()
-                        .flex_shrink_0()
-                        .max_w(window.bounds().size.width - gap * 2.)
-                        .rounded(cx.theme().radius_tokens().md)
-                        .bg(cx.theme().popover)
-                        .text_color(cx.theme().popover_foreground)
-                        .border_1()
-                        .border_color(cx.theme().border)
-                        .children(self.today_usage.map(|today| {
-                            h_flex()
-                                .id("pet-usage")
-                                .aria_label(format!("今日用量：{today} tokens"))
-                                .justify_center()
-                                .gap_2()
-                                .px_3()
-                                .py_1()
-                                .text_xs()
-                                .whitespace_nowrap()
-                                .child(div().text_color(cx.theme().muted_foreground).child("今日"))
-                                .child(
-                                    div()
-                                        .text_sm()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .font_family(cx.theme().mono_font_family.clone())
-                                        .child(number::compact(today)),
-                                )
-                                .child(
-                                    div().text_color(cx.theme().muted_foreground).child("tokens"),
-                                )
-                        }))
-                        .children(waiting.map(|session| {
-                            let id = session.id();
-                            div()
-                                .p_1()
-                                .when(self.today_usage.is_some(), |this| {
-                                    this.border_t_1().border_color(cx.theme().border)
-                                })
-                                .child(
-                                    Button::new(("pet-waiting", id))
-                                        .ghost()
-                                        .small()
-                                        .w_full()
-                                        .label("等待授权")
-                                        .accessibility_label("等待授权，打开对应会话")
-                                        .track_focus(&self.waiting_focus)
-                                        .on_click(move |_, _, cx| open_session(Some(id), cx)),
-                                )
-                        }))
-                        .when(self.anchored, |this| {
-                            this.child(
-                                canvas(
-                                    move |bounds, window, cx| {
-                                        entity.update(cx, |this, _| {
-                                            let regions = [region, bounds];
-                                            if this.input_regions.as_slice() != regions {
-                                                window.set_input_region(Some(&regions));
-                                                this.input_regions = regions.to_vec();
-                                            }
-                                        });
-                                    },
-                                    |_, _, _, _| {},
-                                )
-                                .absolute()
-                                .size_full(),
-                            )
-                        }),
-                ),
+                .child(card),
         )
     }
 
@@ -1061,7 +1024,6 @@ pub fn init(
     position_file: impl Into<PathBuf>,
     cx: &mut App,
 ) {
-    let position_file = position_file.into();
     if cx.has_global::<PetState>() {
         return;
     }
@@ -1079,7 +1041,10 @@ pub fn init(
 
 #[cfg(target_os = "macos")]
 pub fn is_available(cx: &App) -> bool {
-    cx.try_global::<PetState>().is_some_and(|state| state.view.read(cx).window.is_some())
+    cx.try_global::<PetState>().is_some_and(|state| {
+        let view = state.view.read(cx);
+        view.window.is_some() && view.visible
+    })
 }
 
 pub fn set_visible(visible: bool, cx: &mut App) {
@@ -1101,13 +1066,8 @@ fn apply_visibility(visible: bool, cx: &mut App) {
         return;
     }
     let main_window = view.read(cx).main_window;
-    let restored = main_window
-        .update(cx, |_, window, _| native::show_main(window))
-        .map_err(|error| PetError::window(error.to_string()))
-        .and_then(|result| result);
-    if let Err(error) = restored {
-        PetView::report(error);
-        return;
+    if let Err(error) = main_window.update(cx, |_, window, _| native::show_main(window)) {
+        PetView::report(PetError::window(error.to_string()));
     }
     cx.activate(true);
     view.update(cx, |this, cx| this.hide(cx));
@@ -1129,7 +1089,7 @@ fn open_session(target: Option<EntityId>, cx: &mut App) {
         cx.activate(true);
         let result = window
             .update(cx, |_, window, cx| {
-                native::show_main(window)?;
+                native::show_main(window);
                 if let Some(id) = target {
                     workspace
                         .update(cx, |workspace, cx| workspace.focus_pet_session(id, window, cx))

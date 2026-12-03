@@ -24,11 +24,11 @@ impl Global for UserAvatar {}
 impl UserAvatar {
     pub const FILE_NAME: &'static str = "avatar.png";
 
-    pub fn load(nickname: impl Into<SharedString>, root_dir: impl AsRef<Path>) -> Self {
+    pub fn load(nickname: impl Into<SharedString>, path: impl AsRef<Path>) -> Self {
+        let path = path.as_ref();
         let mut avatar = Self::default();
         avatar.set_nickname(nickname);
-        let path = root_dir.as_ref().join(Self::FILE_NAME);
-        match read_image(&path) {
+        match read_image(path) {
             Ok(image) => avatar.set_image(render_image(image)),
             Err(ImageError::IoError(error)) if error.kind() == ErrorKind::NotFound => {},
             Err(error) => tracing::warn!(%error, path = %path.display(), "无法读取头像"),

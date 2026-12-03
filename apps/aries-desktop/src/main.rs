@@ -18,6 +18,7 @@ gpui_kit::actions!(
         Hide,
         OpenSettings,
         OpenWorkspace,
+        RestoreWorkspace,
         NewSession,
         CloseTab,
         PreviousTab,
@@ -44,6 +45,7 @@ fn main() -> std::process::ExitCode {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
             error::log("无法启动 Aries Desktop", &error);
+            startup::show_error(&error);
             std::process::ExitCode::FAILURE
         },
     }

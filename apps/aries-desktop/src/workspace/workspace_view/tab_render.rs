@@ -1,3 +1,4 @@
+use crate::workspace::workspace_view::closable_tab::ClosableTab;
 use crate::workspace::workspace_view::*;
 
 fn collect_title_groups<'a>(node: &'a TabNode, groups: &mut Vec<&'a TabGroup>) {
@@ -491,64 +492,30 @@ impl WorkspaceView {
         let tab_label = format!("切换到标签 {title} · {status}");
         let drag_title = title.clone();
         let width = if self.tab_groups.is_split() { rems(9.) } else { rems(11.25) };
-        let tab = div()
-            .id(("tab", id))
-            .h_7()
-            .flex_shrink_0()
-            .w(width)
-            .pr_0p5()
-            .gap_1()
-            .rounded(cx.theme().radius_tokens().md)
-            .flex()
-            .items_center()
-            .bg(if active { p.background() } else { p.background().opacity(0.) })
-            .when(!active, |tab| tab.hover(|style| style.bg(p.hover())))
-            .child(
-                Button::new(("tab-button", id))
-                    .custom(ButtonCustomVariant::new(cx).active(cx.theme().button_active))
-                    .small()
-                    .h_full()
-                    .px_0()
-                    .rounded(cx.theme().radius_tokens().md)
-                    .flex_1()
-                    .min_w_0()
+        let tab = ClosableTab::document(id, width, p, active, cx).render(
+            |button, label| {
+                button
                     .accessibility_label(tab_label)
                     .tooltip(format!("{tooltip} · {status}"))
                     .child(indicator)
+                    .child(label.child(title))
+                    .children(notice)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if let Some(index) = this.tab_index(id) {
                             this.select_tab(index, window, cx);
                         }
                     }))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .truncate()
-                            .line_clamp(1)
-                            .text_left()
-                            .text_sm()
-                            .text_color(if active { p.foreground() } else { p.muted() })
-                            .child(title),
-                    )
-                    .children(notice),
-            )
-            .child(
-                Button::new(("close-tab", id))
-                    .icon(Icon::new(IconName::X).size(rems(0.6875)))
-                    .ghost()
-                    .xsmall()
-                    .flex_shrink_0()
-                    .text_color(p.muted())
+            },
+            |button| {
+                button
                     .disabled(pending)
                     .tooltip_with_action("关闭标签", &CloseTab, None)
                     .accessibility_label("关闭标签")
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.execute_tab_command(TabCommand::close(id), window, cx);
-                    })),
-            );
+            },
+            cx.listener(move |this, _, window, cx| {
+                this.execute_tab_command(TabCommand::close(id), window, cx);
+            }),
+        );
         self.with_tab_interactions(tab, group.id(), id, drag_title, cx)
     }
 }

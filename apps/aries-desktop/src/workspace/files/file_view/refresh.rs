@@ -41,47 +41,51 @@ impl FileView {
                     this.refresh_from_disk(window, cx);
                     return;
                 }
-                let dirty = this.dirty;
+                let was_dirty = this.dirty;
                 if identity.is_some()
                     && this.watch_identity.as_ref().is_some_and(|watched| watched != &identity)
                 {
                     this.start_watch(window, cx);
                 }
-                if this.is_ready() {
-                    this.dirty = this
-                        .document
-                        .as_ref()
-                        .is_some_and(|document| document.content != this.editor.read(cx).value());
+                let previous_save_error = this.save_error.clone();
+                let content = this.editor.read(cx).value();
+                this.dirty = this.document.as_ref().is_some_and(|document| {
+                    document.preserve_draft_on_refresh(content.as_ref(), &result, &mut this.save_error)
+                });
+                if this.dirty {
+                    let cleared_refresh_error = this.refresh_error.take().is_some();
+                    this.schedule_auto_save(window, cx);
+                    if !was_dirty || previous_save_error != this.save_error || cleared_refresh_error {
+                        cx.notify();
+                    }
+                    return;
                 }
-                let mut changed = this.dirty != dirty;
+                let mut changed = was_dirty || previous_save_error.is_some();
+                this.save_error = None;
                 match result {
                     Ok(FileContent::Text(document)) => {
                         changed |= this.refresh_error.take().is_some();
-                        let disk_changed =
-                            this.document.as_ref().is_none_or(|old| !old.same_original(&document));
-                        if disk_changed || !this.is_ready() || !this.dirty {
-                            let content = this.editor.read(cx).value();
-                            if content != document.content {
-                                this.editor.update(cx, |editor, cx| {
-                                    update_editor(editor, document.content.clone(), window, cx);
-                                });
-                                changed = true;
-                            }
-                            if !this.is_ready() {
-                                let language = this
-                                    .target
-                                    .as_ref()
-                                    .map_or("plaintext", |target| file_language(target.path()));
-                                this.editor.update(cx, |editor, cx| {
-                                    editor.set_highlighter(language, cx);
-                                    editor.set_readonly(false, cx);
-                                });
-                                changed = true;
-                            }
-                            this.dirty = false;
-                            changed |= this.save_error.take().is_some();
-                            changed |= this.feedback.take().is_some();
+                        if content != document.content {
+                            this.editor.update(cx, |editor, cx| {
+                                update_editor(editor, document.content.clone(), window, cx);
+                            });
+                            changed = true;
                         }
+                        if !this.is_ready() {
+                            let language = this
+                                .target
+                                .as_ref()
+                                .map_or("plaintext", |target| file_language(target.path()));
+                            this.editor.update(cx, |editor, cx| {
+                                editor.set_highlighter(language, cx);
+                                editor.set_readonly(false, cx);
+                            });
+                            changed = true;
+                        }
+                        changed |= this.document.as_ref().is_none_or(|old| {
+                            old.bom != document.bom || old.ending_label() != document.ending_label()
+                        });
+                        changed |= this.feedback.take().is_some();
                         this.document = Some(document);
                         if this.image.take().is_some() {
                             changed = true;
@@ -95,8 +99,6 @@ impl FileView {
                             editor.set_readonly(true, cx);
                             editor.set_value("", window, cx);
                         });
-                        this.dirty = false;
-                        this.save_error = None;
                         this.feedback = None;
                         this.document = None;
                         this.image = Some(document);
@@ -117,19 +119,12 @@ impl FileView {
                             editor.set_readonly(true, cx);
                             editor.set_value("", window, cx);
                         });
-                        this.dirty = false;
-                        this.save_error = None;
                         this.feedback = None;
                         this.document = None;
                         this.image = None;
                         this.state = FileLoadState::failed(error);
                         changed = true;
                     },
-                }
-                if this.refresh_pending {
-                    this.refresh_from_disk(window, cx);
-                } else if this.save_error.is_none() {
-                    this.schedule_auto_save(window, cx);
                 }
                 if changed {
                     cx.notify();

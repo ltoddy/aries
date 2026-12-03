@@ -127,22 +127,18 @@ impl Execution {
                     self.refresh_sessions(ui, cx);
                 }
             },
-            Event::Disconnected(error) => {
-                self.dismiss_permissions();
-                self.with_prompt_queue(PromptQueue::pause);
-                if self.conversation.is_busy() && !self.stopping {
-                    self.pet_completion += 1;
-                }
-                self.stopping = false;
-                self.disconnected = true;
-                self.load_supported = false;
-                self.loading_session = None;
-                self.creating_session = false;
-                self.pending_updates.clear();
+            event @ (Event::Disconnected(_) | Event::StopTimedOut) => {
+                let error = match event {
+                    Event::Disconnected(error) => error,
+                    _ => {
+                        self.bridge = None;
+                        "Agent 未确认停止，连接已关闭".into()
+                    },
+                };
+                self.finish_disconnect(&error);
                 ui.configuration.disconnect();
-                ui.sidebar.list_mut().disconnect(error.clone());
+                ui.sidebar.list_mut().disconnect(error);
                 ui.deletion.disconnect();
-                self.conversation.finish(Some(format!("{error}\n请新建对话重新连接 Aries。")));
             },
         }
         if !sidebar_synced && ui.render_mode != crate::workspace::SessionRenderMode::Main {
@@ -154,6 +150,21 @@ impl Execution {
             );
         }
         cx.notify();
+    }
+
+    fn finish_disconnect(&mut self, error: &str) {
+        self.dismiss_permissions();
+        self.with_prompt_queue(PromptQueue::pause);
+        if self.conversation.is_busy() && !self.stopping {
+            self.pet_completion += 1;
+        }
+        self.stopping = false;
+        self.disconnected = true;
+        self.load_supported = false;
+        self.loading_session = None;
+        self.creating_session = false;
+        self.pending_updates.clear();
+        self.conversation.finish(Some(format!("{error}\n请新建对话重新连接 Aries。")));
     }
 
     fn receive_update(

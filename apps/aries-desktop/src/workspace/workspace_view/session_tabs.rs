@@ -1,6 +1,13 @@
 use crate::pet::{PetActivity, PetSession};
 use crate::workspace::workspace_view::*;
 
+fn matching_git_source<'a, T>(
+    directory: &Path,
+    mut sources: impl Iterator<Item = (T, &'a Path)>,
+) -> Option<T> {
+    sources.find_map(|(source, configured)| (configured == directory).then_some(source))
+}
+
 impl WorkspaceView {
     pub fn selected_session_view(&self) -> Option<&Entity<SessionView>> {
         let tab = self.active_tab()?;
@@ -22,11 +29,13 @@ impl WorkspaceView {
     pub fn git_source(&self, cx: &App) -> Option<&Entity<SessionView>> {
         self.active_view().or_else(|| {
             let directory = self.selected_file_directory(cx)?;
-            self.tabs
+            let sources = self
+                .tabs
                 .iter()
                 .filter_map(WorkspaceTab::session)
-                .find(|view| view.read(cx).git_panel().directory() == directory)
-                .or(Some(&self.sidebar))
+                .chain(std::iter::once(&self.sidebar))
+                .map(|view| (view, view.read(cx).git_panel().directory()));
+            matching_git_source(&directory, sources)
         })
     }
 

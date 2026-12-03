@@ -7,6 +7,7 @@ use gpui_kit::*;
 use tokio::runtime::Handle;
 
 use crate::model_form::ModelForm;
+use crate::workspace::settings::load_shared_setting;
 use crate::{Quit, error};
 
 pub struct Setup {
@@ -132,7 +133,10 @@ impl SetupView {
         self.error = None;
         cx.notify();
         let loader = self.loader.clone();
-        let save = self.runtime.spawn(async move { loader.save(&setting).await });
+        let save = self.runtime.spawn(async move {
+            load_shared_setting(&loader).await?;
+            loader.save(&setting).await
+        });
         cx.spawn_in(window, async move |view, cx| {
             let result = match save.await {
                 Ok(result) => result.map_err(|source| source.to_string()),

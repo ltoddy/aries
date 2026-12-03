@@ -26,7 +26,7 @@ impl FileView {
         let change_subscription =
             cx.subscribe_in(&editor, window, |this, editor, event, window, cx| {
                 if matches!(event, InputEvent::Blur) {
-                    if !this.auto_save_paused && this.save_error.is_none() {
+                    if this.auto_save_available() {
                         this.save(window, cx);
                     }
                     return;
@@ -38,9 +38,14 @@ impl FileView {
                 let dirty =
                     this.document.as_ref().is_some_and(|document| document.content != content);
                 let changed = this.dirty != dirty || this.feedback.is_some();
+                let reverted_after_failure = this.dirty && !dirty && this.save_error.is_some();
                 this.dirty = dirty;
                 this.feedback = None;
-                this.schedule_auto_save(window, cx);
+                if reverted_after_failure {
+                    this.refresh_from_disk(window, cx);
+                } else {
+                    this.schedule_auto_save(window, cx);
+                }
                 if changed {
                     cx.notify();
                 }
@@ -92,23 +97,27 @@ impl FileView {
         self.save_error.as_deref()
     }
 
+    fn auto_save_available(&self) -> bool {
+        !self.auto_save_paused
+            && self.is_ready()
+            && self.dirty
+            && !self.saving
+            && self.save_error.is_none()
+            && self.refresh_error.is_none()
+            && self.refresh_task.is_none()
+            && !self.refresh_pending
+    }
+
     pub fn schedule_auto_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.auto_save_task = None;
-        if self.auto_save_paused
-            || !self.is_ready()
-            || !self.dirty
-            || self.save_error.is_some()
-            || self.refresh_error.is_some()
-            || self.refresh_task.is_some()
-            || self.refresh_pending
-        {
+        if !self.auto_save_available() {
             return;
         }
         let revision = self.revision;
         self.auto_save_task = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(AUTO_SAVE_DELAY).await;
             let _ = this.update_in(cx, |this, window, cx| {
-                if this.revision == revision && !this.auto_save_paused {
+                if this.revision == revision && this.auto_save_available() {
                     this.save(window, cx);
                 }
             });
@@ -122,22 +131,11 @@ impl FileView {
 
     pub fn resume_auto_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.auto_save_paused = false;
-        if self.save_error.is_none() {
-            self.schedule_auto_save(window, cx);
-        }
+        self.schedule_auto_save(window, cx);
     }
 
     pub fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.refresh_error.is_some() {
-            self.refresh_from_disk(window, cx);
-            return;
-        }
-        if self.is_saving()
-            || !self.is_ready()
-            || !self.is_dirty()
-            || self.refresh_task.is_some()
-            || self.refresh_pending
-        {
+        if self.is_saving() || !self.is_ready() || !self.is_dirty() {
             return;
         }
         let Some(document) = self.document.clone() else {
@@ -162,17 +160,22 @@ impl FileView {
                     return;
                 }
                 this.saving = false;
+                let content = this.editor.read(cx).value();
                 match result {
                     Ok(document) => {
-                        this.dirty = document.content != this.editor.read(cx).value();
+                        this.dirty = document.content != content;
                         this.document = Some(document);
                         this.refresh_pending = true;
                     },
                     Err(error) => {
-                        if error.should_refresh() {
-                            this.refresh_pending = true;
-                        } else {
+                        this.dirty = this
+                            .document
+                            .as_ref()
+                            .is_some_and(|document| document.content != content);
+                        if this.dirty {
                             this.save_error = Some(error.to_string());
+                        } else {
+                            this.refresh_pending |= error.should_refresh();
                         }
                     },
                 }
@@ -194,7 +197,9 @@ impl FileView {
             return;
         }
         if self.target.as_ref().is_none_or(|current| current.path() != target.path()) {
-            self.save_error = None;
+            if !self.is_dirty() {
+                self.save_error = None;
+            }
             self.refresh_error = None;
         }
         self.revision = self.revision.wrapping_add(1);
@@ -449,7 +454,11 @@ impl FileView {
                 .bordered(false)
                 .font_family(cx.theme().mono_font_family.clone())
                 .text_size(typography::code_size())
-                .aria_label("文件内容，编辑后自动保存")
+                .aria_label(if self.save_error.is_some() {
+                    "文件内容，自动保存已暂停"
+                } else {
+                    "文件内容，编辑后自动保存"
+                })
                 .h_full()
                 .w_full()
                 .into_any_element(),

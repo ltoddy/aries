@@ -6,9 +6,8 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, FontWeight, div, rems};
+use gpui_kit::{AnyElement, App, ClickEvent, FontWeight, Window, div, rems};
 
-use crate::workspace::SessionView;
 use crate::workspace::conversation::draft::{Draft, PromptAttachment};
 use crate::workspace::conversation::single_line;
 use crate::workspace::settings::palette::Palette;
@@ -85,17 +84,21 @@ impl PromptQueue {
         self.prompts.retain(|prompt| prompt.id != id);
     }
 
-    pub fn render(
+    pub fn render<Remove>(
         &self,
-        session: &SessionView,
+        running: bool,
         p: Palette,
-        cx: &mut Context<SessionView>,
-    ) -> AnyElement {
+        cx: &App,
+        on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        on_remove: impl Fn(u64) -> Remove,
+    ) -> AnyElement
+    where
+        Remove: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    {
         if self.is_empty() {
             return div().into_any_element();
         }
-        let busy = session.execution().conversation().is_busy();
-        let automatic = busy && self.is_automatic() && !session.execution().is_stopping();
+        let automatic = running && self.is_automatic();
         div()
             .id(("prompt-queue", self.id))
             .w_full()
@@ -148,9 +151,7 @@ impl PromptQueue {
                             } else {
                                 "展开待发送队列"
                             })
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_prompt_queue(cx);
-                            })),
+                            .on_click(on_toggle),
                     ),
             )
             .when(self.expanded, |queue| {
@@ -162,10 +163,9 @@ impl PromptQueue {
                         .overflow_y_scrollbar()
                         .child(
                             div().px_2().pb_2().flex().flex_col().gap_1().children(
-                                self.prompts
-                                    .iter()
-                                    .enumerate()
-                                    .map(|(ix, prompt)| prompt.render(ix + 1, p, cx)),
+                                self.prompts.iter().enumerate().map(|(ix, prompt)| {
+                                    prompt.render(ix + 1, p, on_remove(prompt.id))
+                                }),
                             ),
                         ),
                 )
@@ -197,7 +197,12 @@ impl QueuedPrompt {
         Self { id: NEXT_PROMPT_ID.fetch_add(1, Ordering::Relaxed), text, preview, attachments }
     }
 
-    fn render(&self, position: usize, p: Palette, cx: &mut Context<SessionView>) -> AnyElement {
+    fn render(
+        &self,
+        position: usize,
+        p: Palette,
+        on_remove: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> AnyElement {
         let id = self.id;
         div()
             .id(("queued-prompt", id))
@@ -230,9 +235,7 @@ impl QueuedPrompt {
                     .flex_shrink_0()
                     .label("移除")
                     .accessibility_label(format!("移除第 {position} 条待发送消息"))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.remove_queued_prompt(id, window, cx);
-                    })),
+                    .on_click(on_remove),
             )
             .into_any_element()
     }

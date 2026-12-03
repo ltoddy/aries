@@ -8,14 +8,12 @@ use std::thread;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
 
-use alacritty_terminal::Term;
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::grid::Dimensions as GridDimensions;
-use alacritty_terminal::term::{Config, Osc52};
 #[cfg(unix)]
 use alacritty_terminal::vte::ansi::Processor;
 #[cfg(unix)]
-use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+use portable_pty::{CommandBuilder, native_pty_system};
 use thiserror::Error;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -102,10 +100,13 @@ fn lock<'a, T>(
 
 mod error;
 mod runtime;
+mod screen;
 mod worker;
 
 pub use self::error::{StartError, WriteError};
 pub use self::runtime::Session;
+pub use self::screen::GridSize;
+use self::screen::Screen;
 
 fn validate_dimensions(dimensions: Dimensions) -> Result<(), InvalidDimensions> {
     if !(2..=1000).contains(&dimensions.columns) || !(1..=1000).contains(&dimensions.lines) {

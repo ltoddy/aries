@@ -15,7 +15,9 @@ pub mod tool_message;
 mod user_message;
 use gpui_kit::{App, ClickEvent, Window};
 
-pub use self::composer::Composer;
+pub use self::composer::{
+    Composer, ComposerButtons, ComposerInput, ComposerLayout, PermissionPrompt, SendMode,
+};
 pub use self::slash_commands::CommandMenuAction;
 pub use self::text::single_line;
 

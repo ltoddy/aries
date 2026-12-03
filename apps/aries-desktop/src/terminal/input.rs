@@ -1,7 +1,5 @@
 use std::ops::Range;
 
-use alacritty_terminal::Term;
-use alacritty_terminal::grid::Dimensions as _;
 use alacritty_terminal::index::{Column, Line, Point as GridPoint, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::term::TermMode;
@@ -10,7 +8,7 @@ use gpui_kit::{
     UTF16Selection, Window, px,
 };
 
-use crate::terminal::TerminalView;
+use crate::terminal::{PaintedGrid, TerminalView};
 
 pub fn key_bytes(key: &Keystroke, mode: TermMode) -> Option<Vec<u8>> {
     let modifiers = key.modifiers;
@@ -119,66 +117,88 @@ fn replace_preedit(text: &mut String, range: Option<Range<usize>>, replacement: 
     text.replace_range(start..end, replacement);
 }
 
-impl TerminalView {
-    fn selection_point<T>(&self, position: Point<Pixels>, terminal: &Term<T>) -> (GridPoint, Side) {
+impl PaintedGrid {
+    fn selection_point(
+        self,
+        position: Point<Pixels>,
+        resize_revision: u64,
+        display_offset: usize,
+    ) -> Option<(GridPoint, Side)> {
+        if self.resize_revision != resize_revision || self.display_offset != display_offset {
+            return None;
+        }
+        let dimensions = self.size.dimensions();
         let offset = position - self.bounds.origin;
-        let column = (offset.x / self.cell_size.width).max(0.);
-        let row = (offset.y / self.cell_size.height).floor() as i32;
-        let row = row.clamp(0, terminal.screen_lines() as i32 - 1);
+        let column = (offset.x / px(self.size.cell_width())).max(0.);
+        let row = (offset.y / px(self.size.cell_height())).floor() as i32;
+        let row = row.clamp(0, dimensions.lines as i32 - 1);
         let point = GridPoint::new(
-            Line(row - terminal.grid().display_offset() as i32),
-            Column((column.floor() as usize).min(terminal.columns() - 1)),
+            Line(row - self.display_offset as i32),
+            Column((column.floor() as usize).min(dimensions.columns - 1)),
         );
-        let side = if offset.x < px(0.) {
-            Side::Left
-        } else if column >= terminal.columns() as f32 || column.fract() >= 0.5 {
+        let side = if column >= dimensions.columns as f32 || column.fract() >= 0.5 {
             Side::Right
         } else {
             Side::Left
         };
-        (point, side)
+        Some((point, side))
     }
+}
 
+impl TerminalView {
     pub fn start_selection(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) {
-        if !self.bounds.contains(&event.position) {
+        let Some(painted) = self.painted_grid.filter(|grid| grid.bounds.contains(&event.position))
+        else {
             return;
-        }
+        };
         let Some(session) = &self.session else {
             return;
         };
-        let mut terminal = match session.terminal() {
-            Ok(terminal) => terminal,
+        let mut screen = match session.screen() {
+            Ok(screen) => screen,
             Err(error) => {
                 self.input_error = Some(error.to_string());
                 cx.notify();
                 return;
             },
         };
-        let (point, side) = self.selection_point(event.position, &terminal);
+        let Some((point, side)) = painted.selection_point(
+            event.position,
+            screen.resize_revision(),
+            screen.terminal().grid().display_offset(),
+        ) else {
+            return;
+        };
         let kind = match event.click_count {
             2 => SelectionType::Semantic,
             3.. => SelectionType::Lines,
             _ => SelectionType::Simple,
         };
-        terminal.selection = Some(Selection::new(kind, point, side));
+        screen.terminal_mut().selection = Some(Selection::new(kind, point, side));
         self.selecting = true;
         cx.notify();
     }
 
     pub fn update_selection(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
-        let Some(session) = &self.session else {
+        let (Some(session), Some(painted)) = (&self.session, self.painted_grid) else {
             return;
         };
-        let mut terminal = match session.terminal() {
-            Ok(terminal) => terminal,
+        let mut screen = match session.screen() {
+            Ok(screen) => screen,
             Err(error) => {
                 self.input_error = Some(error.to_string());
                 cx.notify();
                 return;
             },
         };
-        let (point, side) = self.selection_point(position, &terminal);
-        if let Some(selection) = &mut terminal.selection {
+        let Some((point, side)) = painted.selection_point(
+            position,
+            screen.resize_revision(),
+            screen.terminal().grid().display_offset(),
+        ) else {
+            return;
+        };
+        if let Some(selection) = &mut screen.terminal_mut().selection {
             selection.update(point, side);
             cx.notify();
         }
@@ -188,8 +208,8 @@ impl TerminalView {
         let Some(session) = &self.session else {
             return;
         };
-        let text = match session.terminal() {
-            Ok(terminal) => terminal.selection_to_string(),
+        let text = match session.screen() {
+            Ok(screen) => screen.terminal().selection_to_string(),
             Err(error) => {
                 crate::error::report("复制终端文本失败", &error, window, cx);
                 return;
@@ -287,7 +307,7 @@ impl EntityInputHandler for TerminalView {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        Some(self.cursor_bounds)
+        self.cursor_bounds
     }
 
     fn character_index_for_point(

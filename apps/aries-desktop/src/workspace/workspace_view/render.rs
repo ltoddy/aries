@@ -83,8 +83,10 @@ impl Render for WorkspaceView {
                 this.new_terminal(window, cx);
             }))
             .on_action(cx.listener(|this, _: &CloseTerminal, window, cx| {
-                if this.terminal_visible {
-                    this.close_terminal(this.active_terminal, window, cx);
+                if this.terminal_visible
+                    && let Some(id) = this.active_terminal
+                {
+                    this.close_terminal(id, window, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &PreviousTerminal, window, cx| {

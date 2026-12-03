@@ -52,7 +52,7 @@ impl SessionView {
                         )
                     });
                 });
-            } else if matches!(&event, Event::Disconnected(_))
+            } else if event.is_disconnect()
                 && self.management.is_locked()
                 && let Some(id) = self.active_session_id().cloned()
                 && let Some(host) = self.tab_host()

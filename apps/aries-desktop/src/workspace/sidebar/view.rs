@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use agent_client_protocol::v1::schema::{SessionId, SessionInfo};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, Selectable, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -12,6 +12,7 @@ use crate::workspace::session::ExecutionState;
 use crate::workspace::session::model::SessionList;
 use crate::workspace::settings::SettingsButton;
 use crate::workspace::settings::palette::Palette;
+use crate::workspace::sidebar::footer::SidebarFooter;
 use crate::workspace::sidebar::list::SessionListView;
 use crate::workspace::sidebar::motion::SidebarMotion;
 use crate::workspace::{SessionView, WorkspaceView};
@@ -111,26 +112,17 @@ impl Sidebar {
         window: &mut Window,
         cx: &mut Context<SessionView>,
     ) -> impl IntoElement {
+        let host = tab_host.as_ref().and_then(WeakEntity::upgrade);
+        let owner_id = cx.entity_id();
         let new_enabled = !owner.management().is_pending()
-            && tab_host
+            && host
                 .as_ref()
-                .and_then(|host| host.upgrade())
-                .and_then(|host| {
-                    host.read(cx).active_view().map(|view| view.read(cx).can_start_new_chat())
-                })
-                .unwrap_or_else(|| owner.can_start_new_chat());
-        let settings_selected = tab_host
-            .as_ref()
-            .and_then(|host| host.upgrade())
-            .is_some_and(|host| host.read(cx).is_settings_visible());
-        let usage_selected = tab_host
-            .as_ref()
-            .and_then(|host| host.upgrade())
-            .is_some_and(|host| host.read(cx).is_usage_visible());
-        let extensions_selected = tab_host
-            .as_ref()
-            .and_then(|host| host.upgrade())
-            .is_some_and(|host| host.read(cx).is_extensions_visible());
+                .and_then(|host| host.read(cx).active_view())
+                .filter(|view| view.entity_id() != owner_id)
+                .map_or_else(
+                    || owner.can_start_new_chat(),
+                    |view| view.read(cx).can_start_new_chat(),
+                );
         div()
             .id("sidebar")
             .w_full()
@@ -162,85 +154,13 @@ impl Sidebar {
             )
             .child(SessionListView::new(self, owner).render_sessions(p, window, cx))
             .when(!owner.uses_sidebar_tab_host(), |sidebar| {
-                sidebar.child(Self::render_footer(
-                    tab_host,
-                    p,
-                    settings_selected,
-                    usage_selected,
-                    extensions_selected,
-                    cx,
-                ))
+                let footer = if let Some(host) = host {
+                    host.read(cx).sidebar_footer(host.downgrade(), p)
+                } else {
+                    SidebarFooter::new(p, SettingsButton::new(None, p, false))
+                };
+                sidebar.child(footer)
             })
-    }
-
-    pub fn render_footer(
-        tab_host: Option<WeakEntity<WorkspaceView>>,
-        p: Palette,
-        settings_selected: bool,
-        usage_selected: bool,
-        extensions_selected: bool,
-        cx: &mut App,
-    ) -> Div {
-        let usage_host = tab_host.clone();
-        let extensions_host = tab_host.clone();
-        div()
-            .flex_shrink_0()
-            .px_2()
-            .py_2()
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(SettingsButton::new(tab_host, p, settings_selected))
-            .child(
-                Button::new("open-extensions")
-                    .ghost()
-                    .small()
-                    .icon(Icon::new(IconName::Bot).size(rems(0.9375)))
-                    .tooltip("Agent 扩展")
-                    .accessibility_label("打开 Agent 扩展")
-                    .selected(extensions_selected)
-                    .bg(if extensions_selected {
-                        cx.theme().sidebar_accent
-                    } else {
-                        cx.theme().transparent
-                    })
-                    .text_color(if extensions_selected { p.foreground() } else { p.muted() })
-                    .disabled(extensions_host.is_none())
-                    .on_click(move |_, window, cx| {
-                        if let Some(host) = extensions_host.clone() {
-                            window.defer(cx, move |window, cx| {
-                                let _ = host.update(cx, |host, cx| {
-                                    host.open_extensions(window, cx);
-                                });
-                            });
-                        }
-                    }),
-            )
-            .child(
-                Button::new("open-usage")
-                    .ghost()
-                    .small()
-                    .icon(Icon::new(IconName::ChartNoAxesColumn).size(rems(0.9375)))
-                    .tooltip("统计")
-                    .accessibility_label("打开统计")
-                    .selected(usage_selected)
-                    .bg(if usage_selected {
-                        cx.theme().sidebar_accent
-                    } else {
-                        cx.theme().transparent
-                    })
-                    .text_color(if usage_selected { p.foreground() } else { p.muted() })
-                    .disabled(usage_host.is_none())
-                    .on_click(move |_, window, cx| {
-                        if let Some(host) = usage_host.clone() {
-                            window.defer(cx, move |window, cx| {
-                                let _ = host.update(cx, |host, cx| {
-                                    host.open_usage(window, cx);
-                                });
-                            });
-                        }
-                    }),
-            )
     }
 
     pub fn sync_sidebar_rows(

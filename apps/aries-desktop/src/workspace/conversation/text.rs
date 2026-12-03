@@ -4,12 +4,15 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::motion::{self, Transition};
 use gpui_kit::base::text::CodeBlock;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
+use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::copy::{copy_button, copy_id};
 use crate::workspace::SessionView;
 use crate::workspace::files::OpenFile;
+use crate::workspace::settings::typography;
 
 pub fn single_line(text: impl AsRef<str>) -> String {
     text.as_ref().split_whitespace().collect::<Vec<_>>().join(" ")
@@ -63,7 +66,27 @@ impl RenderOnce for DisclosureChevron {
     }
 }
 
-pub fn code_block_actions(
+pub fn transcript_markdown(
+    view: TextView,
+    namespace: impl std::fmt::Display + Send + Sync + 'static,
+    session: Option<WeakEntity<SessionView>>,
+    code_color: Option<Hsla>,
+) -> TextView {
+    typography::style_markdown(view)
+        .selectable(true)
+        .scrollable(false)
+        .when_some(session, |view, session| view.on_link_click(link_handler(session)))
+        .w_full()
+        .code_block_actions(move |code_block, _, cx| {
+            code_block_actions(
+                &namespace,
+                code_block,
+                code_color.unwrap_or_else(|| cx.theme().muted_foreground),
+            )
+        })
+}
+
+fn code_block_actions(
     namespace: impl std::fmt::Display,
     code_block: &CodeBlock,
     muted: Hsla,
@@ -81,7 +104,7 @@ pub fn code_block_actions(
         .into_any_element()
 }
 
-pub fn link_handler(
+fn link_handler(
     session: WeakEntity<SessionView>,
 ) -> impl Fn(&SharedString, &ClickEvent, &mut Window, &mut App) + Send + Sync + 'static {
     move |url, event, window, cx| {

@@ -73,14 +73,11 @@ pub fn hide_main(window: &mut Window) -> Result<(), PetError> {
     self::macos::hide_main(window)
 }
 
-pub fn show_main(window: &mut Window) -> Result<(), PetError> {
+pub fn show_main(window: &mut Window) {
     #[cfg(target_os = "macos")]
-    {
-        self::macos::show_main(window)
+    match self::macos::show_main(window) {
+        Ok(()) => return,
+        Err(error) => tracing::debug!(%error, "无法恢复主窗口"),
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        window.activate_window();
-        Ok(())
-    }
+    window.activate_window();
 }

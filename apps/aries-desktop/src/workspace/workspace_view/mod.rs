@@ -11,7 +11,7 @@ use aries_init::GlobalContext;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::GlobalState;
 use gpui_kit::base::actions::Confirm;
-use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants};
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dialog::{Dialog, DialogClose, DialogEntrance, DialogFooter};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
 use gpui_kit::component::spinner::Spinner;
@@ -40,6 +40,7 @@ use crate::{
     ToggleTerminal,
 };
 
+mod closable_tab;
 mod file_operations;
 mod file_tabs;
 mod fps_counter;
@@ -292,7 +293,7 @@ pub struct WorkspaceView {
     fps_counter: Entity<FpsCounter>,
     focus_handle: FocusHandle,
     terminals: Vec<Entity<TerminalView>>,
-    active_terminal: usize,
+    active_terminal: Option<EntityId>,
     terminal_visible: bool,
     terminal_zoomed: bool,
     terminal_layout: Entity<ResizableState>,
@@ -324,10 +325,8 @@ impl WorkspaceView {
         let cwd = cwd.into();
         let host = cx.weak_entity();
         let root_dir = context.root_dir();
-        let preferences_path = Some(root_dir.join("desktop-settings.json"));
         let backups_dir = root_dir.join("diff-backups");
-        let settings =
-            cx.new(|cx| SettingsState::new(preferences_path, root_dir, runtime, host, window, cx));
+        let settings = cx.new(|cx| SettingsState::new(root_dir, runtime, host, window, cx));
         let sidebar = Self::create_chat_view(
             &cwd,
             &agent,
@@ -406,7 +405,7 @@ impl WorkspaceView {
             fps_counter: cx.new(|cx| FpsCounter::new(window, cx)),
             focus_handle,
             terminals: Vec::new(),
-            active_terminal: 0,
+            active_terminal: None,
             terminal_visible: false,
             terminal_zoomed: false,
             terminal_layout: cx.new(|_| ResizableState::default()),

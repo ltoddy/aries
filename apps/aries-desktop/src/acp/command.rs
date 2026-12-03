@@ -19,3 +19,13 @@ pub enum Command {
     Prompt { session_id: SessionId, content: Vec<ContentBlock> },
     Cancel,
 }
+
+impl Command {
+    pub fn prompt(session_id: SessionId, content: Vec<ContentBlock>) -> Self {
+        Self::Prompt { session_id, content }
+    }
+
+    pub fn cancel() -> Self {
+        Self::Cancel
+    }
+}

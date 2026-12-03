@@ -3,6 +3,7 @@ mod error;
 mod native;
 mod position;
 mod sprites;
+mod status_card;
 mod view;
 #[cfg(target_os = "linux")]
 mod x11;

@@ -115,7 +115,8 @@ impl Composer {
         available: bool,
         has_session: bool,
         p: Palette,
-        cx: &mut Context<SessionView>,
+        cx: &App,
+        on_select: impl Fn(&str, &mut Window, &mut App) + 'static,
     ) -> Option<AnyElement> {
         let candidates = self.command_candidates(commands, available, cx)?;
         let empty = if !has_session {
@@ -125,18 +126,9 @@ impl Composer {
         } else {
             "没有匹配的命令"
         };
-        let view = cx.weak_entity();
         Some(
-            CommandMenu::from_commands(
-                &self.command_menu,
-                candidates,
-                empty,
-                p,
-                move |name, window, cx| {
-                    let _ = view.update(cx, |this, cx| this.select_command(name, window, cx));
-                },
-            )
-            .into_any_element(),
+            CommandMenu::from_commands(&self.command_menu, candidates, empty, p, on_select)
+                .into_any_element(),
         )
     }
 }

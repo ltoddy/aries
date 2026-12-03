@@ -33,6 +33,7 @@ pub enum SessionRenderMode {
     Main,
 }
 
+mod composer;
 pub mod management;
 mod plan;
 mod system_prompt;

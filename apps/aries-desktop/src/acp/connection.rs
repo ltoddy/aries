@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use std::ops::ControlFlow;
 use std::sync::Arc;
+use std::time::Duration;
 
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{AgentCapabilities, SessionArchiveFilter};
@@ -13,7 +14,7 @@ use crate::acp::handlers::{
     terminal_output, wait_for_terminal_exit,
 };
 use crate::acp::requests::{
-    delete_sessions, initialize, list_sessions, load_session, new_session, prompt,
+    RequestError, delete_sessions, initialize, list_sessions, load_session, new_session, prompt,
     session_management, set_session_config_option,
 };
 use crate::acp::terminal::Terminals;
@@ -139,7 +140,11 @@ impl AgentConnection {
         }
     }
 
-    async fn run(&self, mut pending: VecDeque<Command>) -> Result<(), Error> {
+    async fn run(
+        &self,
+        mut pending: VecDeque<Command>,
+        stop_timeout: Duration,
+    ) -> Result<(), Error> {
         loop {
             let command = match pending.pop_front() {
                 Some(command) => command,
@@ -175,9 +180,15 @@ impl AgentConnection {
                     let _ = self.events.send(Event::SessionLoaded { session_id, result }).await;
                 },
                 Command::Prompt { session_id, content } => {
-                    match prompt::request(self, session_id, content).await {
+                    match prompt::request(self, session_id, content, stop_timeout).await {
                         Ok(ControlFlow::Break(())) => break,
                         Ok(ControlFlow::Continue(())) => {},
+                        Err(RequestError::CancellationTimeout) => {
+                            self.commands.close();
+                            self.emit(Event::stop_timed_out()).await;
+                            self.events.close();
+                            break;
+                        },
                         Err(error) => self.emit(Event::Finished(Err(error.into()))).await,
                     }
                 },
@@ -323,7 +334,7 @@ pub async fn connect(
                 capabilities.session_capabilities.clone(),
             )).await;
             AgentConnection::new(client, commands, events, cancel, capabilities)
-                .run(pending).await
+                .run(pending, Duration::from_secs(10)).await
         })
         .await
 }

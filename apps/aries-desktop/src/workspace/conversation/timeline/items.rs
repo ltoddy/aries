@@ -188,16 +188,12 @@ impl Timeline {
                     || compaction
                         .is_some_and(|state| matches!(&state.error, MaybeUndefined::Value(_))))
                 .then(|| {
-                    TextView::new(&markdown)
-                        .map(typography::style_markdown)
-                        .selectable(true)
-                        .scrollable(false)
-                        .on_link_click(link_handler(cx.weak_entity()))
-                        .w_full()
-                        .code_block_actions(move |code_block, _window, _cx| {
-                            code_block_actions(format!("message:{index}"), code_block, p.muted())
-                        })
-                        .into_any_element()
+                    transcript_markdown(
+                        TextView::new(&markdown),
+                        format!("message:{index}"),
+                        Some(cx.weak_entity()),
+                        Some(p.muted()),
+                    )
                 }),
             )
             .children(message.updates().iter().enumerate().filter_map(

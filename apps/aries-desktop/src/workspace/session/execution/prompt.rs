@@ -52,7 +52,7 @@ impl Execution {
         let sent = self
             .bridge
             .as_ref()
-            .is_some_and(|bridge| bridge.send(Command::Prompt { session_id, content }).is_ok());
+            .is_some_and(|bridge| bridge.send(Command::prompt(session_id, content)).is_ok());
         if !sent {
             self.apply_event(
                 ui,
@@ -179,7 +179,7 @@ impl Execution {
         }
         self.dismiss_permissions();
         self.with_prompt_queue(PromptQueue::pause);
-        if self.bridge.as_ref().is_some_and(|bridge| bridge.send(Command::Cancel).is_ok()) {
+        if self.bridge.as_ref().is_some_and(|bridge| bridge.send(Command::cancel()).is_ok()) {
             self.stopping = true;
         } else {
             self.apply_event(ui, Event::Disconnected("连接已关闭，请新建对话".into()), window, cx);

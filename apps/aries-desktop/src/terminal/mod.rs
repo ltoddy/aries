@@ -1,6 +1,7 @@
 mod input;
 mod paint;
 mod session;
+mod status;
 
 use std::path::PathBuf;
 
@@ -10,18 +11,36 @@ use alacritty_terminal::term::TermMode;
 use alacritty_terminal::vte::ansi::{ClearMode, Handler};
 use gpui_kit::base::GlobalState;
 use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Bounds, Context, FocusHandle, Focusable, Keystroke, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Subscription, Task, Window, canvas, div, px, size,
+    MouseMoveEvent, MouseUpEvent, Pixels, Subscription, Task, Window, canvas, div, px,
 };
 
 gpui_kit::actions!(terminal, [ClearTerminal, CopyTerminal, PasteTerminal]);
 
 pub use self::session::Status;
-use self::session::{Dimensions, Session, StartError, WriteError};
+use self::session::{Dimensions, GridSize, Session, StartError, WriteError};
 use crate::workspace::settings::typography;
+
+#[derive(Clone, Copy)]
+struct PaintedGrid {
+    bounds: Bounds<Pixels>,
+    size: GridSize,
+    resize_revision: u64,
+    display_offset: usize,
+}
+
+impl PaintedGrid {
+    fn new(
+        bounds: Bounds<Pixels>,
+        size: GridSize,
+        resize_revision: u64,
+        display_offset: usize,
+    ) -> Self {
+        Self { bounds, size, resize_revision, display_offset }
+    }
+}
 
 pub struct TerminalView {
     directory: PathBuf,
@@ -32,10 +51,9 @@ pub struct TerminalView {
     _task: Task<()>,
     _quit_subscription: Subscription,
     _keystroke_subscription: Subscription,
-    dimensions: Dimensions,
-    cell_size: gpui_kit::Size<Pixels>,
-    bounds: Bounds<Pixels>,
-    cursor_bounds: Bounds<Pixels>,
+    measured_grid: GridSize,
+    painted_grid: Option<PaintedGrid>,
+    cursor_bounds: Option<Bounds<Pixels>>,
     preedit: String,
     preedit_selection: std::ops::Range<usize>,
     input_error: Option<String>,
@@ -83,7 +101,6 @@ impl TerminalView {
                 entity.update(cx, |this, cx| this.key_down(&event.keystroke, cx));
             }
         });
-        let dimensions = Dimensions::new(80, 24);
         let mut view = Self {
             directory,
             focus_handle: cx.focus_handle().tab_stop(true),
@@ -93,10 +110,9 @@ impl TerminalView {
             _task: task,
             _quit_subscription: quit_subscription,
             _keystroke_subscription: keystroke_subscription,
-            dimensions,
-            cell_size: size(px(8.), px(18.)),
-            bounds: Bounds::default(),
-            cursor_bounds: Bounds::default(),
+            measured_grid: GridSize::new(Dimensions::new(80, 24), 8., 18., 18. / 1.4),
+            painted_grid: None,
+            cursor_bounds: None,
             preedit: String::new(),
             preedit_selection: 0..0,
             input_error: None,
@@ -136,6 +152,8 @@ impl TerminalView {
 
     pub fn restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.session.take();
+        self.painted_grid = None;
+        self.cursor_bounds = None;
         self.preedit.clear();
         self.preedit_selection = 0..0;
         self.input_error = None;
@@ -153,13 +171,14 @@ impl TerminalView {
         let Some(session) = &self.session else {
             return;
         };
-        let mut terminal = match session.terminal() {
-            Ok(terminal) => terminal,
+        let mut screen = match session.screen() {
+            Ok(screen) => screen,
             Err(error) => {
                 crate::error::report("清理终端显示失败", &error, window, cx);
                 return;
             },
         };
+        let terminal = screen.terminal_mut();
         terminal.scroll_display(Scroll::Bottom);
         if !terminal.mode().contains(TermMode::ALT_SCREEN) {
             let lines = terminal.screen_lines();
@@ -187,7 +206,12 @@ impl TerminalView {
 
     fn paste_text(&mut self, text: &str, cx: &mut Context<Self>) -> Result<(), WriteError> {
         let session = self.session.as_ref().ok_or_else(WriteError::not_running)?;
-        let bracketed = session.terminal()?.mode().contains(TermMode::BRACKETED_PASTE);
+        let bracketed = session
+            .screen()
+            .map_err(WriteError::from)?
+            .terminal()
+            .mode()
+            .contains(TermMode::BRACKETED_PASTE);
         let text = text.replace('\0', "");
         let bytes = if bracketed {
             format!("\x1b[200~{}\x1b[201~", text.replace('\x1b', "")).into_bytes()
@@ -199,7 +223,7 @@ impl TerminalView {
 
     fn start(&mut self) -> Result<(), StartError> {
         self.status = Status::starting();
-        match Session::start(&self.directory, self.dimensions, self.notifications.clone()) {
+        match Session::start(&self.directory, self.measured_grid, self.notifications.clone()) {
             Ok(session) => {
                 self.session = Some(session);
                 Ok(())
@@ -218,7 +242,8 @@ impl TerminalView {
         let result = (|| {
             let session = self.session.as_ref().ok_or_else(WriteError::not_running)?;
             session.write(bytes)?;
-            let mut terminal = session.terminal()?;
+            let mut screen = session.screen().map_err(WriteError::from)?;
+            let terminal = screen.terminal_mut();
             terminal.selection = None;
             terminal.scroll_display(Scroll::Bottom);
             self.selecting = false;
@@ -236,7 +261,7 @@ impl TerminalView {
         let mode = self
             .session
             .as_ref()
-            .and_then(|session| session.terminal().ok().map(|terminal| *terminal.mode()))
+            .and_then(|session| session.screen().ok().map(|screen| *screen.terminal().mode()))
             .unwrap_or(TermMode::empty());
         if let Some(bytes) = self::input::key_bytes(key, mode) {
             let _ = self.send(bytes, cx);
@@ -247,26 +272,23 @@ impl TerminalView {
     fn measure(&mut self, bounds: Bounds<Pixels>, window: &Window) {
         let font_size = typography::code_size_in_window(window);
         let cell_width = self::paint::cell_width(window, font_size);
-        self.bounds = bounds;
-        let cell_size = size(cell_width, font_size * 1.4);
-        let metrics_changed = self.cell_size != cell_size;
-        self.cell_size = cell_size;
+        let cell_height = font_size * 1.4;
         let dimensions = Dimensions::new(
             ((bounds.size.width / cell_width).floor() as usize).clamp(2, 1000),
-            ((bounds.size.height / self.cell_size.height).floor() as usize).clamp(1, 1000),
+            ((bounds.size.height / cell_height).floor() as usize).clamp(1, 1000),
         );
-        if dimensions != self.dimensions || metrics_changed {
-            if let Some(session) = &self.session {
-                match session.resize(
-                    dimensions,
-                    f32::from(cell_width).ceil() as u16,
-                    f32::from(self.cell_size.height).ceil() as u16,
-                ) {
-                    Ok(()) => self.dimensions = dimensions,
-                    Err(error) => self.input_error = Some(error.to_string()),
-                }
-            } else {
-                self.dimensions = dimensions;
+        let measured = GridSize::new(
+            dimensions,
+            f32::from(cell_width),
+            f32::from(cell_height),
+            f32::from(font_size),
+        );
+        if self.measured_grid != measured {
+            self.measured_grid = measured;
+            if let Some(session) = &self.session
+                && let Err(error) = session.resize(measured)
+            {
+                self.input_error = Some(error.to_string());
             }
         }
     }
@@ -282,16 +304,11 @@ impl Render for TerminalView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let entity = cx.entity();
         let paint_entity = entity.clone();
-        let status = self.status();
-        let message = match &status {
-            Status::Starting => Some("正在启动 shell…".to_owned()),
-            Status::Running => self.input_error.clone(),
-            Status::Exited { code, signal } => Some(signal.as_ref().map_or_else(
-                || format!("Shell 已退出（{code}）"),
-                |signal| format!("Shell 已退出：{signal}"),
-            )),
-            Status::Failed(error) => Some(format!("终端启动或运行失败：{error}")),
-        };
+        let status = self::status::render(
+            self.status(),
+            self.input_error.as_deref(),
+            cx.listener(|this, _, window, cx| this.restart(window, cx)),
+        );
         div()
             .id("terminal-view")
             .key_context("Terminal")
@@ -326,46 +343,25 @@ impl Render for TerminalView {
                 if event.modifiers.platform {
                     return;
                 }
-                let delta =
-                    event.delta.pixel_delta(this.cell_size.height).y / this.cell_size.height;
+                let Some(painted) = this.painted_grid else {
+                    return;
+                };
+                let cell_height = px(painted.size.cell_height());
+                let delta = event.delta.pixel_delta(cell_height).y / cell_height;
                 this.scroll_remainder += delta;
                 let lines = this.scroll_remainder.trunc() as i32;
                 this.scroll_remainder -= lines as f32;
                 if lines != 0 {
                     if let Some(session) = &this.session
-                        && let Ok(mut terminal) = session.terminal()
+                        && let Ok(mut screen) = session.screen()
                     {
-                        terminal.scroll_display(Scroll::Delta(lines));
+                        screen.terminal_mut().scroll_display(Scroll::Delta(lines));
                     }
                     cx.notify();
                 }
                 cx.stop_propagation();
             }))
-            .when_some(message, |view, message| {
-                view.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .px_2()
-                        .py_1()
-                        .text_sm()
-                        .child(div().flex_1().min_w_0().child(message))
-                        .when(
-                            matches!(status, Status::Exited { .. } | Status::Failed(_)),
-                            |view| {
-                                view.child(
-                                    Button::new("restart-terminal")
-                                        .ghost()
-                                        .label("重启 shell")
-                                        .on_click(cx.listener(|this, _, window, cx| {
-                                            this.restart(window, cx)
-                                        })),
-                                )
-                            },
-                        ),
-                )
-            })
+            .children(status)
             .child(
                 canvas(
                     move |bounds, window, cx| {

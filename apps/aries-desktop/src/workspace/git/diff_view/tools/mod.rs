@@ -1,14 +1,6 @@
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use thiserror::Error;
-
-use crate::error::{details, log, report};
-use crate::workspace::git::diff_operations::GitOperationError;
-use crate::workspace::git::diff_patch::{ChangeBlock, PatchError};
-use crate::workspace::git::error::RepositoryError;
-
-type Result<T> = std::result::Result<T, ToolError>;
-use git2::Repository;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants};
 use gpui_kit::component::diff::{DiffDecoration, DiffLinePosition, DiffLineRange, DiffSide};
@@ -17,17 +9,21 @@ use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, WindowExt};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use thiserror::Error;
 
+use crate::error::{details, log, report};
 use crate::workspace::git::diff_operations::{DiffAction, DiffRequest, DiscardBackup};
 use crate::workspace::git::diff_patch::{
-    DiffPatch, LineEndpoint, LineSelection, PatchScope, SourceSide,
+    ChangeBlock, DiffPatch, LineEndpoint, LineSelection, PatchError, PatchScope, SourceSide,
 };
-use crate::workspace::git::diff_view::GitDiffView;
+use crate::workspace::git::diff_view::{DiffTarget, GitDiffView};
 use crate::workspace::git::repository::ChangeGroup;
 
 mod render;
 mod search;
 mod selection;
+
+type Result<T> = std::result::Result<T, ToolError>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ToolScope {
@@ -57,6 +53,8 @@ impl ToolScope {
 
 #[derive(Clone)]
 pub struct ToolSnapshot {
+    directory: PathBuf,
+    target: Option<DiffTarget>,
     revision: u64,
     patch: Arc<String>,
     range: Option<DiffLineRange>,
@@ -68,6 +66,8 @@ pub struct ToolSnapshot {
 impl ToolSnapshot {
     fn new(view: &GitDiffView) -> Self {
         Self {
+            directory: view.directory.clone(),
+            target: view.target.clone(),
             revision: view.revision,
             patch: view.patch.clone(),
             range: view.selection_snapshot.clone(),
@@ -89,9 +89,39 @@ impl ToolSnapshot {
         }]
     }
 
-    fn is_current(&self, view: &GitDiffView) -> bool {
-        self.revision == view.revision && Arc::ptr_eq(&self.patch, &view.patch)
+    pub fn is_current(&self, view: &GitDiffView) -> bool {
+        self.resolve(&view.directory, view.target.as_ref(), view.revision, &view.patch, || ())
+            .is_some()
     }
+
+    fn resolve<T>(
+        &self,
+        directory: &Path,
+        target: Option<&DiffTarget>,
+        revision: u64,
+        patch: &Arc<String>,
+        resolve: impl FnOnce() -> T,
+    ) -> Option<T> {
+        resolve_tool_snapshot(
+            (&self.directory, self.target.as_ref(), self.revision, &self.patch),
+            (directory, target, revision, patch),
+            resolve,
+        )
+    }
+}
+
+type ToolIdentity<'a, Target> = (&'a Path, Option<&'a Target>, u64, &'a Arc<String>);
+
+fn resolve_tool_snapshot<Target: PartialEq, T>(
+    (directory, target, revision, patch): ToolIdentity<'_, Target>,
+    (current_directory, current_target, current_revision, current_patch): ToolIdentity<'_, Target>,
+    resolve: impl FnOnce() -> T,
+) -> Option<T> {
+    (directory == current_directory
+        && target == current_target
+        && revision == current_revision
+        && Arc::ptr_eq(patch, current_patch))
+    .then(resolve)
 }
 
 impl GitDiffView {
@@ -147,25 +177,7 @@ impl GitDiffView {
         self.backup_task = Some(cx.spawn_in(window, async move |view, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move {
-                    let repository = Repository::discover(&directory).map_err(|source| {
-                        RepositoryError::git("discovering backup repository", &directory, source)
-                    })?;
-                    let root = std::fs::canonicalize(
-                        repository.workdir().ok_or_else(GitOperationError::no_workdir)?,
-                    )
-                    .map_err(GitOperationError::resolving_repository_workdir)?;
-                    let mut backups = Vec::new();
-                    let mut errors = Vec::new();
-                    for entry in DiscardBackup::entries(&backups_dir)? {
-                        match entry {
-                            Ok(backup) if backup.root() == root => backups.push(backup),
-                            Ok(_) => {},
-                            Err(error) => errors.push(error),
-                        }
-                    }
-                    Ok::<_, GitOperationError>((backups, errors))
-                })
+                .spawn(async move { DiscardBackup::entries(&backups_dir, &directory) })
                 .await;
             let _ = view.update_in(cx, |this, window, cx| {
                 if this.revision != revision {

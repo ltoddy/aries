@@ -212,66 +212,82 @@ impl RenderOnce for Attachment {
             )
         });
         let AttachmentText { label, name, subtitle, details } = text;
-        let preview = match image {
-            Some(image) => img(image)
+        let preview = image.map_or_else(
+            || Icon::new(icon).size_6().into_any_element(),
+            |image| thumbnail(image, cx, move || Icon::new(icon).size_6().into_any_element()),
+        );
+        attachment_card(
+            id,
+            div()
                 .size_10()
-                .rounded(cx.theme().radius)
-                .object_fit(ObjectFit::Contain)
-                .with_fallback(move || Icon::new(icon).size_6().into_any_element())
-                .into_any_element(),
-            None => Icon::new(icon).size_6().into_any_element(),
-        };
-        div()
-            .id(id)
-            .aria_label(label)
-            .w(rems(15.))
-            .max_w_full()
-            .min_w_0()
-            .px_2()
-            .py_1()
-            .rounded(cx.theme().radius)
-            .bg(p.bubble())
-            .flex()
-            .items_center()
-            .gap_2()
-            .tooltip(move |window, cx| {
-                let details = details.clone();
-                Tooltip::element(move |_, _| {
-                    div().max_w(rems(30.)).whitespace_normal().child(details.clone())
-                })
-                .build(window, cx)
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(p.muted())
+                .child(preview),
+            attachment_name(SelectableText::new("attachment-name", name))
+                .font_weight(FontWeight::MEDIUM),
+            attachment_subtitle(p)
+                .mt_1()
+                .truncate()
+                .child(SelectableText::new("attachment-subtitle", subtitle)),
+            p,
+            cx,
+        )
+        .aria_label(label)
+        .w(rems(15.))
+        .px_2()
+        .py_1()
+        .tooltip(move |window, cx| {
+            let details = details.clone();
+            Tooltip::element(move |_, _| {
+                div().max_w(rems(30.)).whitespace_normal().child(details.clone())
             })
-            .child(
-                div()
-                    .size_10()
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_color(p.muted())
-                    .child(preview),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .truncate()
-                            .text_sm()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(SelectableText::new("attachment-name", name)),
-                    )
-                    .child(
-                        div()
-                            .mt_1()
-                            .truncate()
-                            .text_xs()
-                            .text_color(p.muted())
-                            .child(SelectableText::new("attachment-subtitle", subtitle)),
-                    ),
-            )
-            .children(open)
-            .into_any_element()
+            .build(window, cx)
+        })
+        .children(open)
     }
+}
+
+pub fn attachment_card(
+    id: impl Into<ElementId>,
+    preview: impl IntoElement,
+    name: impl IntoElement,
+    subtitle: impl IntoElement,
+    p: Palette,
+    cx: &App,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .max_w_full()
+        .min_w_0()
+        .rounded(cx.theme().radius)
+        .bg(p.bubble())
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(preview)
+        .child(div().flex_1().min_w_0().child(name).child(subtitle))
+}
+
+pub fn attachment_name(name: impl IntoElement) -> Div {
+    div().truncate().text_sm().child(name)
+}
+
+pub fn attachment_subtitle(p: Palette) -> Div {
+    div().text_xs().text_color(p.muted())
+}
+
+pub fn thumbnail(
+    image: Arc<Image>,
+    cx: &App,
+    fallback: impl Fn() -> AnyElement + 'static,
+) -> AnyElement {
+    img(image)
+        .size_10()
+        .rounded(cx.theme().radius)
+        .object_fit(ObjectFit::Contain)
+        .with_fallback(fallback)
+        .into_any_element()
 }

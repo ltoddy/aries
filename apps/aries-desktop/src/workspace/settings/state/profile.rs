@@ -1,8 +1,7 @@
-use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use aries_settings::{Setting, SettingError, SettingLoader};
+use aries_settings::{SettingError, SettingLoader};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size};
@@ -12,6 +11,7 @@ use tokio::runtime::Handle;
 use tokio::sync::Mutex;
 
 use crate::workspace::UserAvatar;
+use crate::workspace::settings::load_shared_setting;
 
 pub struct ProfileSettings {
     loader: Arc<Mutex<SettingLoader>>,
@@ -194,13 +194,7 @@ async fn persist_nickname(
     nickname: String,
 ) -> Result<(), SettingError> {
     let loader = loader.lock().await;
-    let mut setting = match loader.load().await {
-        Ok(setting) => setting,
-        Err(SettingError::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
-            Setting::default()
-        },
-        Err(error) => return Err(error),
-    };
+    let mut setting = load_shared_setting(&loader).await?;
     setting.set_nickname(nickname);
     loader.save(&setting).await
 }

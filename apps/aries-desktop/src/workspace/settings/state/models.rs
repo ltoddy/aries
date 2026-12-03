@@ -1,4 +1,3 @@
-use std::io::ErrorKind;
 use std::sync::Arc;
 
 use aries_settings::{ModelConfig, Setting, SettingError, SettingLoader};
@@ -12,6 +11,7 @@ use tokio::runtime::Handle;
 use tokio::sync::Mutex;
 
 use crate::model_form::ModelForm;
+use crate::workspace::settings::load_shared_setting;
 
 pub struct ModelSettings {
     loader: Arc<Mutex<SettingLoader>>,
@@ -136,14 +136,29 @@ fn ensure_unchanged(
 }
 
 async fn load_setting(loader: &SettingLoader) -> Result<Setting, String> {
-    match loader.load().await {
-        Ok(setting) => Ok(setting),
-        Err(SettingError::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
-            Ok(Setting::default())
-        },
-        Err(SettingError::JsonParse { .. }) => Ok(Setting::default()),
-        Err(_) => Err("无法读取模型配置。请检查配置文件是否可读后重试。".to_owned()),
+    load_shared_setting(loader).await.map_err(|error| {
+        match error {
+            SettingError::JsonParse { .. } => "模型配置文件格式无效。请修复文件后重试。",
+            _ => "无法读取模型配置。请检查配置文件是否可读后重试。",
+        }
+        .to_owned()
+    })
+}
+
+async fn persist_model_change(
+    loader: &Mutex<SettingLoader>,
+    change: ModelChange,
+) -> Result<(Setting, Result<&'static str, &'static str>), String> {
+    let loader = loader.lock().await;
+    let mut setting = load_setting(&loader).await?;
+    let feedback = change.apply(&mut setting);
+    if feedback.is_ok() {
+        loader
+            .save(&setting)
+            .await
+            .map_err(|_| "无法保存模型配置。请检查配置文件是否可写后重试。".to_owned())?;
     }
+    Ok((setting, feedback))
 }
 
 impl ModelSettings {
@@ -180,7 +195,7 @@ impl ModelSettings {
                     Ok(setting) => this.setting = Some(setting),
                     Err(message) => {
                         this.setting = None;
-                        this.feedback = Some(Err(message.into()));
+                        this.feedback = Some(Err(SharedString::from(message)));
                     },
                 }
                 cx.notify();
@@ -306,18 +321,7 @@ impl ModelSettings {
         self.feedback = None;
         cx.notify();
         let loader = self.loader.clone();
-        let save = self.runtime.spawn(async move {
-            let loader = loader.lock().await;
-            let mut setting = load_setting(&loader).await?;
-            let feedback = change.apply(&mut setting);
-            if feedback.is_ok() {
-                loader
-                    .save(&setting)
-                    .await
-                    .map_err(|_| "无法保存模型配置。请检查配置文件是否可写后重试。".to_owned())?;
-            }
-            Ok((setting, feedback))
-        });
+        let save = self.runtime.spawn(async move { persist_model_change(&loader, change).await });
         cx.spawn_in(window, async move |view, cx| {
             let result = save.await.unwrap_or_else(|_| Err("无法完成保存，请重试。".to_owned()));
             let _ = view.update_in(cx, |this, window, cx| {
@@ -337,7 +341,7 @@ impl ModelSettings {
                         }
                         feedback.map_err(SharedString::from)
                     },
-                    Err(message) => Err(message.into()),
+                    Err(message) => Err(SharedString::from(message)),
                 });
                 cx.notify();
             });
