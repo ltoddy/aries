@@ -1,10 +1,11 @@
 use std::io::ErrorKind;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use aries_settings::{Setting, SettingError, SettingLoader};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme, Disableable};
+use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tokio::runtime::Handle;
@@ -18,6 +19,9 @@ pub struct ProfileSettings {
     nickname: Entity<InputState>,
     saving: bool,
     save_failed: bool,
+    avatar_path: PathBuf,
+    uploading_avatar: bool,
+    avatar_error: Option<&'static str>,
     _input_events: Subscription,
 }
 
@@ -25,6 +29,7 @@ impl ProfileSettings {
     pub fn new(
         loader: Arc<Mutex<SettingLoader>>,
         runtime: Handle,
+        avatar_path: impl Into<PathBuf>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -46,6 +51,9 @@ impl ProfileSettings {
             nickname,
             saving: false,
             save_failed: false,
+            avatar_path: avatar_path.into(),
+            uploading_avatar: false,
+            avatar_error: None,
             _input_events: input_events,
         }
     }
@@ -80,12 +88,104 @@ impl ProfileSettings {
                 if success {
                     this.nickname
                         .update(cx, |input, cx| input.set_value(nickname.clone(), window, cx));
-                    cx.set_global(UserAvatar::new(nickname));
+                    cx.update_default_global::<UserAvatar, _>(|avatar, _| {
+                        avatar.set_nickname(nickname);
+                    });
                 }
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    fn upload_avatar(&mut self, cx: &mut Context<Self>) {
+        if self.uploading_avatar {
+            return;
+        }
+        let selection = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("选择头像图片".into()),
+        });
+        let destination = self.avatar_path.clone();
+        self.uploading_avatar = true;
+        self.avatar_error = None;
+        cx.notify();
+        cx.spawn(async move |view, cx| {
+            let result = match selection.await {
+                Ok(Ok(paths)) => {
+                    if let Some(source) = paths.and_then(|paths| paths.into_iter().next()) {
+                        cx.background_spawn(async move { UserAvatar::save(source, destination) })
+                            .await
+                            .map(Some)
+                            .map_err(|error| {
+                                tracing::warn!(%error, "无法保存头像");
+                                "无法保存头像。请选择有效的图片，或检查工作区目录权限。"
+                            })
+                    } else {
+                        Ok(None)
+                    }
+                },
+                _ => Err("无法打开文件选择器，请重试。"),
+            };
+            let _ = view.update(cx, |this, cx| {
+                this.uploading_avatar = false;
+                match result {
+                    Ok(Some(image)) => {
+                        cx.update_default_global::<UserAvatar, _>(|avatar, _| {
+                            avatar.set_image(image);
+                        });
+                    },
+                    Ok(None) => {},
+                    Err(message) => this.avatar_error = Some(message),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn render_avatar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("头像"))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_3()
+                    .rounded(cx.theme().radius_tokens().lg)
+                    .bg(cx.theme().group_box)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .child(
+                                cx.try_global::<UserAvatar>()
+                                    .map_or_else(
+                                        || UserAvatar::default().element(),
+                                        UserAvatar::element,
+                                    )
+                                    .with_size(Size::Medium),
+                            )
+                            .child(
+                                Button::new("upload-avatar")
+                                    .outline()
+                                    .label("上传头像…")
+                                    .disabled(self.uploading_avatar)
+                                    .loading(self.uploading_avatar)
+                                    .on_click(cx.listener(|this, _, _, cx| this.upload_avatar(cx))),
+                            ),
+                    )
+                    .when_some(self.avatar_error, |form, message| {
+                        form.child(div().text_color(cx.theme().danger).child(message))
+                    }),
+            )
     }
 }
 
@@ -107,6 +207,17 @@ async fn persist_nickname(
 
 impl Render for ProfileSettings {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(self.render_avatar(cx))
+            .child(self.render_nickname(cx))
+    }
+}
+
+impl ProfileSettings {
+    fn render_nickname(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let value = self.nickname.read(cx).value();
         let saving = self.saving;
         div()

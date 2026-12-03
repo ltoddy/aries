@@ -8,7 +8,6 @@ use std::time::Duration;
 use agent_client_protocol::AcpAgentConfig;
 use agent_client_protocol::v1::schema::{SessionId, SessionInfo};
 use aries_init::GlobalContext;
-use aries_settings::SettingLoader;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::GlobalState;
 use gpui_kit::base::actions::Confirm;
@@ -327,9 +326,8 @@ impl WorkspaceView {
         let root_dir = context.root_dir();
         let preferences_path = Some(root_dir.join("desktop-settings.json"));
         let backups_dir = root_dir.join("diff-backups");
-        let loader = SettingLoader::new(root_dir);
         let settings =
-            cx.new(|cx| SettingsState::new(preferences_path, loader, runtime, host, window, cx));
+            cx.new(|cx| SettingsState::new(preferences_path, root_dir, runtime, host, window, cx));
         let sidebar = Self::create_chat_view(
             &cwd,
             &agent,
