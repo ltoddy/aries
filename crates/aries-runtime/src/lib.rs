@@ -42,9 +42,6 @@ pub fn create_model(config: &ModelConfig) -> Result<Model<OpenAiWire>, session::
     let model = config.model().to_owned();
 
     let config = match config {
-        ModelConfig::Azure(c) => openai::OpenAIConfig::with_key(&openai::wire::AZURE, &c.api_key)
-            .with_base_url(&c.azure_endpoint)
-            .with_api_version(&c.api_version),
         ModelConfig::Deepseek(c) => {
             openai::OpenAIConfig::with_key(&openai::wire::DEEPSEEK, &c.api_key)
                 .with_base_url(&c.base_url)

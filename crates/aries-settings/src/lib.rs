@@ -4,4 +4,4 @@ mod setting;
 
 pub use crate::error::SettingError;
 pub use crate::loader::SettingLoader;
-pub use crate::setting::{Azure, Deepseek, ModelConfig, OpenAI, Provider, Setting};
+pub use crate::setting::{Deepseek, ModelConfig, OpenAI, Provider, Setting};
