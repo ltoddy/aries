@@ -111,9 +111,9 @@ impl SetupView {
         if nickname.is_empty() {
             return Err("请输入昵称。");
         }
-        let (alias, config) = self.model_form.draft(cx)?;
+        let config = self.model_form.draft(cx)?;
         let mut setting = Setting::new(Some(nickname.to_owned()));
-        setting.add_model(alias, config);
+        setting.add_model(config);
         Ok(setting)
     }
 
@@ -172,8 +172,8 @@ impl Render for SetupView {
         let model_form = self.model_form.render(
             self.saving,
             cx,
-            cx.listener(|view, ix, _, cx| {
-                view.model_form.set_provider(*ix);
+            cx.listener(|view, ix, window, cx| {
+                view.model_form.set_provider(*ix, window, cx);
                 view.error = None;
                 cx.notify();
             }),
