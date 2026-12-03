@@ -15,23 +15,25 @@ pub async fn execute(_: DefaultModelArgs, gctx: GlobalContext) -> Result<()> {
     let loader = SettingLoader::new(gctx.root_dir());
     let mut setting = loader.load().await.map_err(Error::load_setting)?;
 
-    let aliases = setting.aliases();
-    if aliases.is_empty() {
+    let models: Vec<_> = setting.models().collect();
+    if models.is_empty() {
         println!("No models configured yet.");
         return Ok(());
     }
 
     let theme = ColorfulTheme::default();
-    let alias = &aliases[Select::with_theme(&theme)
-        .with_prompt("alias")
-        .items(&aliases)
+    let index = Select::with_theme(&theme)
+        .with_prompt("model")
+        .items(models.iter().map(|model| model.unique_key()))
         .default(0)
         .interact()
-        .map_err(Error::dialog)?];
-
-    setting.activate(alias).map_err(Error::setting)?;
-    println!("Model `{alias}` set as the default.");
+        .map_err(Error::dialog)?;
+    let selected = models[index];
+    let provider = selected.provider.clone();
+    let model = selected.model.clone();
+    let active = setting.activate(&provider, &model).map_err(Error::setting)?;
     loader.save(&setting).await.map_err(Error::setting)?;
+    println!("Model `{}` set as the default.", active.unique_key());
 
     Ok(())
 }

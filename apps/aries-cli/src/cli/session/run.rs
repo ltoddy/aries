@@ -34,8 +34,8 @@ pub async fn execute(gctx: GlobalContext) -> Result<()> {
     let model_config = setting.active_model().map_err(Error::setting)?;
     let nickname = setting.nickname();
     welcome::welcome(
-        model_config.provider().as_str(),
-        model_config.model(),
+        model_config.provider.as_str(),
+        &model_config.model,
         session.id(),
         nickname,
         current_dir,

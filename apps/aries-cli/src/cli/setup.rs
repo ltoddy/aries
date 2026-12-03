@@ -27,8 +27,8 @@ pub async fn load_or_setup(gctx: &GlobalContext) -> Result<Setting> {
 }
 
 async fn configure(loader: &SettingLoader, mut setting: Setting) -> Result<Setting> {
-    let (alias, model) = prompt_model().map_err(Error::dialog)?;
-    setting.add_model(alias, model);
+    let model = prompt_model().map_err(Error::dialog)?;
+    setting.add_model(model);
     loader.save(&setting).await.map_err(Error::setting)?;
 
     let file_path = loader.file_path();
@@ -36,65 +36,41 @@ async fn configure(loader: &SettingLoader, mut setting: Setting) -> Result<Setti
     Ok(setting)
 }
 
-fn prompt_model() -> Result<(String, ModelConfig), dialoguer::Error> {
+fn prompt_model() -> Result<ModelConfig, dialoguer::Error> {
     println!("Welcome to Aries! Let's set up your AI model configuration.");
     let theme = ColorfulTheme::default();
 
-    let providers = [Provider::DeepSeek, Provider::OpenAI];
-    let items = providers.iter().map(|p| p.to_string()).collect::<Vec<_>>();
-    let provider = &providers
-        [Select::with_theme(&theme).with_prompt("provider").items(&items).default(0).interact()?];
-
-    let (alias, model) = match provider {
-        Provider::DeepSeek => {
-            let base_url = Input::<String>::with_theme(&theme)
-                .with_prompt("base url")
-                .allow_empty(false)
-                .default(String::from("https://api.deepseek.com"))
-                .interact_text()?;
-
-            let api_key = Input::<String>::with_theme(&theme)
-                .with_prompt("api key")
+    let choice = Select::with_theme(&theme)
+        .with_prompt("provider")
+        .items(["deepseek", "openai", "OpenAI-compatible"])
+        .default(0)
+        .interact()?;
+    let (provider, default_url) = match choice {
+        0 => (Provider::DeepSeek, Some("https://api.deepseek.com")),
+        1 => (Provider::OpenAI, Some("https://api.openai.com/v1")),
+        _ => {
+            let name = Input::<String>::with_theme(&theme)
+                .with_prompt("provider name")
                 .allow_empty(false)
                 .interact_text()?;
-
-            let model = Input::<String>::with_theme(&theme)
-                .with_prompt("model name")
-                .allow_empty(false)
-                .interact_text()?;
-
-            let alias = Input::<String>::with_theme(&theme)
-                .with_prompt("alias")
-                .allow_empty(false)
-                .interact_text()?;
-
-            (alias, ModelConfig::deepseek(model, api_key, base_url))
-        },
-        Provider::OpenAI => {
-            let base_url = Input::<String>::with_theme(&theme)
-                .with_prompt("base url")
-                .allow_empty(false)
-                .default(String::from("https://api.openai.com/v1"))
-                .interact_text()?;
-
-            let api_key = Input::<String>::with_theme(&theme)
-                .with_prompt("api key")
-                .allow_empty(false)
-                .interact_text()?;
-
-            let model = Input::<String>::with_theme(&theme)
-                .with_prompt("model name")
-                .allow_empty(false)
-                .interact_text()?;
-
-            let alias = Input::<String>::with_theme(&theme)
-                .with_prompt("alias")
-                .allow_empty(false)
-                .interact_text()?;
-
-            (alias, ModelConfig::openai(model, api_key, base_url))
+            (Provider::OpenAICompatible(name), None)
         },
     };
 
-    Ok((alias, model))
+    let mut url_input =
+        Input::<String>::with_theme(&theme).with_prompt("base url").allow_empty(false);
+    if let Some(url) = default_url {
+        url_input = url_input.default(url.to_owned());
+    }
+    let base_url = url_input.interact_text()?;
+    let api_key = Input::<String>::with_theme(&theme)
+        .with_prompt("api key")
+        .allow_empty(false)
+        .interact_text()?;
+    let model = Input::<String>::with_theme(&theme)
+        .with_prompt("model name")
+        .allow_empty(false)
+        .interact_text()?;
+
+    Ok(ModelConfig::new(provider, model, api_key, base_url))
 }

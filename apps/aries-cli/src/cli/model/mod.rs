@@ -3,9 +3,6 @@ pub mod default;
 pub mod list;
 pub mod rm;
 
-use std::borrow::Cow;
-use std::io::{self, Write};
-
 use aries_settings::Setting;
 use clap::Subcommand;
 
@@ -27,31 +24,17 @@ pub enum ModelCommand {
 }
 
 fn print_models(setting: &Setting) {
-    let _ = write_models(io::stdout().lock(), setting);
-}
+    let active = setting.active_key();
+    let header = "Provider";
+    let width = setting
+        .models()
+        .map(|model| model.provider.as_str().chars().count())
+        .fold(header.len(), usize::max);
 
-fn write_models(mut output: impl Write, setting: &Setting) -> io::Result<()> {
-    let active_alias = setting.active_alias();
-    let (alias_header, provider_header) = ("Alias", "Provider");
-    let (mut alias_width, mut provider_width) = (alias_header.len(), provider_header.len());
-    let models = setting.models();
-    let mut rows = Vec::with_capacity(models.len());
-
-    for (alias, model) in models {
-        let label = if active_alias == Some(alias) {
-            Cow::from(format!("{alias} (default)"))
-        } else {
-            Cow::from(alias)
-        };
-        let provider = model.provider().as_str();
-        alias_width = alias_width.max(label.chars().count());
-        provider_width = provider_width.max(provider.len());
-        rows.push((label, provider, model.model()));
+    println!("{header:<width$}  Model");
+    for model in setting.models() {
+        let provider = model.provider.as_str();
+        let marker = if active == Some(model.key()) { " (default)" } else { "" };
+        println!("{provider:<width$}  {}{marker}", model.model);
     }
-
-    writeln!(output, "{alias_header:<alias_width$}  {provider_header:<provider_width$}  Model")?;
-    for (alias, provider, model) in rows {
-        writeln!(output, "{alias:<alias_width$}  {provider:<provider_width$}  {model}")?;
-    }
-    Ok(())
 }
