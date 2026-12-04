@@ -148,6 +148,8 @@ fn launch(
     runtime: Handle,
     setup: Option<Setup>,
 ) {
+    #[cfg(target_os = "macos")]
+    crate::sensevoice::installation::Installation::init(context.root_dir(), &runtime, cx);
     Ipc::init(&runtime, &context, cx);
     crate::keymap::init(cx);
     #[cfg(target_os = "macos")]

@@ -92,6 +92,9 @@ impl SessionView {
             }
         });
         let avatar = cx.observe_global::<UserAvatar>(|_, cx| cx.notify());
+        #[cfg(target_os = "macos")]
+        let dictation =
+            cx.observe_global::<crate::sensevoice::installation::Installation>(|_, cx| cx.notify());
         let escape = cx.observe_keystrokes(|this, event, _, cx| {
             if event.keystroke.key == "escape" {
                 this.cancel_session_deletion(cx);
@@ -116,7 +119,14 @@ impl SessionView {
             render_mode: SessionRenderMode::Full,
             tab_session_request: None,
             tab_new_request: false,
-            _subscriptions: vec![changes, quit, avatar, escape],
+            _subscriptions: vec![
+                changes,
+                quit,
+                avatar,
+                escape,
+                #[cfg(target_os = "macos")]
+                dictation,
+            ],
         }
     }
     fn coordinate<R>(

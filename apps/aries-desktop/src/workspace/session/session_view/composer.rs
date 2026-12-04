@@ -11,6 +11,9 @@ use crate::workspace::session::session_view::SessionView;
 use crate::workspace::settings::SendKey;
 use crate::workspace::settings::palette::Palette;
 
+#[cfg(target_os = "macos")]
+mod dictation;
+
 impl SessionView {
     pub fn render_composer(&self, p: Palette, window: &Window, cx: &mut Context<Self>) -> Div {
         let conversation = self.execution.conversation();
@@ -87,6 +90,12 @@ impl SessionView {
             cx.listener(|this, _, window, cx| this.send(window, cx)),
             cx.listener(|this, _, window, cx| this.choose_attachments(window, cx)),
         );
+        #[cfg(target_os = "macos")]
+        let buttons = match self.execution.session_id() {
+            Some(id) if self.commands_available() => buttons
+                .with_dictation(dictation::DictationButton::new(cx.weak_entity(), id.clone())),
+            _ => buttons,
+        };
         let buttons = if busy {
             buttons.with_stop(stopping, cx.listener(|this, _, window, cx| this.stop(window, cx)))
         } else {
