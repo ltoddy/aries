@@ -1,0 +1,167 @@
+use std::fmt::Write;
+use std::fs;
+use std::io::{self, BufRead, BufReader, Read};
+use std::path::{Path, PathBuf};
+
+use hf_hub::progress::{DownloadEvent, ProgressEvent, ProgressHandler};
+use hf_hub::{HFClient, HFError, HFRepository, RepoTypeModel};
+use sha2::{Digest, Sha256};
+use thiserror::Error;
+use tokio::sync::watch;
+
+const FILE_NAME: &str = "SenseVoiceSmall-Q8_0.gguf";
+const REVISION: &str = "4a08b8e900b38a977e32eb08d5d0697d6e72ba04";
+const SHA256: &str = "6c759ee4c9748c9b3f7a5a60ca74f0f7e685fb9d45d1378fce7cfd62f59adf29";
+const MODEL_BYTES: u64 = 252_684_608;
+const BUFFER_BYTES: usize = 256 * 1024;
+
+#[derive(Debug, Error)]
+pub enum ModelError {
+    #[error("无法访问 SenseVoice 模型文件 {}：{source}", path.display())]
+    Io { path: PathBuf, source: io::Error },
+    #[error("SenseVoice 模型下载失败：{source}")]
+    Hub { source: Box<HFError> },
+    #[error("SenseVoice 模型大小或 SHA-256 校验失败，请重新下载")]
+    Integrity,
+    #[error("无法完成模型校验：{0}")]
+    Worker(tokio::task::JoinError),
+}
+
+impl ModelError {
+    fn io(path: &Path, source: io::Error) -> Self {
+        Self::Io { path: path.to_owned(), source }
+    }
+
+    fn hub(source: HFError) -> Self {
+        Self::Hub { source: Box::new(source) }
+    }
+}
+
+pub async fn installed(root_dir: impl AsRef<Path>) -> Result<Option<PathBuf>, ModelError> {
+    let root_dir = root_dir.as_ref();
+    verified(model_dir(root_dir).join(FILE_NAME)).await
+}
+
+fn model_dir(root_dir: &Path) -> PathBuf {
+    root_dir.join("sensevoice")
+}
+
+fn repository() -> Result<HFRepository<RepoTypeModel>, ModelError> {
+    let client = HFClient::new().map_err(ModelError::hub)?;
+    Ok(client.model("handy-computer", "SenseVoiceSmall-gguf"))
+}
+
+async fn cached(repo: &HFRepository<RepoTypeModel>) -> Result<Option<PathBuf>, ModelError> {
+    match repo
+        .download_file()
+        .filename(FILE_NAME)
+        .revision(REVISION)
+        .local_files_only(true)
+        .send()
+        .await
+    {
+        Ok(path) => verified(path).await,
+        Err(HFError::LocalEntryNotFound { .. } | HFError::EntryNotFound { .. }) => Ok(None),
+        Err(error) => Err(ModelError::hub(error)),
+    }
+}
+
+async fn verified(path: PathBuf) -> Result<Option<PathBuf>, ModelError> {
+    tokio::task::spawn_blocking(move || Ok(valid(&path)?.then_some(path)))
+        .await
+        .map_err(ModelError::Worker)?
+}
+
+fn valid(path: &Path) -> Result<bool, ModelError> {
+    match check_local(path) {
+        Ok(valid) => Ok(valid),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(ModelError::io(path, error)),
+    }
+}
+
+fn check_local(path: &Path) -> io::Result<bool> {
+    let metadata = fs::metadata(path)?;
+    if !metadata.is_file() || metadata.len() != MODEL_BYTES {
+        return Ok(false);
+    }
+
+    let file = fs::File::open(path)?;
+    let mut reader = BufReader::with_capacity(BUFFER_BYTES, file.take(MODEL_BYTES + 1));
+    let mut digest = Sha256::new();
+    let mut bytes = 0;
+    loop {
+        let chunk = reader.fill_buf()?;
+        if chunk.is_empty() {
+            break;
+        }
+        let len = chunk.len();
+        digest.update(chunk);
+        bytes += len as u64;
+        reader.consume(len);
+    }
+    Ok(bytes == MODEL_BYTES && hex_digest(digest) == SHA256)
+}
+
+fn hex_digest(digest: Sha256) -> String {
+    let mut hex = String::with_capacity(SHA256.len());
+    for byte in digest.finalize() {
+        write!(hex, "{byte:02x}").expect("writing a digest to a String cannot fail");
+    }
+    hex
+}
+
+struct DownloadProgress(watch::Sender<u8>);
+
+impl ProgressHandler for DownloadProgress {
+    fn on_progress(&self, event: &ProgressEvent) {
+        let bytes = match event {
+            ProgressEvent::Download(DownloadEvent::AggregateProgress {
+                bytes_completed, ..
+            }) => *bytes_completed,
+            ProgressEvent::Download(DownloadEvent::Progress { files }) => {
+                let Some(file) = files.iter().find(|file| file.filename == FILE_NAME) else {
+                    return;
+                };
+                file.bytes_completed
+            },
+            _ => return,
+        };
+        let percent = (100 * bytes.min(MODEL_BYTES) / MODEL_BYTES).min(99) as u8;
+        self.0.send_if_modified(|old| {
+            if percent <= *old {
+                return false;
+            }
+            *old = percent;
+            true
+        });
+    }
+}
+
+pub async fn download(
+    root_dir: impl AsRef<Path>,
+    progress: watch::Sender<u8>,
+) -> Result<PathBuf, ModelError> {
+    let root_dir = root_dir.as_ref();
+    if let Some(path) = installed(root_dir).await? {
+        return Ok(path);
+    }
+    let dir = model_dir(root_dir);
+    tokio::fs::create_dir_all(&dir).await.map_err(|e| ModelError::io(&dir, e))?;
+    let repo = repository()?;
+    let path = if let Some(source) = cached(&repo).await? {
+        let path = dir.join(FILE_NAME);
+        tokio::fs::copy(source, &path).await.map_err(|e| ModelError::io(&path, e))?;
+        path
+    } else {
+        repo.download_file()
+            .filename(FILE_NAME)
+            .revision(REVISION)
+            .local_dir(dir)
+            .progress(DownloadProgress(progress))
+            .send()
+            .await
+            .map_err(ModelError::hub)?
+    };
+    verified(path).await?.ok_or(ModelError::Integrity)
+}

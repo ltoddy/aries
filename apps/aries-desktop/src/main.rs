@@ -6,6 +6,8 @@ mod keymap;
 mod model_form;
 mod panic;
 mod pet;
+#[cfg(target_os = "macos")]
+mod sensevoice;
 mod setup;
 mod startup;
 mod terminal;

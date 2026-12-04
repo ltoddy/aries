@@ -162,6 +162,7 @@ impl RenderOnce for PermissionPrompt {
 pub struct ComposerButtons {
     send: ClickHandler,
     pick_attachments: ClickHandler,
+    dictation: Option<AnyElement>,
     stop: Option<(bool, ClickHandler)>,
 }
 
@@ -170,7 +171,18 @@ impl ComposerButtons {
         send: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
         pick_attachments: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        Self { send: Box::new(send), pick_attachments: Box::new(pick_attachments), stop: None }
+        Self {
+            send: Box::new(send),
+            pick_attachments: Box::new(pick_attachments),
+            dictation: None,
+            stop: None,
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn with_dictation(mut self, button: impl IntoElement) -> Self {
+        self.dictation = Some(button.into_any_element());
+        self
     }
 
     pub fn with_stop(
@@ -320,6 +332,7 @@ impl RenderOnce for ComposerInput {
                             .disabled(!attachments_enabled)
                             .on_click(buttons.pick_attachments),
                     )
+                    .children(buttons.dictation)
                     .child(
                         Button::new("send")
                             .primary()
