@@ -16,6 +16,8 @@ impl Timeline {
         p: Palette,
         cx: &mut Context<SessionView>,
     ) -> AnyElement {
+        let has_user_anchors =
+            self.user_anchors.update(cx, |anchors, cx| anchors.sync(conversation, cx));
         if conversation.messages().is_empty() && conversation.error().is_none() && !loading {
             return EmptyTimeline { palette: p }.into_any_element();
         }
@@ -119,7 +121,7 @@ impl Timeline {
                     .h_full(),
                 ),
             )
-            .child(self.render_user_anchors(conversation, p, cx))
+            .when(has_user_anchors, |timeline| timeline.child(self.user_anchors.clone()))
             .child(self.render_scroll_controls(conversation, p, cx))
             .when(!self.list.is_following_tail(), |el| {
                 el.child(
@@ -208,73 +210,6 @@ impl Timeline {
                             })),
                     ),
             )
-            .into_any_element()
-    }
-
-    fn render_user_anchors(
-        &self,
-        conversation: &Conversation,
-        p: Palette,
-        cx: &mut Context<SessionView>,
-    ) -> AnyElement {
-        let timeline = self.list.clone();
-        let view = cx.weak_entity();
-        let anchors = conversation
-            .messages()
-            .iter()
-            .enumerate()
-            .filter(|(_, message)| matches!(message.role(), Role::User))
-            .map(|(index, message)| (index, message.text()));
-        if anchors.clone().next().is_none() {
-            return div().into_any_element();
-        }
-        div()
-            .id("user-anchors")
-            .absolute()
-            .left(rems(0.25))
-            .top_0()
-            .bottom_0()
-            .w_6()
-            .py_3()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_1()
-            .overflow_y_scroll()
-            .children(anchors.enumerate().map(|(anchor_index, (index, text))| {
-                let timeline = timeline.clone();
-                let view = view.clone();
-                let preview = text.chars().take(300).collect::<String>();
-                let group = SharedString::from(format!("user-anchor-{index}"));
-                Button::new(("user-anchor", index))
-                    .ghost()
-                    .small()
-                    .group(group.clone())
-                    .size_6()
-                    .p_0()
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .accessibility_label(text::jump_to_message(anchor_index + 1))
-                    .tooltip_show_delay(Duration::from_millis(250))
-                    .tooltip(text::jump_shortcut(
-                        preview,
-                        if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" },
-                    ))
-                    .on_click(move |_, _, cx| {
-                        timeline.scroll_to(ListOffset { item_ix: index, offset_in_item: px(0.) });
-                        let _ = view.update(cx, |_, cx| cx.notify());
-                    })
-                    .child(
-                        div()
-                            .w(rems(0.75))
-                            .h(rems(0.125))
-                            .rounded_full()
-                            .bg(p.border())
-                            .group_hover(group, |style| style.bg(p.foreground())),
-                    )
-            }))
             .into_any_element()
     }
 }
