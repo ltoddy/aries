@@ -3,13 +3,14 @@ use std::path::{Component, Path, PathBuf};
 
 use git2::{Delta, FileMode, Repository, Status, StatusOptions};
 
+use crate::i18n::tools as text;
 use crate::workspace::git::diff_operations::error::{GitOperationError, Result};
 use crate::workspace::git::diff_patch::PatchError;
 use crate::workspace::git::error::{GitIoError, RepositoryError};
 
 pub fn validate_patch_for_write(raw: &str) -> Result<()> {
     let diff = git2::Diff::from_buffer(raw.as_bytes())
-        .map_err(|source| PatchError::git("validating patch for write", source))?;
+        .map_err(|source| PatchError::git(text::validate_patch(), source))?;
     if diff.deltas().len() != 1 {
         return Err(GitOperationError::expected_one_file_patch());
     }
@@ -73,9 +74,8 @@ pub fn validate_target_for_index(
 
 fn validate_target_path(repository: &Repository, root: &Path, path: &Path) -> Result<()> {
     validate_relative_path(path)?;
-    let gitdir = fs::canonicalize(repository.path()).map_err(|source| {
-        GitIoError::new("resolving Git metadata directory", repository.path(), source)
-    })?;
+    let gitdir = fs::canonicalize(repository.path())
+        .map_err(|source| GitIoError::new(text::resolve_metadata(), repository.path(), source))?;
     let mut target = root.to_owned();
     for component in path.components() {
         target.push(component);
@@ -103,15 +103,15 @@ fn validate_target_path(repository: &Repository, root: &Path, path: &Path) -> Re
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
             Err(error) => {
                 return Err(error)
-                    .map_err(|source| GitIoError::new("checking target path", &target, source))
+                    .map_err(|source| GitIoError::new(text::check_target(), &target, source))
                     .map_err(GitOperationError::from);
             },
         }
     }
     let mut index = repository
         .index()
-        .map_err(|source| RepositoryError::git("opening Git index", root, source))?;
-    index.read(true).map_err(|source| RepositoryError::git("reading Git index", root, source))?;
+        .map_err(|source| RepositoryError::git(text::open_index(), root, source))?;
+    index.read(true).map_err(|source| RepositoryError::git(text::read_index(), root, source))?;
     for entry in index.iter() {
         let entry_path = Path::new(
             std::str::from_utf8(&entry.path).map_err(GitOperationError::index_path_is_not_utf8)?,
@@ -141,7 +141,7 @@ fn validate_target_status(
         .renames_index_to_workdir(true);
     let statuses = repository
         .statuses(Some(&mut options))
-        .map_err(|source| RepositoryError::git("reading target status", path, source))?;
+        .map_err(|source| RepositoryError::git(text::read_target_status(), path, source))?;
     for entry in statuses.iter() {
         if [entry.head_to_index(), entry.index_to_workdir()].into_iter().flatten().any(|delta| {
             delta.old_file().path() == Some(path) || delta.new_file().path() == Some(path)

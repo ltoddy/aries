@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use gpui_kit::{App, Global, SharedString};
+use gpui_kit::{App, Global};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
@@ -11,7 +11,7 @@ pub enum Status {
     Missing,
     Downloading(u8),
     Ready(PathBuf),
-    Failed(SharedString),
+    Failed(Box<dyn std::error::Error + Send + Sync>),
 }
 
 pub struct Installation {
@@ -34,8 +34,8 @@ impl Installation {
             let status = match check.await {
                 Ok(Ok(Some(path))) => Status::Ready(path),
                 Ok(Ok(None)) => Status::Missing,
-                Ok(Err(error)) => Status::Failed(error.to_string().into()),
-                Err(error) => Status::Failed(error.to_string().into()),
+                Ok(Err(error)) => Status::Failed(Box::new(error)),
+                Err(error) => Status::Failed(Box::new(error)),
             };
             cx.update(|cx| cx.global_mut::<Self>().status = status);
         })
@@ -61,8 +61,8 @@ impl Installation {
             }
             let status = match job.await {
                 Ok(Ok(path)) => Status::Ready(path),
-                Ok(Err(error)) => Status::Failed(error.to_string().into()),
-                Err(error) => Status::Failed(error.to_string().into()),
+                Ok(Err(error)) => Status::Failed(Box::new(error)),
+                Err(error) => Status::Failed(Box::new(error)),
             };
             cx.update(|cx| cx.global_mut::<Self>().status = status);
         })

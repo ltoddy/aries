@@ -2,6 +2,7 @@ use gpui_kit::component::dialog::Cancel;
 use gpui_kit::component::input::{Escape, Search};
 use gpui_kit::*;
 
+use crate::i18n::settings as text;
 use crate::terminal::{ClearTerminal, CopyTerminal, PasteTerminal};
 use crate::workspace::files::{
     ConfirmEntry, CopyFile, CopyRelativePath, DeleteEntry, FindEntry, FindFile, NextMatch,
@@ -129,82 +130,85 @@ pub fn init(cx: &mut App) {
 }
 
 pub fn groups(send_key: SendKey) -> Vec<(&'static str, Vec<(&'static str, String)>)> {
-    let mut sessions = vec![shortcut("关闭当前标签", &[CLOSE_TAB])];
+    let mut sessions = vec![shortcut(text::close_tab(), &[CLOSE_TAB])];
     if MACOS {
-        sessions.insert(0, shortcut("新建会话", &[NEW_SESSION]));
+        sessions.insert(0, shortcut(text::new_session(), &[NEW_SESSION]));
     }
-    sessions.push(shortcut("下一个标签", &[NEXT_TAB, NEXT_TAB_ALTERNATE]));
-    sessions.push(shortcut("上一个标签", &[PREVIOUS_TAB, PREVIOUS_TAB_ALTERNATE]));
-    sessions.push(shortcut("向右分屏", &[SPLIT_TAB_RIGHT]));
-    sessions.push(shortcut("向下分屏", &[SPLIT_TAB_DOWN]));
-    sessions.push(shortcut("下一条用户消息", &[NEXT_USER_MESSAGE]));
-    sessions.push(shortcut("上一条用户消息", &[PREVIOUS_USER_MESSAGE]));
+    sessions.push(shortcut(text::next_tab(), &[NEXT_TAB, NEXT_TAB_ALTERNATE]));
+    sessions.push(shortcut(text::previous_tab(), &[PREVIOUS_TAB, PREVIOUS_TAB_ALTERNATE]));
+    sessions.push(shortcut(text::split_right(), &[SPLIT_TAB_RIGHT]));
+    sessions.push(shortcut(text::split_down(), &[SPLIT_TAB_DOWN]));
+    sessions.push(shortcut(text::next_user_message(), &[NEXT_USER_MESSAGE]));
+    sessions.push(shortcut(text::previous_user_message(), &[PREVIOUS_USER_MESSAGE]));
 
     let mut panels = vec![
-        shortcut("显示 / 隐藏侧栏", &[TOGGLE_SIDEBAR]),
-        shortcut("显示会话列表", &[SHOW_SESSIONS_SIDEBAR]),
-        shortcut("显示文件树", &[SHOW_FILES_SIDEBAR]),
-        shortcut("显示 Git 变更", &[SHOW_GIT_SIDEBAR]),
+        shortcut(text::toggle_sidebar(), &[TOGGLE_SIDEBAR]),
+        shortcut(text::show_sessions(), &[SHOW_SESSIONS_SIDEBAR]),
+        shortcut(text::show_file_tree(), &[SHOW_FILES_SIDEBAR]),
+        shortcut(text::show_git(), &[SHOW_GIT_SIDEBAR]),
     ];
     if MACOS {
-        panels.insert(0, shortcut("显示 / 隐藏终端", &[TOGGLE_TERMINAL]));
-        panels.push(shortcut("打开设置", &[OPEN_SETTINGS]));
-        panels.push(shortcut("隐藏窗口", &[HIDE]));
+        panels.insert(0, shortcut(text::toggle_terminal(), &[TOGGLE_TERMINAL]));
+        panels.push(shortcut(text::open_settings(), &[OPEN_SETTINGS]));
+        panels.push(shortcut(text::hide_window(), &[HIDE]));
     }
-    panels.push(shortcut("打开 Aries", &[OPEN_WORKSPACE]));
-    panels.push(shortcut("退出应用", &[QUIT]));
+    panels.push(shortcut(text::open_aries(), &[OPEN_WORKSPACE]));
+    panels.push(shortcut(text::quit(), &[QUIT]));
 
     vec![
-        ("会话与标签", sessions),
-        ("面板与窗口", panels),
+        (text::sessions_tabs(), sessions),
+        (text::panels_windows(), panels),
         (
-            "输入与弹框",
+            text::input_dialogs(),
             vec![
-                ("发送消息", send_key.send_label().into()),
-                ("输入框换行", send_key.newline_label().into()),
-                ("关闭弹框 / 退出搜索", format_keystroke(ESCAPE)),
+                (text::send_message(), send_key.send_label().into()),
+                (text::insert_newline(), send_key.newline_label().into()),
+                (text::dismiss(), format_keystroke(ESCAPE)),
             ],
         ),
         (
-            "文件树",
+            text::file_tree(),
             vec![
-                shortcut("打开", &[CONFIRM]),
-                shortcut("重命名", &[RENAME]),
-                shortcut("删除", &[DELETE]),
-                shortcut("复制相对路径", &[COPY]),
-                shortcut("查找", &[FIND]),
-                shortcut("切换焦点", &[PREVIOUS_FOCUS]),
-                shortcut("退出查找", &[ESCAPE]),
+                shortcut(text::open(), &[CONFIRM]),
+                shortcut(text::rename(), &[RENAME]),
+                shortcut(text::delete(), &[DELETE]),
+                shortcut(text::copy_relative_path(), &[COPY]),
+                shortcut(text::find(), &[FIND]),
+                shortcut(text::switch_focus(), &[PREVIOUS_FOCUS]),
+                shortcut(text::exit_find(), &[ESCAPE]),
             ],
         ),
         (
-            "文件编辑器",
+            text::file_editor(),
             vec![
-                shortcut("保存", &[SAVE]),
-                shortcut("查找", &[FIND]),
-                shortcut("下一个匹配", &[NEXT_MATCH, NEXT_MATCH_ALTERNATE]),
-                shortcut("上一个匹配", &[PREVIOUS_MATCH, PREVIOUS_MATCH_ALTERNATE]),
-                shortcut("复制文件路径", &[COPY]),
-                shortcut("退出查找", &[ESCAPE]),
+                shortcut(text::save(), &[SAVE]),
+                shortcut(text::find(), &[FIND]),
+                shortcut(text::next_match(), &[NEXT_MATCH, NEXT_MATCH_ALTERNATE]),
+                shortcut(text::previous_match(), &[PREVIOUS_MATCH, PREVIOUS_MATCH_ALTERNATE]),
+                shortcut(text::copy_file_contents(), &[COPY]),
+                shortcut(text::exit_find(), &[ESCAPE]),
             ],
         ),
-        ("终端", terminal_shortcuts()),
-        ("Git 差异", vec![shortcut("查找", &[FIND]), shortcut("退出查找", &[ESCAPE])]),
-        ("技能编辑器", vec![shortcut("保存", &[SAVE])]),
+        (text::terminal(), terminal_shortcuts()),
+        (
+            text::git_diff(),
+            vec![shortcut(text::find(), &[FIND]), shortcut(text::exit_find(), &[ESCAPE])],
+        ),
+        (text::skill_editor(), vec![shortcut(text::save(), &[SAVE])]),
     ]
 }
 
 fn terminal_shortcuts() -> Vec<(&'static str, String)> {
     let mut shortcuts = Vec::new();
     if MACOS {
-        shortcuts.push(shortcut("新建终端", &[NEW_TERMINAL]));
-        shortcuts.push(shortcut("关闭终端", &[CLOSE_TERMINAL]));
-        shortcuts.push(shortcut("下一个终端", &[NEXT_TERMINAL]));
-        shortcuts.push(shortcut("上一个终端", &[PREVIOUS_TERMINAL]));
+        shortcuts.push(shortcut(text::new_terminal(), &[NEW_TERMINAL]));
+        shortcuts.push(shortcut(text::close_terminal(), &[CLOSE_TERMINAL]));
+        shortcuts.push(shortcut(text::next_terminal(), &[NEXT_TERMINAL]));
+        shortcuts.push(shortcut(text::previous_terminal(), &[PREVIOUS_TERMINAL]));
     }
-    shortcuts.push(shortcut("清屏", &[CLEAR_TERMINAL]));
-    shortcuts.push(shortcut("复制", &[COPY_TERMINAL]));
-    shortcuts.push(shortcut("粘贴", &[PASTE_TERMINAL]));
+    shortcuts.push(shortcut(text::clear_terminal(), &[CLEAR_TERMINAL]));
+    shortcuts.push(shortcut(text::copy(), &[COPY_TERMINAL]));
+    shortcuts.push(shortcut(text::paste(), &[PASTE_TERMINAL]));
     shortcuts
 }
 

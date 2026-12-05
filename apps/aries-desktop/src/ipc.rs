@@ -20,6 +20,7 @@ use tonic::transport::{Channel, Endpoint};
 use tonic::{Code, Request, Response, Status};
 
 use crate::error;
+use crate::i18n::app as text;
 
 const CONNECT_RETRY_DELAY: Duration = Duration::from_millis(50);
 const CONNECT_ATTEMPT_TIMEOUT: Duration = Duration::from_millis(500);
@@ -32,25 +33,25 @@ type Service = AriesServiceClient<Channel>;
 
 #[derive(Debug, Error)]
 pub enum IpcError {
-    #[error("无法连接本地 IPC 服务")]
+    #[error("{}", text::ipc_endpoint())]
     Endpoint { source: tonic::transport::Error },
-    #[error("本地 IPC 套接字路径不是有效的 UTF-8")]
+    #[error("{}", text::ipc_socket_path())]
     SocketPath,
-    #[error("本地 IPC 服务启动超时")]
+    #[error("{}", text::ipc_startup_timeout())]
     StartupTimeout,
-    #[error("本地 IPC 服务异常退出")]
+    #[error("{}", text::ipc_exit())]
     Server { source: ServeError },
-    #[error("本地 IPC 服务已停止")]
+    #[error("{}", text::ipc_stopped())]
     Stopped,
-    #[error("本地 IPC 服务不可用")]
+    #[error("{}", text::ipc_unavailable())]
     Unavailable { source: Arc<Self> },
-    #[error("本地 IPC 请求超时")]
+    #[error("{}", text::ipc_request_timeout())]
     RequestTimeout,
-    #[error("无法查询本地 IPC 服务的用量数据")]
+    #[error("{}", text::ipc_usage())]
     ListTokenUsages { source: tonic::Status },
-    #[error("无法查询本地 IPC 服务的当日用量数据")]
+    #[error("{}", text::ipc_today_usage())]
     GetTodayTokenUsage { source: tonic::Status },
-    #[error("无法查询本地 IPC 服务的会话系统提示词")]
+    #[error("{}", text::ipc_system_prompt())]
     GetSessionSystemPrompt { source: tonic::Status },
 }
 

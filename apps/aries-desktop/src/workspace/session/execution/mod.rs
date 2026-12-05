@@ -12,6 +12,7 @@ use gpui_kit::*;
 use thiserror::Error;
 
 use crate::acp::{Bridge, Command, DeletionReport, Event, Permission};
+use crate::i18n::session as text;
 use crate::workspace::conversation::Composer;
 use crate::workspace::conversation::draft::Draft;
 use crate::workspace::conversation::model::Conversation;
@@ -126,9 +127,9 @@ impl Execution {
         }
         ui.sidebar.list_mut().remove_sessions(&deleted);
         let notice = if failed.is_empty() {
-            format!("已删除 {} 个会话", deleted.len())
+            text::deleted(deleted.len())
         } else {
-            format!("已删除 {} 个，{} 个删除失败", deleted.len(), failed.len())
+            text::deletion_results(deleted.len(), failed.len())
         };
         let error = (!failed.is_empty()).then(|| {
             failed
@@ -143,7 +144,7 @@ impl Execution {
                         .map(str::to_owned)
                         .unwrap_or_else(|| id.to_string());
                     crate::error::log(&format!("无法删除会话 {title}"), error);
-                    format!("{title}：{}", crate::error::details(error))
+                    text::deletion_error(title, crate::error::details(error))
                 })
                 .collect::<Vec<_>>()
                 .join("\n")
@@ -306,14 +307,12 @@ impl Execution {
     ) -> bool {
         let changed = self.session_id != id
             || cwd.as_ref().is_some_and(|p| &self.cwd != p)
-            || title.as_ref().is_some_and(|t| self.conversation.title() != *t);
+            || self.conversation.title() != title.as_deref();
         self.session_id = id;
         if let Some(cwd) = cwd {
             self.cwd = cwd;
         }
-        if let Some(title) = title {
-            self.conversation.set_title(Some(title));
-        }
+        self.conversation.set_title(title);
         changed
     }
 
@@ -333,11 +332,11 @@ impl Execution {
 
 #[derive(Debug, Error)]
 enum SelectDirectoryError {
-    #[error("等待目录选择结果失败")]
+    #[error("{}", text::folder_selection_failed())]
     Wait { source: Box<dyn std::error::Error + Send + Sync> },
-    #[error("打开目录选择窗口失败")]
+    #[error("{}", text::folder_picker_failed())]
     Open { source: Box<dyn std::error::Error + Send + Sync> },
-    #[error("所选项目目录不可用")]
+    #[error("{}", text::project_unavailable())]
     Validate { source: ValidateDirectoryError },
 }
 
@@ -357,11 +356,11 @@ impl SelectDirectoryError {
 
 #[derive(Debug, Error)]
 enum ValidateDirectoryError {
-    #[error("无法解析目录 {}", path.display())]
+    #[error("{}", text::resolve_directory(path.display()))]
     Canonicalize { path: PathBuf, source: std::io::Error },
-    #[error("无法访问目录 {}", path.display())]
+    #[error("{}", text::access_directory(path.display()))]
     Metadata { path: PathBuf, source: std::io::Error },
-    #[error("请选择文件夹：{}", path.display())]
+    #[error("{}", text::not_directory(path.display()))]
     NotDirectory { path: PathBuf },
 }
 

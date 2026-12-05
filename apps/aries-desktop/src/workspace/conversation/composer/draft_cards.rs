@@ -5,6 +5,7 @@ use gpui_kit::component::{Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::conversation as text;
 use crate::workspace::conversation::attachment::{
     attachment_card, attachment_name, attachment_subtitle, thumbnail,
 };
@@ -34,7 +35,7 @@ impl Composer {
                 .gap_2()
                 .children(self.attachments.iter().map(|attachment| {
                     let id = attachment.id();
-                    let name = SharedString::from(attachment.name());
+                    let name = SharedString::from(attachment.display_name());
                     let icon = if attachment.mime_type().starts_with("image/") {
                         IconName::Image
                     } else if attachment.mime_type().starts_with("audio/") {
@@ -50,7 +51,7 @@ impl Composer {
                             .size_12()
                             .p_1()
                             .flex_shrink_0()
-                            .accessibility_label(format!("预览图片：{name}"))
+                            .accessibility_label(text::preview_image(&name))
                             .child(thumbnail(image, cx, move || Icon::new(icon).into_any_element()))
                             .on_click(preview(id))
                             .into_any_element(),
@@ -60,7 +61,7 @@ impl Composer {
                         .ghost()
                         .small()
                         .icon(IconName::X)
-                        .accessibility_label(format!("移除附件：{name}"))
+                        .accessibility_label(text::remove_attachment(&name))
                         .on_click(remove(id));
                     attachment_card(
                         ("draft-attachment", id),
@@ -78,7 +79,7 @@ impl Composer {
                                     Button::new(("preview-attachment", id))
                                         .ghost()
                                         .xsmall()
-                                        .label("预览…")
+                                        .label(text::preview())
                                         .on_click(preview(id)),
                                 )
                             }),
@@ -91,7 +92,9 @@ impl Composer {
                     .child(remove_button)
                 }))
                 .when(self.is_loading(), |row| {
-                    row.child(div().text_sm().text_color(p.muted()).child("正在添加附件…"))
+                    row.child(
+                        div().text_sm().text_color(p.muted()).child(text::adding_attachments()),
+                    )
                 })
                 .into_any_element(),
         )

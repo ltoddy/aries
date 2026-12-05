@@ -1,3 +1,4 @@
+use crate::i18n::session as text;
 use crate::workspace::session::session_view::*;
 
 impl SessionView {
@@ -32,20 +33,20 @@ impl SessionView {
         .into_iter()
         .flatten()
     }
-    pub fn sidebar_snapshot(&self) -> (Option<SessionId>, PathBuf, String) {
+    pub fn sidebar_snapshot(&self) -> (Option<SessionId>, PathBuf, Option<String>) {
         (
             self.active_session_id().cloned(),
             self.directory().to_owned(),
-            self.execution.conversation().title(),
+            self.execution.conversation().title().map(str::to_owned),
         )
     }
     pub fn sync_sidebar_active(
         &mut self,
-        snapshot: Option<(Option<SessionId>, PathBuf, String)>,
+        snapshot: Option<(Option<SessionId>, PathBuf, Option<String>)>,
         cx: &mut Context<Self>,
     ) {
         let (id, cwd, mut title) = match snapshot {
-            Some((id, cwd, title)) => (id, Some(cwd), Some(title)),
+            Some((id, cwd, title)) => (id, Some(cwd), title),
             None => (None, None, None),
         };
         if let Some(actual) = id.as_ref().and_then(|id| self.sidebar.list().confirmed_title(id)) {
@@ -126,25 +127,21 @@ impl SessionView {
         let count = ids.len();
         let anchor = format!("project-prune:{}", cwd.display());
         self.prepare_session_deletion(ids, anchor.clone(), cx);
-        let directory = cwd.file_name().unwrap_or(cwd.as_os_str()).to_string_lossy();
-        let title = format!("删除「{directory}」的旧会话？");
-        let description = format!(
-            "将删除项目 {} 中最后更新时间超过 {days} 天的 {count} 个会话，此操作无法撤销。",
-            cwd.display()
-        );
+        let cwd = cwd.to_owned();
         let view = cx.weak_entity();
         window.open_alert_dialog(cx, move |dialog, _, _| {
             let confirm_view = view.clone();
             let close_view = view.clone();
+            let directory = cwd.file_name().unwrap_or(cwd.as_os_str()).to_string_lossy();
             let confirm_anchor = anchor.clone();
             let close_anchor = anchor.clone();
             dialog
-                .title(title.clone())
-                .description(description.clone())
+                .title(text::prune_title(directory))
+                .description(text::prune_description(cwd.display(), days, count))
                 .confirm()
-                .ok_text("删除")
+                .ok_text(text::delete())
                 .ok_variant(ButtonVariant::Danger)
-                .cancel_text("取消")
+                .cancel_text(text::cancel())
                 .on_ok(move |_, _, cx| {
                     let _ = confirm_view.update(cx, |this, cx| {
                         if this

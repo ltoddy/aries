@@ -7,6 +7,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
 
+use crate::i18n::tools as text;
 use crate::workspace::files::EntryGitStatus;
 use crate::workspace::git::error::RepositoryError;
 use crate::workspace::git::index::IndexAction;
@@ -83,20 +84,20 @@ pub fn read_file_diff(
     context_lines: u32,
 ) -> Result<String, RepositoryError> {
     let repository = Repository::discover(cwd)
-        .map_err(|source| RepositoryError::git("discovering Git repository", cwd, source))?;
+        .map_err(|source| RepositoryError::git(text::discover_repo(), cwd, source))?;
     let diff = read_diff(&repository, group, context_lines)
-        .map_err(|source| RepositoryError::git("reading Git diff", cwd, source))?;
+        .map_err(|source| RepositoryError::git(text::read_diff(), cwd, source))?;
     let mut output = Vec::new();
     for (ix, delta) in diff.deltas().enumerate() {
         if delta.old_file().path() != Some(path) && delta.new_file().path() != Some(path) {
             continue;
         }
         let mut patch = Patch::from_diff(&diff, ix)
-            .map_err(|source| RepositoryError::git("reading Git patch", path, source))?
+            .map_err(|source| RepositoryError::git(text::read_patch(), path, source))?
             .ok_or_else(|| RepositoryError::patch_unavailable(path))?;
         let buffer = patch
             .to_buf()
-            .map_err(|source| RepositoryError::git("serializing Git patch", path, source))?;
+            .map_err(|source| RepositoryError::git(text::serialize_patch(), path, source))?;
         output.extend_from_slice(&buffer);
     }
     Ok(String::from_utf8_lossy(&output).into_owned())
@@ -201,8 +202,40 @@ impl ChangedFile {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+enum Branch {
+    Named(String),
+    Detached(String),
+}
+
+impl Branch {
+    fn from_head(head: &git2::Reference<'_>, cwd: &Path) -> Result<Self, RepositoryError> {
+        match head
+            .symbolic_target()
+            .map_err(|source| RepositoryError::git(text::read_head_target(), cwd, source))?
+        {
+            Some(target) => {
+                Ok(Self::Named(target.strip_prefix("refs/heads/").unwrap_or(target).to_owned()))
+            },
+            None => {
+                let commit = head.target().ok_or_else(RepositoryError::head_target_missing)?;
+                Ok(Self::Detached(commit.to_string()[..7].to_owned()))
+            },
+        }
+    }
+}
+
+impl Display for Branch {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> FmtResult {
+        match self {
+            Self::Named(name) => formatter.write_str(name),
+            Self::Detached(commit) => formatter.write_str(&text::detached_head(commit)),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GitSummary {
-    branch: String,
+    branch: Branch,
     file_count: Option<usize>,
 }
 
@@ -210,16 +243,16 @@ impl Display for GitSummary {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> FmtResult {
         let branch = &self.branch;
         match self.file_count {
-            Some(0) => write!(formatter, "{branch} · 工作区干净"),
-            Some(count) => write!(formatter, "{branch} · {count} 个文件变更"),
-            None => write!(formatter, "{branch} · 无法读取变更"),
+            Some(0) => formatter.write_str(&text::clean_worktree(branch)),
+            Some(count) => formatter.write_str(&text::changed_files(branch, count)),
+            None => formatter.write_str(&text::changes_unavailable(branch)),
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GitInfo {
-    branch: String,
+    branch: Branch,
     changed_files: Option<Vec<ChangedFile>>,
 }
 
@@ -230,25 +263,13 @@ impl GitInfo {
             Ok(repository) => repository,
             Err(error) if error.code() == git2::ErrorCode::NotFound => return Ok(None),
             Err(error) => {
-                return Err(RepositoryError::git("discovering Git repository", cwd, error));
+                return Err(RepositoryError::git(text::discover_repo(), cwd, error));
             },
         };
         let head = repository
             .find_reference("HEAD")
-            .map_err(|source| RepositoryError::git("reading HEAD reference", cwd, source))?;
-        let branch = match head
-            .symbolic_target()
-            .map_err(|source| RepositoryError::git("reading HEAD symbolic target", cwd, source))?
-        {
-            Some(target) => target.strip_prefix("refs/heads/").unwrap_or(target).to_owned(),
-            None => {
-                format!(
-                    "游离 HEAD · {}",
-                    &head.target().ok_or_else(RepositoryError::head_target_missing)?.to_string()
-                        [..7]
-                )
-            },
-        };
+            .map_err(|source| RepositoryError::git(text::read_head_ref(), cwd, source))?;
+        let branch = Branch::from_head(&head, cwd)?;
         let mut options = StatusOptions::new();
         options
             .update_index(false)
@@ -261,7 +282,7 @@ impl GitInfo {
         let changed_files = Some({
             let statuses = repository
                 .statuses(Some(&mut options))
-                .map_err(|source| RepositoryError::git("reading Git status", cwd, source))?;
+                .map_err(|source| RepositoryError::git(text::read_git_status(), cwd, source))?;
             let mut files: Vec<_> = statuses
                 .iter()
                 .map(|entry| {
@@ -317,7 +338,7 @@ impl GitInfo {
         Ok(Some(Self { branch, changed_files }))
     }
 
-    pub fn branch(&self) -> &str {
+    pub fn branch(&self) -> &impl Display {
         &self.branch
     }
 
@@ -347,8 +368,8 @@ impl ChangeGroup {
 
     pub fn title(self) -> &'static str {
         match self {
-            Self::Staged => "已暂存",
-            Self::Unstaged => "未暂存",
+            Self::Staged => text::staged(),
+            Self::Unstaged => text::unstaged(),
         }
     }
 
@@ -365,11 +386,13 @@ impl LineChanges {
         let row = div().id("line-changes").flex_shrink_0().flex().items_center().gap_1().text_xs();
         match self {
             Self::Text { added, deleted } => row
-                .aria_label(format!("新增 {added} 行，删除 {deleted} 行"))
+                .aria_label(text::line_stats(added, deleted))
                 .child(div().text_color(cx.theme().success).child(format!("+{added}")))
                 .child(div().text_color(cx.theme().danger).child(format!("−{deleted}"))),
-            Self::Binary => row.text_color(cx.theme().muted_foreground).child("二进制"),
-            Self::Unavailable => row.text_color(cx.theme().muted_foreground).child("统计不可用"),
+            Self::Binary => row.text_color(cx.theme().muted_foreground).child(text::binary()),
+            Self::Unavailable => {
+                row.text_color(cx.theme().muted_foreground).child(text::stats_unavailable())
+            },
         }
         .into_any_element()
     }

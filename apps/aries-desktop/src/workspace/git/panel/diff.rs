@@ -37,7 +37,7 @@ impl GitPanel {
             move || {
                 with_git_write(|| {
                     let repository = git2::Repository::discover(&directory).map_err(|source| {
-                        RepositoryError::git("discovering backup repository", &directory, source)
+                        RepositoryError::git(text::discover_backup_repo(), &directory, source)
                     })?;
                     let root = std::fs::canonicalize(
                         repository.workdir().ok_or_else(GitOperationError::no_workdir)?,
@@ -106,15 +106,12 @@ impl GitPanel {
                     cx.notify();
                 });
             });
-            let title = format!("无法处理 {}", path.display());
+            let title = text::change_failed(path.display());
             let delivered = view.update_in(cx, |session, window, cx| {
                 session.git_panel().diff.update(cx, |diff, cx| diff.load_backups(window, cx));
                 match &result {
                     Ok(Some(_)) => window.push_notification(
-                        Notification::success(format!(
-                            "已丢弃 {} 的所选变更，可从「恢复丢弃」恢复",
-                            path.display()
-                        )),
+                        Notification::success(text::changes_discarded(path.display())),
                         cx,
                     ),
                     Ok(None) => {},

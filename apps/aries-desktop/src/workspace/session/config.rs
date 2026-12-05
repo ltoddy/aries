@@ -10,6 +10,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::session as text;
 use crate::workspace::SessionView;
 use crate::workspace::session::model::config;
 use crate::workspace::settings::palette::Palette;
@@ -59,7 +60,7 @@ fn render_config_option(
     let label = if matches!(option.kind, SessionConfigKind::Boolean(_)) {
         value.clone()
     } else {
-        SharedString::from(format!("{}：{value}", option.name))
+        SharedString::from(text::config_value(&option.name, &value))
     };
     let tooltip = match &option.description {
         Some(description) => SharedString::from(format!("{label}\n{description}")),
@@ -149,7 +150,7 @@ fn render_config_option(
                     }
                 },
                 SessionConfigKind::Boolean(current) => {
-                    for (value, name) in [(true, "开启"), (false, "关闭")] {
+                    for (value, name) in [(true, text::on()), (false, text::off())] {
                         menu = menu.item(config_item(
                             view.clone(),
                             SetSessionConfigOptionRequest::new(

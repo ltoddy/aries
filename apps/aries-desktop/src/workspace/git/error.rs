@@ -3,13 +3,15 @@ use std::path::{Path, PathBuf};
 use gpui_kit::component::diff::DiffParseError;
 use thiserror::Error;
 
+use crate::i18n::tools as text;
+
 #[derive(Debug, Error)]
 pub enum RepositoryError {
-    #[error("{operation} at {}", path.display())]
+    #[error("{}", text::operation_at_path(operation, path.display()))]
     Git { operation: &'static str, path: PathBuf, source: git2::Error },
-    #[error("Git patch unavailable for {}", path.display())]
+    #[error("{}", text::missing_patch(path.display()))]
     PatchUnavailable { path: PathBuf },
-    #[error("HEAD has no target")]
+    #[error("{}", text::no_head_target())]
     HeadTargetMissing,
 }
 
@@ -29,17 +31,17 @@ impl RepositoryError {
 
 #[derive(Debug, Error)]
 pub enum WatchError {
-    #[error("discovering Git watch repository at {}", path.display())]
+    #[error("{}", text::watch_discover(path.display()))]
     Discover { path: PathBuf, source: git2::Error },
-    #[error("resolving Git watch path {}", path.display())]
+    #[error("{}", text::watch_resolve(path.display()))]
     Resolve { path: PathBuf, source: std::io::Error },
-    #[error("creating Git watcher")]
+    #[error("{}", text::watch_create())]
     Create { source: notify::Error },
-    #[error("Git 自动刷新失败，请手动刷新重试")]
+    #[error("{}", text::watch_runtime())]
     Runtime { source: notify::Error },
-    #[error("Git 自动刷新状态锁已损坏，请手动刷新以重新启动监听")]
+    #[error("{}", text::watch_lock())]
     LockPoisoned,
-    #[error("watching {}", path.display())]
+    #[error("{}", text::watching_path(path.display()))]
     Watch { path: PathBuf, source: notify::Error },
 }
 
@@ -73,7 +75,7 @@ impl WatchError {
 pub enum DiffLoadError {
     #[error(transparent)]
     Repository { source: RepositoryError },
-    #[error("parsing display diff for {}", path.display())]
+    #[error("{}", text::parse_display_diff(path.display()))]
     DisplayPatch { path: PathBuf, source: DiffParseError },
 }
 
@@ -91,7 +93,7 @@ impl From<RepositoryError> for DiffLoadError {
 
 #[derive(Debug, Error)]
 pub enum GitIoError {
-    #[error("{operation} at {}", path.display())]
+    #[error("{}", text::operation_at_path(operation, path.display()))]
     File { operation: &'static str, path: PathBuf, source: std::io::Error },
 }
 

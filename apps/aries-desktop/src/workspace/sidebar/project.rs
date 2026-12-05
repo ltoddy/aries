@@ -7,6 +7,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::workspace as text;
 use crate::workspace::SessionView;
 use crate::workspace::settings::palette::Palette;
 use crate::workspace::sidebar::menu_trigger::sidebar_menu_trigger;
@@ -89,11 +90,11 @@ impl<'a> ProjectView<'a> {
                                     ),
                             )
                             .tooltip(cwd.to_string_lossy().into_owned())
-                            .accessibility_label(format!(
-                                "{}目录：{}",
-                                if expanded { "收起" } else { "展开" },
-                                cwd.display()
-                            ))
+                            .accessibility_label(if expanded {
+                                text::collapse_directory(cwd.display())
+                            } else {
+                                text::expand_directory(cwd.display())
+                            })
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.with_sidebar(|sidebar| {
                                     sidebar.list_mut().toggle_project(&path)
@@ -108,18 +109,14 @@ impl<'a> ProjectView<'a> {
                                 .flex_shrink_0()
                                 .child(sidebar_menu_trigger(
                                     SharedString::from(format!("project-menu:{}", cwd.display())),
-                                    "项目操作",
-                                    format!("项目 {} 的更多操作", cwd.display()),
+                                    text::project_actions(),
+                                    text::more_project_actions(cwd.display()),
                                     |button| button.disabled(!delete_enabled),
                                     {
                                         let delete_anchor = delete_anchor.clone();
                                         move |menu, _, cx| {
                                             let mut menu = menu;
-                                            for (days, label) in [
-                                                (3, "删除超过三天的会话…"),
-                                                (7, "删除超过七天的会话…"),
-                                                (15, "删除超过十五天的会话…"),
-                                            ] {
+                                            for days in [3, 7, 15] {
                                                 let enabled = delete_enabled
                                                     && view.upgrade().is_some_and(|view| {
                                                         !view
@@ -130,28 +127,29 @@ impl<'a> ProjectView<'a> {
                                                 let view = view.clone();
                                                 let path = delete_path.clone();
                                                 menu = menu.item(
-                                                    PopupMenuItem::new(label)
-                                                        .icon(IconName::Trash)
-                                                        .disabled(!enabled)
-                                                        .on_click(move |_, window, cx| {
-                                                            let view = view.clone();
-                                                            let path = path.clone();
-                                                            window.defer(cx, move |window, cx| {
-                                                                let _ =
-                                                                    view.update(cx, |this, cx| {
-                                                                        this.delete_old_sessions(
-                                                                            &path, days, window, cx,
-                                                                        );
-                                                                    });
+                                                    PopupMenuItem::new(text::delete_old_sessions(
+                                                        days,
+                                                    ))
+                                                    .icon(IconName::Trash)
+                                                    .disabled(!enabled)
+                                                    .on_click(move |_, window, cx| {
+                                                        let view = view.clone();
+                                                        let path = path.clone();
+                                                        window.defer(cx, move |window, cx| {
+                                                            let _ = view.update(cx, |this, cx| {
+                                                                this.delete_old_sessions(
+                                                                    &path, days, window, cx,
+                                                                );
                                                             });
-                                                        }),
+                                                        });
+                                                    }),
                                                 );
                                             }
                                             let view = view.clone();
                                             let delete_path = delete_path.clone();
                                             let delete_anchor = delete_anchor.clone();
                                             menu.item(PopupMenuItem::separator()).item(
-                                                PopupMenuItem::new("删除项目会话")
+                                                PopupMenuItem::new(text::delete_project_sessions())
                                                     .icon(IconName::Trash)
                                                     .disabled(!delete_enabled)
                                                     .on_click(move |_, _, cx| {
@@ -201,16 +199,16 @@ impl<'a> ProjectView<'a> {
                                         .w_full()
                                         .min_w_0()
                                         .child(div().flex_shrink_0().child(if sessions_expanded {
-                                            "收起"
+                                            text::show_less()
                                         } else {
-                                            "展开更多"
+                                            text::show_more()
                                         })),
                                 )
-                                .accessibility_label(format!(
-                                    "{}目录 {} 的会话",
-                                    if sessions_expanded { "收起" } else { "展开更多" },
-                                    cwd.display()
-                                ))
+                                .accessibility_label(if sessions_expanded {
+                                    text::fewer_sessions(cwd.display())
+                                } else {
+                                    text::more_sessions(cwd.display())
+                                })
                                 .disabled(!expanded)
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| {

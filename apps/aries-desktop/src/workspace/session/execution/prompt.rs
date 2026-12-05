@@ -54,12 +54,7 @@ impl Execution {
             .as_ref()
             .is_some_and(|bridge| bridge.send(Command::prompt(session_id, content)).is_ok());
         if !sent {
-            self.apply_event(
-                ui,
-                Event::Disconnected("无法发送消息，请新建对话".into()),
-                window,
-                cx,
-            );
+            self.apply_event(ui, Event::Disconnected(text::send_failed().into()), window, cx);
         }
         ui.timeline.list().set_follow_mode(FollowMode::Tail);
         cx.notify();
@@ -182,7 +177,7 @@ impl Execution {
         if self.bridge.as_ref().is_some_and(|bridge| bridge.send(Command::cancel()).is_ok()) {
             self.stopping = true;
         } else {
-            self.apply_event(ui, Event::Disconnected("连接已关闭，请新建对话".into()), window, cx);
+            self.apply_event(ui, Event::Disconnected(text::connection_closed().into()), window, cx);
         }
         cx.notify();
     }

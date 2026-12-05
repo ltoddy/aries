@@ -61,18 +61,32 @@ impl Render for SettingsState {
             .when(page == SettingsPage::Models, |content| content.child(self.models.clone()))
             .when(page == SettingsPage::Profile, |content| content.child(self.profile.clone()))
             .when(page == SettingsPage::Appearance, |content| {
+                let languages = [Language::Chinese, Language::English];
+                let language_group = RadioGroup::new("settings-language")
+                    .selected_index(
+                        languages.iter().position(|value| *value == self.settings.language()),
+                    )
+                    .children([
+                        Radio::new("language-zh").small().label("简体中文"),
+                        Radio::new("language-en").small().label("English"),
+                    ])
+                    .on_change(cx.listener(move |this, index, _, cx| {
+                        if let Some(&language) = languages.get(*index) {
+                            this.set_language(language, cx);
+                        }
+                    }));
                 let font_size_view = view.clone();
                 let font_size_stepper = settings_value_stepper(
                     Button::new("settings-font-smaller")
                         .disabled(font_size <= 12.0)
-                        .accessibility_label("减小字号"),
+                        .accessibility_label(text::smaller_font()),
                     Button::new("settings-font-reset")
                         .label(format!("{font_size} px"))
-                        .tooltip("恢复默认字号（16 px）")
-                        .accessibility_label("恢复默认字号"),
+                        .tooltip(text::reset_font_hint())
+                        .accessibility_label(text::reset_font()),
                     Button::new("settings-font-larger")
                         .disabled(font_size >= 24.0)
-                        .accessibility_label("增大字号"),
+                        .accessibility_label(text::larger_font()),
                     move |action, cx| {
                         let _ = font_size_view
                             .update(cx, |this, cx| this.change_font_size(action.step(), cx));
@@ -82,14 +96,14 @@ impl Render for SettingsState {
                 let pet_size_stepper = settings_value_stepper(
                     Button::new("settings-pet-smaller")
                         .disabled(pet_size <= PET_SIZE_MIN)
-                        .accessibility_label("缩小宠物"),
+                        .accessibility_label(text::smaller_pet()),
                     Button::new("settings-pet-reset")
                         .label(format!("{pet_size}%"))
-                        .tooltip("恢复默认大小（100%）")
-                        .accessibility_label("恢复默认宠物大小"),
+                        .tooltip(text::reset_pet_hint())
+                        .accessibility_label(text::reset_pet()),
                     Button::new("settings-pet-larger")
                         .disabled(pet_size >= PET_SIZE_MAX)
-                        .accessibility_label("放大宠物"),
+                        .accessibility_label(text::larger_pet()),
                     move |action, cx| {
                         let _ = pet_size_view
                             .update(cx, |this, cx| this.change_pet_size(action.step(), cx));
@@ -101,7 +115,21 @@ impl Render for SettingsState {
                             .flex()
                             .flex_col()
                             .gap_2()
-                            .child(div().font_weight(FontWeight::SEMIBOLD).child("主题"))
+                            .child(div().font_weight(FontWeight::SEMIBOLD).child(text::language()))
+                            .child(
+                                div()
+                                    .p_3()
+                                    .rounded(cx.theme().radius_tokens().lg)
+                                    .bg(cx.theme().group_box)
+                                    .child(language_group),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .child(div().font_weight(FontWeight::SEMIBOLD).child(text::theme()))
                             .child(
                                 div()
                                     .p_3()
@@ -117,9 +145,13 @@ impl Render for SettingsState {
                                             .children([
                                                 Radio::new("theme-system")
                                                     .small()
-                                                    .label("跟随系统"),
-                                                Radio::new("theme-light").small().label("浅色"),
-                                                Radio::new("theme-dark").small().label("深色"),
+                                                    .label(text::system_theme()),
+                                                Radio::new("theme-light")
+                                                    .small()
+                                                    .label(text::light_theme()),
+                                                Radio::new("theme-dark")
+                                                    .small()
+                                                    .label(text::dark_theme()),
                                             ])
                                             .on_change(move |index, _, cx| {
                                                 if let Some(appearance) = appearances.get(*index) {
@@ -136,7 +168,9 @@ impl Render for SettingsState {
                             .flex()
                             .flex_col()
                             .gap_2()
-                            .child(div().font_weight(FontWeight::SEMIBOLD).child("文字"))
+                            .child(
+                                div().font_weight(FontWeight::SEMIBOLD).child(text::typography()),
+                            )
                             .child(
                                 div()
                                     .flex()
@@ -144,21 +178,20 @@ impl Render for SettingsState {
                                     .rounded(cx.theme().radius_tokens().lg)
                                     .bg(cx.theme().group_box)
                                     .child(
-                                        appearance_row("字体", false, cx)
-                                            .child(
-                                                div().flex_1().min_w_0().child(
-                                                    Select::new(&font_select)
-                                                        .small()
-                                                        .id("settings-font-family")
-                                                        .accessibility_label("字体")
-                                                        .search_placeholder("搜索字体")
-                                                        .menu_max_h(rems(16.))
-                                                        .w_full(),
-                                                ),
+                                        appearance_row(text::font_family(), false, cx).child(
+                                            div().flex_1().min_w_0().child(
+                                                Select::new(&font_select)
+                                                    .small()
+                                                    .id("settings-font-family")
+                                                    .accessibility_label(text::font_family())
+                                                    .search_placeholder(text::search_fonts())
+                                                    .menu_max_h(rems(16.))
+                                                    .w_full(),
                                             ),
+                                        ),
                                     )
                                     .child(
-                                        appearance_row("字号", true, cx)
+                                        appearance_row(text::font_size(), true, cx)
                                             .child(font_size_stepper),
                                     ),
                             )
@@ -166,7 +199,7 @@ impl Render for SettingsState {
                                 div()
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
-                                    .child("字号范围为 12–24 px。"),
+                                    .child(text::font_range()),
                             ),
                     )
                     .child(
@@ -174,7 +207,7 @@ impl Render for SettingsState {
                             .flex()
                             .flex_col()
                             .gap_2()
-                            .child(div().font_weight(FontWeight::SEMIBOLD).child("宠物"))
+                            .child(div().font_weight(FontWeight::SEMIBOLD).child(text::pet()))
                             .child(
                                 div()
                                     .flex()
@@ -182,34 +215,33 @@ impl Render for SettingsState {
                                     .rounded(cx.theme().radius_tokens().lg)
                                     .bg(cx.theme().group_box)
                                     .child(
-                                        appearance_row("显示", false, cx)
-                                            .child(
-                                                div()
-                                                    .flex()
-                                                    .flex_1()
-                                                    .min_w_0()
-                                                    .items_center()
-                                                    .justify_end()
-                                                    .child(
-                                                        Switch::new("settings-pet-visible")
-                                                            .small()
-                                                            .checked(pet_visible)
-                                                            .accessibility_label("显示宠物")
-                                                            .on_change(move |checked, _, cx| {
-                                                                let _ = pet_switch.update(
-                                                                    cx,
-                                                                    |this, cx| {
-                                                                        this.set_pet_visible(
-                                                                            *checked, cx,
-                                                                        )
-                                                                    },
-                                                                );
-                                                            }),
-                                                    ),
-                                            ),
+                                        appearance_row(text::visible(), false, cx).child(
+                                            div()
+                                                .flex()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .items_center()
+                                                .justify_end()
+                                                .child(
+                                                    Switch::new("settings-pet-visible")
+                                                        .small()
+                                                        .checked(pet_visible)
+                                                        .accessibility_label(text::show_pet())
+                                                        .on_change(move |checked, _, cx| {
+                                                            let _ = pet_switch.update(
+                                                                cx,
+                                                                |this, cx| {
+                                                                    this.set_pet_visible(
+                                                                        *checked, cx,
+                                                                    )
+                                                                },
+                                                            );
+                                                        }),
+                                                ),
+                                        ),
                                     )
                                     .child(
-                                        appearance_row("大小", true, cx)
+                                        appearance_row(text::size(), true, cx)
                                             .child(pet_size_stepper),
                                     )
                                     .child(
@@ -218,9 +250,7 @@ impl Render for SettingsState {
                                             .pb_2()
                                             .text_xs()
                                             .text_color(cx.theme().muted_foreground)
-                                            .child(format!(
-                                                "宠物大小范围为 {PET_SIZE_MIN}%–{PET_SIZE_MAX}%，修改后立即生效。"
-                                            )),
+                                            .child(text::pet_range(PET_SIZE_MIN, PET_SIZE_MAX)),
                                     ),
                             ),
                     )
@@ -231,7 +261,7 @@ impl Render for SettingsState {
                         .flex()
                         .flex_col()
                         .gap_2()
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child("发送消息按键"))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(text::send_key()))
                         .child(
                             div()
                                 .p_3()
@@ -243,14 +273,16 @@ impl Render for SettingsState {
                                             send_keys.iter().position(|key| *key == send_key),
                                         )
                                         .children([
-                                            Radio::new("send-key-enter").small().label(format!(
-                                                "Enter 发送，{} 换行",
-                                                SendKey::Enter.newline_label(),
-                                            )),
+                                            Radio::new("send-key-enter").small().label(
+                                                text::send_key_choice(
+                                                    SendKey::Enter.send_label(),
+                                                    SendKey::Enter.newline_label(),
+                                                ),
+                                            ),
                                             Radio::new("send-key-command-enter").small().label(
-                                                format!(
-                                                    "{} 发送，Enter 换行",
+                                                text::send_key_choice(
                                                     SendKey::CommandEnter.send_label(),
+                                                    SendKey::CommandEnter.newline_label(),
                                                 ),
                                             ),
                                         ])
@@ -330,14 +362,14 @@ impl Render for SettingsState {
                                         div()
                                             .text_xs()
                                             .text_color(cx.theme().muted_foreground)
-                                            .child("修改即时生效并自动保存。"),
+                                            .child(text::autosave_hint()),
                                     )
                                     .when(saving, |content| {
                                         content.child(
                                             div()
                                                 .text_sm()
                                                 .text_color(cx.theme().muted_foreground)
-                                                .child("正在保存…"),
+                                                .child(text::saving()),
                                         )
                                     })
                                     .when_some(error, |content, error| {
@@ -354,7 +386,7 @@ impl Render for SettingsState {
                                                 )
                                                 .child(
                                                     Button::new("settings-retry")
-                                                        .label("重试保存")
+                                                        .label(text::retry_save())
                                                         .small()
                                                         .disabled(saving)
                                                         .on_click(move |_, _, cx| {
@@ -370,7 +402,7 @@ impl Render for SettingsState {
                                             .text_xs()
                                             .whitespace_normal()
                                             .text_color(cx.theme().muted_foreground)
-                                            .child(format!("保存位置：{path}")),
+                                            .child(text::settings_path(path)),
                                     ),
                             ),
                     ),
@@ -380,7 +412,7 @@ impl Render for SettingsState {
 }
 
 fn appearance_row(label: &'static str, separated: bool, cx: &App) -> Div {
-    settings_row_chrome(separated, cx).child(div().w(rems(3.)).flex_shrink_0().child(label))
+    settings_row_chrome(separated, cx).child(div().min_w(rems(3.)).flex_shrink_0().child(label))
 }
 
 enum ValueStepperAction {

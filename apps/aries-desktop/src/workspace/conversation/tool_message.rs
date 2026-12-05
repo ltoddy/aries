@@ -7,6 +7,7 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::conversation as text;
 use crate::workspace::conversation::ClickHandler;
 use crate::workspace::conversation::model::tool_call::ToolCallState;
 use crate::workspace::settings::palette::Palette;
@@ -66,14 +67,14 @@ impl ToolMessage {
     ) -> Self {
         let failed = tool.call().status == ToolCallStatus::Failed;
         let (status, status_icon) = if tool.is_interrupted() {
-            ("已中断", IconName::CirclePause)
+            (text::interrupted(), IconName::CirclePause)
         } else {
             match tool.call().status {
-                ToolCallStatus::Pending => ("等待中", IconName::Clock),
-                ToolCallStatus::InProgress => ("进行中", IconName::Loader),
-                ToolCallStatus::Completed => ("已完成", IconName::CircleCheck),
-                ToolCallStatus::Failed => ("失败", IconName::CircleX),
-                _ => ("未知状态", IconName::CircleQuestionMark),
+                ToolCallStatus::Pending => (text::pending(), IconName::Clock),
+                ToolCallStatus::InProgress => (text::in_progress(), IconName::Loader),
+                ToolCallStatus::Completed => (text::completed(), IconName::CircleCheck),
+                ToolCallStatus::Failed => (text::failed(), IconName::CircleX),
+                _ => (text::unknown_status(), IconName::CircleQuestionMark),
             }
         };
         let color = if failed { p.danger() } else { p.muted() };
@@ -89,7 +90,7 @@ impl ToolMessage {
         ToolMessage::new(
             index,
             ToolHeader::new(
-                format!("工具调用：{} · {status}", tool.title()),
+                text::tool_status(tool.title(), status),
                 title,
                 tool_icon(tool.call().kind),
                 ToolStatus::new(status, failed || tool.is_interrupted(), status_icon),
@@ -158,7 +159,7 @@ impl RenderOnce for ToolMessage {
                     .h_6()
                     .px_0()
                     .text_color(p.muted())
-                    .accessibility_label("查看原始输入与输出")
+                    .accessibility_label(text::view_raw_details())
                     .on_click(on_toggle)
                     .child(
                         div()

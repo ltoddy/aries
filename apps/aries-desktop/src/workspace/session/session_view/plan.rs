@@ -5,6 +5,7 @@ use gpui_kit::component::progress::Progress;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{Icon, Sizable};
 
+use crate::i18n::session as text;
 use crate::workspace::session::session_view::*;
 
 impl SessionView {
@@ -32,9 +33,13 @@ impl SessionView {
                     .small()
                     .ghost()
                     .icon(if collapsed { IconName::ChevronRight } else { IconName::ChevronDown })
-                    .label("计划")
+                    .label(text::plan())
                     .aria_expanded(!collapsed)
-                    .accessibility_label(if collapsed { "展开计划" } else { "收起计划" })
+                    .accessibility_label(if collapsed {
+                        text::expand_plan()
+                    } else {
+                        text::collapse_plan()
+                    })
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.plan_collapsed = !this.plan_collapsed;
                         cx.notify();
@@ -51,7 +56,7 @@ impl SessionView {
                     .flex_shrink_0()
                     .text_xs()
                     .text_color(p.muted())
-                    .child(format!("{done}/{total} 已完成")),
+                    .child(text::plan_completed(done, total)),
             )
             .child(
                 Progress::new(("session-plan-progress", cx.entity_id()))
@@ -60,7 +65,7 @@ impl SessionView {
                     .flex_shrink_0()
                     .color(if done == total { success } else { primary })
                     .value(done as f32 / total as f32 * 100.)
-                    .accessibility_label("计划完成进度"),
+                    .accessibility_label(text::plan_progress()),
             );
         let mut panel = div()
             .id("session-plan")
@@ -115,7 +120,11 @@ impl SessionView {
                         )
                         .when(in_progress, |row| {
                             row.child(
-                                div().flex_shrink_0().text_xs().text_color(primary).child("进行中"),
+                                div()
+                                    .flex_shrink_0()
+                                    .text_xs()
+                                    .text_color(primary)
+                                    .child(text::in_progress()),
                             )
                         }),
                 );

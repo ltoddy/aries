@@ -31,7 +31,8 @@ impl FileTree {
             });
         });
         let action_observation = cx.observe(&actions, |_, _, cx| cx.notify());
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("文件名或相对路径"));
+        let input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(text::file_search_placeholder()));
         let input_subscription = cx.subscribe_in(&input, window, |_, _, event, window, cx| {
             if matches!(event, InputEvent::Focus | InputEvent::Blur) {
                 cx.notify();
@@ -67,6 +68,7 @@ impl FileTree {
         });
         let root = absolute_path(&directory).unwrap_or_else(|_| directory.clone());
         Self {
+            language: Language::current(),
             directory,
             action_root: root.clone(),
             root,
@@ -350,11 +352,11 @@ impl FileTree {
                 items.push(status_item(
                     &self.root,
                     if self.search.index_task.is_some() || self.search.filter_task.is_some() {
-                        "正在搜索项目…".into()
+                        text::searching_project().into()
                     } else if let Some(error) = &self.search.error {
                         error.clone()
                     } else {
-                        "没有匹配项，试试其他文件名或相对路径".into()
+                        text::no_search_results().into()
                     },
                 ));
             }
@@ -398,8 +400,7 @@ impl FileTree {
                         Ok(status) => this.git_status = status,
                         Err(error) => {
                             this.git_status = TreeGitStatus::new();
-                            this.git_error =
-                                Some(format!("Git 状态读取失败：{error}。刷新可重试。"));
+                            this.git_error = Some(text::git_status_failed(error));
                         },
                     }
                     cx.notify();

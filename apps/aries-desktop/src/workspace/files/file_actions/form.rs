@@ -6,6 +6,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, WindowExt};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::tools as text;
 use crate::workspace::files::file_actions::{FileActions, validate_basename};
 
 impl FileActions {
@@ -31,23 +32,44 @@ impl FileActions {
         let button_confirm = owner.clone();
         let action_cancel = owner.clone();
         let button_cancel = owner;
-        let content = div().flex().flex_col().gap_2().min_w_0()
-            .child(div().text_sm().text_color(cx.theme().muted_foreground).whitespace_normal()
-                .child(form.command.path().display().to_string()))
+        let content = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .min_w_0()
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .whitespace_normal()
+                    .child(form.command.path().display().to_string()),
+            )
             .when(form.command.is_delete(), |content| {
-                let consequence = if form.prepared.as_ref().and_then(|prepared| prepared.entry_metadata())
-                    .is_some_and(|metadata| metadata.file_type().is_symlink()) {
-                    "只删除此符号链接，不删除它指向的内容。不会移入废纸篓，无法撤销。"
+                let consequence = if form
+                    .prepared
+                    .as_ref()
+                    .and_then(|prepared| prepared.entry_metadata())
+                    .is_some_and(|metadata| metadata.file_type().is_symlink())
+                {
+                    text::deleting_link()
                 } else {
-                    "永久删除此条目；如果是文件夹，将递归删除其中所有文件和子文件夹。不会移入废纸篓，无法撤销。"
+                    text::deleting_entry()
                 };
                 content.child(consequence)
             })
             .when_some(form.input.as_ref(), |content, input| {
-                content.child("名称").child(Input::new(input).aria_label("名称").disabled(busy || completed))
+                content
+                    .child(text::name())
+                    .child(Input::new(input).aria_label(text::name()).disabled(busy || completed))
             })
-            .when(busy, |content| content.child(if self.submitted { "正在操作，请勿重复提交…" } else { "正在校验路径…" }))
-            .when(completed, |content| content.child("操作已完成"))
+            .when(busy, |content| {
+                content.child(if self.submitted {
+                    text::operation_busy()
+                } else {
+                    text::validating_path()
+                })
+            })
+            .when(completed, |content| content.child(text::operation_complete()))
             .when_some(self.error.clone(), |content, error| {
                 content.child(div().text_sm().text_color(cx.theme().danger).child(error))
             });
@@ -71,7 +93,7 @@ impl FileActions {
                     .gap_2()
                     .child(
                         Button::new(("cancel-file-action", revision))
-                            .label("取消")
+                            .label(text::cancel())
                             .disabled(self.submitted)
                             .on_action(move |_: &Confirm, window, cx| {
                                 dismiss_form(&action_cancel, revision, window, cx);
@@ -84,7 +106,7 @@ impl FileActions {
                         Button::new(("confirm-file-action", revision))
                             .when(form.command.is_delete() && !completed, |button| button.danger())
                             .when(!form.command.is_delete() || completed, |button| button.primary())
-                            .label(if completed { "完成" } else { form.command.label() })
+                            .label(if completed { text::done() } else { form.command.label() })
                             .disabled(busy || (!completed && (form.prepared.is_none() || !valid)))
                             .on_click(move |_, window, cx| {
                                 if button_confirm

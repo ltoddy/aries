@@ -11,19 +11,20 @@ use gpui_kit::*;
 use thiserror::Error;
 use tokio::runtime::Handle;
 
+use crate::i18n::app as text;
 use crate::ipc::Ipc;
 use crate::setup::Setup;
-use crate::workspace::settings::load_shared_setting;
+use crate::workspace::settings::{LoadedPreferences, Preferences, load_shared_setting};
 use crate::workspace::{UserAvatar, WorkspaceView};
 use crate::{OpenWorkspace, Quit, RestoreWorkspace, error, pet};
 
 #[derive(Debug, Error)]
 pub enum StartupError {
-    #[error("无法启动 Tokio 运行时")]
+    #[error("{}", text::runtime_failed())]
     Runtime { source: std::io::Error },
-    #[error("无法访问启动目录 {}", path.display())]
+    #[error("{}", text::directory_failed(path.display()))]
     Access { path: PathBuf, source: std::io::Error },
-    #[error("无法读取共享设置")]
+    #[error("{}", text::settings_unreadable())]
     Settings { source: SettingError },
 }
 
@@ -49,6 +50,8 @@ pub fn run() -> Result<(), StartupError> {
     let context = runtime.block_on(GlobalContext::new());
     let root_dir = context.root_dir();
     crate::panic::install(root_dir.join("logs").join("desktop-panic.log"));
+    let preferences = Preferences::load_or_default(root_dir.join(Preferences::FILE_NAME));
+    preferences.0.language().activate();
     let directory = context.current_dir().to_path_buf();
     let cwd = directory.canonicalize().map_err(|source| StartupError::access(directory, source))?;
     let loader = SettingLoader::new(root_dir);
@@ -62,7 +65,7 @@ pub fn run() -> Result<(), StartupError> {
     app.run(move |cx| {
         gpui_kit::init(cx);
         cx.set_global(avatar);
-        launch(cx, cwd, context, runtime_handle, setup);
+        launch(cx, cwd, context, runtime_handle, preferences, setup);
     });
     Ok(())
 }
@@ -72,8 +75,8 @@ pub fn show_error(error: &StartupError) {
         return;
     };
     let (title, path) = match source {
-        SettingError::JsonParse { path, .. } => ("共享设置格式无效", path),
-        SettingError::Io { path, .. } => ("无法读取共享设置", path),
+        SettingError::JsonParse { path, .. } => (text::settings_invalid(), path),
+        SettingError::Io { path, .. } => (text::settings_unreadable(), path),
         _ => return,
     };
     let notice = SettingsNotice::new(title, path.display().to_string());
@@ -130,11 +133,11 @@ impl Render for SettingsNotice {
             .text_color(cx.theme().foreground)
             .child(div().text_lg().font_weight(FontWeight::MEDIUM).child(self.title))
             .child(gpui_kit::base::SelectableText::new("startup-settings-path", self.path.clone()))
-            .child("原文件未被修改。请检查文件内容和权限，或从备份恢复，再重新启动 Aries Desktop。")
+            .child(text::settings_recovery())
             .child(
                 div().flex().justify_end().child(
                     Button::new("quit-after-startup-error")
-                        .label("退出")
+                        .label(text::quit())
                         .on_click(|_, _, cx| cx.quit()),
                 ),
             )
@@ -146,6 +149,7 @@ fn launch(
     cwd: PathBuf,
     context: GlobalContext,
     runtime: Handle,
+    preferences: LoadedPreferences,
     setup: Option<Setup>,
 ) {
     #[cfg(target_os = "macos")]
@@ -153,20 +157,29 @@ fn launch(
     Ipc::init(&runtime, &context, cx);
     crate::keymap::init(cx);
     #[cfg(target_os = "macos")]
-    install_menu(cx);
+    {
+        cx.on_action(|_: &crate::Hide, cx| cx.hide());
+        install_menu(cx);
+    }
     if let Some(setup) = setup {
-        setup.open(cx, move |cx| open_workspace(cx, cwd, context, runtime));
+        setup.open(cx, move |cx| open_workspace(cx, cwd, context, runtime, preferences));
     } else {
-        open_workspace(cx, cwd, context, runtime);
+        open_workspace(cx, cwd, context, runtime, preferences);
     }
 }
 
-fn open_workspace(cx: &mut App, cwd: PathBuf, context: GlobalContext, runtime: Handle) {
+fn open_workspace(
+    cx: &mut App,
+    cwd: PathBuf,
+    context: GlobalContext,
+    runtime: Handle,
+    preferences: LoadedPreferences,
+) {
     let agent =
         AcpAgentConfig::new(context.home_dir().join(".cargo").join("bin").join("aries")).arg("acp");
     let position_file = context.root_dir().join("pet-position.json");
     let window = gpui_kit::open_window(window_options(cx), cx, |window, cx| {
-        cx.new(|cx| WorkspaceView::new(cwd, context, runtime, agent, window, cx))
+        cx.new(|cx| WorkspaceView::new(cwd, context, runtime, agent, preferences, window, cx))
     });
     let (handle, workspace) = match window {
         Ok(opened) => opened,
@@ -192,20 +205,19 @@ fn open_workspace(cx: &mut App, cwd: PathBuf, context: GlobalContext, runtime: H
 }
 
 #[cfg(target_os = "macos")]
-fn install_menu(cx: &mut App) {
+pub fn install_menu(cx: &mut App) {
     use crate::{Hide, OpenSettings, ShowFilesSidebar, ShowGitSidebar, ShowSessionsSidebar};
 
-    cx.on_action(|_: &Hide, cx| cx.hide());
     cx.set_menus([Menu::new("Aries Desktop").items([
-        MenuItem::action("显示工作区", RestoreWorkspace),
-        MenuItem::action("设置…", OpenSettings),
-        MenuItem::action("显示会话列表", ShowSessionsSidebar),
-        MenuItem::action("显示文件树", ShowFilesSidebar),
-        MenuItem::action("显示 Git 变更", ShowGitSidebar),
+        MenuItem::action(text::show_workspace(), RestoreWorkspace),
+        MenuItem::action(text::settings(), OpenSettings),
+        MenuItem::action(text::show_sessions(), ShowSessionsSidebar),
+        MenuItem::action(text::show_files(), ShowFilesSidebar),
+        MenuItem::action(text::show_git(), ShowGitSidebar),
         MenuItem::separator(),
-        MenuItem::action("隐藏 Aries Desktop", Hide),
+        MenuItem::action(text::hide_app(), Hide),
         MenuItem::separator(),
-        MenuItem::action("退出 Aries Desktop", Quit),
+        MenuItem::action(text::quit_app(), Quit),
     ])]);
 }
 

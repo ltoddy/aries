@@ -14,6 +14,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use thiserror::Error;
 
+use crate::i18n::workspace as text;
 use crate::workspace::settings::typography;
 
 const AUTOSAVE_DELAY: Duration = Duration::from_millis(700);
@@ -75,7 +76,7 @@ pub struct SkillEditor {
     pending: bool,
     closing: bool,
     shutting_down: bool,
-    error: Option<String>,
+    error: Option<EditSkillError>,
     _subscription: Subscription,
     _quit_subscription: Subscription,
     _task: Option<Task<()>>,
@@ -184,7 +185,7 @@ impl SkillEditor {
                             input.set_value(content, window, cx);
                         });
                     },
-                    Err(error) => this.error = Some(crate::error::details(&error)),
+                    Err(error) => this.error = Some(error),
                 }
                 cx.notify();
             });
@@ -241,7 +242,7 @@ impl SkillEditor {
                     },
                     Err(error) => {
                         crate::error::log("无法自动保存 Skill", &error);
-                        this.error = Some(crate::error::details(&error));
+                        this.error = Some(error);
                         if this.shutting_down {
                             cx.notify();
                             return;
@@ -295,7 +296,7 @@ impl Render for SkillEditor {
                         .border_color(cx.theme().border)
                         .text_sm()
                         .text_color(cx.theme().muted_foreground)
-                        .child("源文件（frontmatter 与正文）"),
+                        .child(text::skill_source()),
                 )
             })
             .child(
@@ -308,7 +309,7 @@ impl Render for SkillEditor {
                         .h_full()
                         .w_full()
                         .disabled(self.closing || !loaded)
-                        .aria_label("Skill 源文件"),
+                        .aria_label(text::skill_source_label()),
                 ),
             );
         let preview = div()
@@ -327,7 +328,7 @@ impl Render for SkillEditor {
                         .border_color(cx.theme().border)
                         .text_sm()
                         .text_color(cx.theme().muted_foreground)
-                        .child("Markdown 预览"),
+                        .child(text::markdown_preview()),
                 )
             })
             .child(
@@ -384,8 +385,8 @@ impl Render for SkillEditor {
                             .small()
                             .ghost()
                             .icon(IconName::ArrowLeft)
-                            .accessibility_label("返回扩展列表")
-                            .tooltip("返回扩展列表，自动保存修改")
+                            .accessibility_label(text::back_to_extensions())
+                            .tooltip(text::back_and_save())
                             .disabled(self.closing || (self.pending && !loaded))
                             .on_click(cx.listener(|this, _, _, cx| this.close(cx))),
                     )
@@ -410,19 +411,19 @@ impl Render for SkillEditor {
                                     MarkdownModeKind::editor(),
                                     "skill-mode-editor",
                                     IconName::FilePenLine,
-                                    "仅编辑",
+                                    text::editor_only(),
                                 ),
                                 (
                                     MarkdownModeKind::split(),
                                     "skill-mode-split",
                                     IconName::Columns2,
-                                    "编辑与预览",
+                                    text::editor_and_preview(),
                                 ),
                                 (
                                     MarkdownModeKind::preview(),
                                     "skill-mode-preview",
                                     IconName::Eye,
-                                    "仅预览",
+                                    text::preview_only(),
                                 ),
                             ]
                             .into_iter()
@@ -450,7 +451,7 @@ impl Render for SkillEditor {
                     ),
             )
             .child(div().flex_1().min_h_0().min_w_0().child(content))
-            .when_some(self.error.clone(), |view, error| {
+            .when_some(self.error.as_ref(), |view, error| {
                 view.child(
                     div()
                         .flex_shrink_0()
@@ -460,7 +461,7 @@ impl Render for SkillEditor {
                         .border_color(cx.theme().border)
                         .text_sm()
                         .text_color(cx.theme().danger)
-                        .child(error),
+                        .child(crate::error::details(error)),
                 )
             })
             .child(
@@ -478,24 +479,24 @@ impl Render for SkillEditor {
                     .text_color(cx.theme().muted_foreground)
                     .when(loaded, |view| {
                         view.child(if self.pending {
-                            "正在自动保存…"
+                            text::autosaving()
                         } else if self.error.is_some() {
-                            "自动保存失败，修改仍保留在编辑器中"
+                            text::editor_autosave_failed()
                         } else if self.dirty {
-                            "等待自动保存…"
+                            text::awaiting_autosave()
                         } else {
-                            "已保存"
+                            text::saved()
                         })
                     })
-                    .when(self.pending && !loaded, |view| view.child("正在读取 Skill…"))
+                    .when(self.pending && !loaded, |view| view.child(text::loading_skill()))
                     .when(loaded && self.dirty && self.error.is_some() && !self.pending, |view| {
                         view.child(
                             Button::new("retry-skill-autosave")
                                 .small()
                                 .ghost()
                                 .icon(IconName::RefreshCw)
-                                .accessibility_label("重试自动保存")
-                                .tooltip("重试自动保存 · Cmd/Ctrl+S")
+                                .accessibility_label(text::retry_autosave())
+                                .tooltip(text::retry_autosave_shortcut())
                                 .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
                         )
                     })
@@ -503,7 +504,7 @@ impl Render for SkillEditor {
                         view.child(
                             Button::new("retry-skill-read")
                                 .small()
-                                .label("重新读取")
+                                .label(text::reload())
                                 .on_click(cx.listener(|this, _, window, cx| this.load(window, cx))),
                         )
                     }),
@@ -524,13 +525,13 @@ fn preview(content: &str) -> SharedString {
 enum EditSkillError {
     #[error("{}: {source}", location.display())]
     Io { location: PathBuf, source: io::Error },
-    #[error("Skill 格式无效（{}）：{source}", location.display())]
+    #[error("{}", text::invalid_skill(location.display(), source))]
     Document { location: PathBuf, source: headmatter::Error },
-    #[error("Skill 名称和说明不能为空")]
+    #[error("{}", text::empty_skill_fields())]
     EmptyFrontmatter,
-    #[error("文件已被外部修改，未覆盖。请保留草稿并核对磁盘文件。")]
+    #[error("{}", text::skill_conflict())]
     Conflict,
-    #[error("文件为只读，未保存。请检查文件权限。")]
+    #[error("{}", text::skill_readonly())]
     Readonly,
 }
 

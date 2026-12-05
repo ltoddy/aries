@@ -1,6 +1,7 @@
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::workspace as text;
 use crate::workspace::SessionView;
 use crate::workspace::settings::palette::Palette;
 use crate::workspace::sidebar::Sidebar;
@@ -37,7 +38,12 @@ impl<'a> SessionListView<'a> {
             )
             .when(self.owner.management().is_pending(), |list| {
                 list.child(
-                    div().px_4().py_1().text_xs().text_color(p.muted()).child("正在更新会话…"),
+                    div()
+                        .px_4()
+                        .py_1()
+                        .text_xs()
+                        .text_color(p.muted())
+                        .child(text::updating_sessions()),
                 )
             })
             .child(
@@ -55,7 +61,11 @@ impl<'a> SessionListView<'a> {
                     }))
                     .when(list.is_loading(), |list| {
                         list.child(
-                            div().p_2().text_xs().text_color(p.muted()).child("正在加载会话…"),
+                            div()
+                                .p_2()
+                                .text_xs()
+                                .text_color(p.muted())
+                                .child(text::loading_sessions()),
                         )
                     })
                     .when(list.is_unsupported(), |list| {
@@ -64,7 +74,7 @@ impl<'a> SessionListView<'a> {
                                 .p_2()
                                 .text_xs()
                                 .text_color(p.muted())
-                                .child("Agent 不支持会话列表"),
+                                .child(text::sessions_unsupported()),
                         )
                     })
                     .when(
@@ -75,9 +85,9 @@ impl<'a> SessionListView<'a> {
                         |list| {
                             list.child(div().p_2().text_xs().text_color(p.muted()).child(
                                 if self.sidebar.list().show_archived() {
-                                    "暂无已归档会话"
+                                    text::no_archived_sessions()
                                 } else {
-                                    "暂无历史会话"
+                                    text::no_past_sessions()
                                 },
                             ))
                         },

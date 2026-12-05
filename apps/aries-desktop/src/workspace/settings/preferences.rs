@@ -4,6 +4,7 @@ use std::{fs, io};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::i18n::{Language, settings as text};
 use crate::workspace::settings::typography::BASE_FONT_SIZE;
 
 pub const PET_SIZE_DEFAULT: u32 = 100;
@@ -13,11 +14,11 @@ pub const PET_SIZE_STEP: u32 = 10;
 
 #[derive(Debug, Error)]
 pub enum ValidatePreferencesError {
-    #[error("字号必须在 12–24 之间，当前值为 {size}")]
+    #[error("{}", text::invalid_font_size(size))]
     FontSize { size: f32 },
-    #[error("字体名称不能为空")]
+    #[error("{}", text::empty_font_family())]
     FontFamily,
-    #[error("宠物大小必须在 {PET_SIZE_MIN}%–{PET_SIZE_MAX}% 之间，当前值为 {size}%")]
+    #[error("{}", text::invalid_pet_size(PET_SIZE_MIN, PET_SIZE_MAX, size))]
     PetSize { size: u32 },
 }
 
@@ -37,11 +38,11 @@ impl ValidatePreferencesError {
 
 #[derive(Debug, Error)]
 pub enum LoadPreferencesError {
-    #[error("无法读取设置文件 {}", path.display())]
+    #[error("{}", text::read_settings_failed(path.display()))]
     Read { path: PathBuf, source: io::Error },
-    #[error("无法解析设置文件 {}", path.display())]
+    #[error("{}", text::parse_settings_failed(path.display()))]
     Parse { path: PathBuf, source: serde_json::Error },
-    #[error("设置文件 {} 无效", path.display())]
+    #[error("{}", text::invalid_settings_file(path.display()))]
     Validation { path: PathBuf, source: ValidatePreferencesError },
 }
 
@@ -65,13 +66,13 @@ impl LoadPreferencesError {
 
 #[derive(Debug, Error)]
 pub enum SavePreferencesError {
-    #[error("无法序列化设置到 {}", path.display())]
+    #[error("{}", text::serialize_failed(path.display()))]
     Serialize { path: PathBuf, source: serde_json::Error },
-    #[error("无法创建设置目录 {}", path.display())]
+    #[error("{}", text::create_directory_failed(path.display()))]
     CreateDirectory { path: PathBuf, source: io::Error },
-    #[error("无法写入临时设置文件 {}", path.display())]
+    #[error("{}", text::write_temp_failed(path.display()))]
     Write { path: PathBuf, source: io::Error },
-    #[error("无法将临时设置文件 {} 替换到 {}", temporary.display(), path.display())]
+    #[error("{}", text::replace_settings_failed(temporary.display(), path.display()))]
     Rename { temporary: PathBuf, path: PathBuf, source: io::Error },
 }
 
@@ -135,6 +136,7 @@ impl SendKey {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Preferences {
+    language: Language,
     appearance: AppearanceSettings,
     send_key: SendKey,
     pet: PetSettings,
@@ -167,7 +169,19 @@ impl Default for PetSettings {
     }
 }
 
+pub type LoadedPreferences = (Preferences, Option<LoadPreferencesError>);
+
 impl Preferences {
+    pub const FILE_NAME: &'static str = "desktop-settings.json";
+
+    pub fn language(&self) -> Language {
+        self.language
+    }
+
+    pub fn set_language(&mut self, language: Language) {
+        self.language = language;
+    }
+
     pub fn send_key(&self) -> SendKey {
         self.send_key
     }
@@ -244,7 +258,7 @@ impl Preferences {
         Ok(())
     }
 
-    pub fn load_or_default(path: impl AsRef<Path>) -> (Self, Option<LoadPreferencesError>) {
+    pub fn load_or_default(path: impl AsRef<Path>) -> LoadedPreferences {
         match Self::load(path) {
             Ok(settings) => (settings, None),
             Err(error) if error.is_missing() => (Self::default(), None),

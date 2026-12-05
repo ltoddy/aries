@@ -8,6 +8,7 @@ use gpui_kit::component::{ActiveTheme, Icon};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::conversation as text;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::text::file_button;
 use crate::workspace::files::OpenFile;
@@ -27,16 +28,16 @@ impl<'a> From<&'a ContentBlock> for AttachmentInfo<'a> {
     fn from(content: &'a ContentBlock) -> Self {
         match content {
             ContentBlock::Image(image) => Self {
-                name: file_name(image.uri.as_deref().unwrap_or_default(), "图片"),
-                kind: "图片",
+                name: file_name(image.uri.as_deref().unwrap_or_default(), text::image()),
+                kind: text::image(),
                 icon: IconName::Image,
                 mime_type: Some(&image.mime_type),
                 uri: image.uri.as_deref(),
                 description: None,
             },
             ContentBlock::Audio(audio) => Self {
-                name: "音频",
-                kind: "音频",
+                name: text::audio(),
+                kind: text::audio(),
                 icon: IconName::FileMusic,
                 mime_type: Some(&audio.mime_type),
                 uri: None,
@@ -50,8 +51,8 @@ impl<'a> From<&'a ContentBlock> for AttachmentInfo<'a> {
                     .or_else(|| {
                         (!resource.name.trim().is_empty()).then_some(resource.name.as_str())
                     })
-                    .unwrap_or_else(|| file_name(&resource.uri, "资源链接")),
-                kind: "资源链接",
+                    .unwrap_or_else(|| file_name(&resource.uri, text::resource_link())),
+                kind: text::resource_link(),
                 icon: IconName::Link,
                 mime_type: resource.mime_type.as_deref(),
                 uri: Some(&resource.uri),
@@ -68,8 +69,8 @@ impl<'a> From<&'a ContentBlock> for AttachmentInfo<'a> {
                     _ => ("", None, IconName::File),
                 };
                 Self {
-                    name: file_name(uri, "资源"),
-                    kind: "资源",
+                    name: file_name(uri, text::resource()),
+                    kind: text::resource(),
                     icon,
                     mime_type,
                     uri: Some(uri),
@@ -77,8 +78,8 @@ impl<'a> From<&'a ContentBlock> for AttachmentInfo<'a> {
                 }
             },
             _ => Self {
-                name: "附件",
-                kind: "附件",
+                name: text::attachment(),
+                kind: text::attachment(),
                 icon: IconName::Paperclip,
                 mime_type: None,
                 uri: None,
@@ -134,7 +135,7 @@ impl Attachment {
         let subtitle = info
             .mime_type
             .filter(|mime_type| !mime_type.is_empty())
-            .map(|mime_type| format!("{} · {mime_type}", info.kind))
+            .map(|mime_type| text::media_type(info.kind, mime_type))
             .unwrap_or_else(|| info.kind.into());
         let details = [Some(info.name), Some(subtitle.as_str()), info.uri, info.description]
             .into_iter()
@@ -146,7 +147,7 @@ impl Attachment {
         Attachment::new(
             SharedString::from(format!("attachment:{message_index}:{attachment_index}")),
             AttachmentText::new(
-                format!("{}附件：{}", info.kind, info.name),
+                text::attachment_label(info.kind, info.name),
                 info.name.to_owned(),
                 subtitle,
                 details,
@@ -204,11 +205,11 @@ impl RenderOnce for Attachment {
             Some(
                 file_button(
                     SharedString::from(format!("{id}:open-file")),
-                    "打开".into(),
+                    text::open().into(),
                     target,
                     session,
                 )
-                .accessibility_label(format!("打开文件附件：{}", text.name)),
+                .accessibility_label(text::open_attachment(&text.name)),
             )
         });
         let AttachmentText { label, name, subtitle, details } = text;

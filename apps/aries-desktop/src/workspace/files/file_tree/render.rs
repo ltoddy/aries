@@ -18,7 +18,7 @@ fn render_file_entry_row(
     let tooltip = data.map_or_else(
         || label.to_string(),
         |data| {
-            let status = status.map_or("无 Git 变更状态", |status| status.label());
+            let status = status.map_or(text::no_git_status(), |status| status.label());
             format!("{} · {status}\n{}", data.kind(), data.path.display())
         },
     );
@@ -166,7 +166,7 @@ impl FileTree {
         menu = menu.label(entry.label());
         menu = self.menu_item(
             menu,
-            if entry.directory { "展开选中文件夹（仅一层）" } else { "打开文件" },
+            if entry.directory { text::expand_one_level() } else { text::open_file() },
             if entry.directory {
                 TreeCommand::expand(entry.path.clone())
             } else {
@@ -177,16 +177,16 @@ impl FileTree {
         );
         menu = menu.separator();
         for (label, command) in [
-            ("新建文件…", FileCommand::create_file(self.root.clone(), parent.clone())),
-            ("新建文件夹…", FileCommand::create_directory(self.root.clone(), parent)),
+            (text::new_file_prompt(), FileCommand::create_file(self.root.clone(), parent.clone())),
+            (text::new_folder_prompt(), FileCommand::create_directory(self.root.clone(), parent)),
         ] {
             menu = self.menu_item(menu, label, TreeCommand::file(command), busy, owner.clone());
         }
         menu = menu.separator();
         for (label, text) in [
-            ("复制绝对路径", entry.path.to_string_lossy().into_owned()),
+            (text::copy_absolute_path(), entry.path.to_string_lossy().into_owned()),
             (
-                "复制相对路径",
+                text::copy_relative_path(),
                 if is_root {
                     ".".into()
                 } else {
@@ -198,30 +198,30 @@ impl FileTree {
                         .into_owned()
                 },
             ),
-            ("复制名称", entry.label()),
+            (text::copy_name(), entry.label()),
         ] {
             menu = self.menu_item(menu, label, TreeCommand::copy(text), false, owner.clone());
         }
         menu = menu.separator();
         menu = self.menu_item(
             menu,
-            "重命名…（F2）",
+            text::rename_prompt(),
             TreeCommand::file(FileCommand::rename(self.root.clone(), entry.path.clone())),
             busy || is_root,
             owner.clone(),
         );
         menu = self.menu_item(
             menu,
-            "永久删除…",
+            text::delete_prompt(),
             TreeCommand::file(FileCommand::delete(self.root.clone(), entry.path)),
             busy || is_root,
             owner.clone(),
         );
         if header {
-            menu = menu.separator().label("项目");
+            menu = menu.separator().label(text::project());
             for (label, command, disabled) in [
                 (
-                    "在项目根目录新建文件…",
+                    text::new_root_file(),
                     TreeCommand::file(FileCommand::create_file(
                         self.root.clone(),
                         self.root.clone(),
@@ -229,7 +229,7 @@ impl FileTree {
                     busy,
                 ),
                 (
-                    "在项目根目录新建文件夹…",
+                    text::new_root_folder(),
                     TreeCommand::file(FileCommand::create_directory(
                         self.root.clone(),
                         self.root.clone(),
@@ -325,7 +325,7 @@ pub fn build_items(
     paths: &mut HashMap<SharedString, DiskEntry>,
 ) -> Vec<TreeItem> {
     let Some(contents) = directories.get(path) else {
-        return vec![status_item(path, "展开以读取目录".into())];
+        return vec![status_item(path, text::expand_to_load().into())];
     };
     let mut items: Vec<TreeItem> = contents
         .entries
@@ -339,7 +339,7 @@ pub fn build_items(
                 let children = if is_expanded {
                     build_items(&entry.path, directories, expanded, paths)
                 } else {
-                    vec![status_item(&entry.path, "展开以读取目录".into())]
+                    vec![status_item(&entry.path, text::expand_to_load().into())]
                 };
                 item.children(children).expanded(is_expanded)
             } else {
@@ -348,11 +348,9 @@ pub fn build_items(
         })
         .collect();
     let status = match &contents.status {
-        DirectoryStatus::Unloaded => items.is_empty().then(|| "等待加载目录".into()),
-        DirectoryStatus::Loading => items.is_empty().then(|| "正在读取目录…".into()),
-        DirectoryStatus::Loaded => {
-            items.is_empty().then(|| "没有可显示的条目（已过滤忽略项）".into())
-        },
+        DirectoryStatus::Unloaded => items.is_empty().then(|| text::directory_waiting().into()),
+        DirectoryStatus::Loading => items.is_empty().then(|| text::directory_loading().into()),
+        DirectoryStatus::Loaded => items.is_empty().then(|| text::directory_empty().into()),
         DirectoryStatus::Failed(error) => Some(error.to_string()),
     };
     if let Some(status) = status {
@@ -369,6 +367,15 @@ impl Focusable for FileTree {
 
 impl Render for FileTree {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let language = Language::current();
+        if self.language != language {
+            self.language = language;
+            self.search.input.update(cx, |input, cx| {
+                input.set_placeholder(text::file_search_placeholder(), window, cx)
+            });
+            self.remember_selection(cx);
+            self.rebuild(cx);
+        }
         self.initialize_focus(window, cx);
         let view = cx.weak_entity();
         let header_view = view.clone();
@@ -390,86 +397,223 @@ impl Render for FileTree {
             .or_else(|| self.git_error.clone())
             .or_else(|| self.watch_error.clone());
         div()
-            .size_full().min_w_0().min_h_0().flex().flex_col()
+            .size_full()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
             .key_context("FileTree")
             .text_color(cx.theme().foreground)
             .on_action(cx.listener(Self::find_entry))
             .capture_action(cx.listener(Self::escape_search))
             .child(
-                div().flex().items_center().flex_shrink_0().gap_1().px_3().py_1()
-                    .child(Icon::new(IconName::FolderTree).small().text_color(cx.theme().muted_foreground))
+                div()
+                    .flex()
+                    .items_center()
+                    .flex_shrink_0()
+                    .gap_1()
+                    .px_3()
+                    .py_1()
                     .child(
-                        div().id("file-tree-directory").flex_1().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD)
-                            .child(self.directory.file_name().unwrap_or(self.directory.as_os_str()).to_string_lossy().into_owned())
+                        Icon::new(IconName::FolderTree)
+                            .small()
+                            .text_color(cx.theme().muted_foreground),
+                    )
+                    .child(
+                        div()
+                            .id("file-tree-directory")
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(
+                                self.directory
+                                    .file_name()
+                                    .unwrap_or(self.directory.as_os_str())
+                                    .to_string_lossy()
+                                    .into_owned(),
+                            )
                             .tooltip({
                                 let directory = self.root.display().to_string();
                                 move |window, cx| Tooltip::new(directory.clone()).build(window, cx)
                             }),
                     )
                     .when(loading, |header| header.child(Spinner::new().small()))
-                    .child(Button::new("search-project-files").ghost().small().icon(Icon::new(IconName::Search).size(rems(0.9375)))
-                        .accessibility_label("搜索项目文件").tooltip_with_action("搜索项目文件", &FindEntry::new(), None)
-                        .on_click(cx.listener(|this, _, window, cx| this.execute_command(TreeCommand::search(), window, cx))))
-                    .child(Button::new("locate-current-file").ghost().small().icon(Icon::new(IconName::LocateFixed).size(rems(0.9375)))
-                        .accessibility_label("定位当前文件").tooltip("定位当前文件").disabled(self.current_file.is_none())
-                        .on_click(cx.listener(|this, _, window, cx| this.execute_command(TreeCommand::locate(), window, cx))))
-                    .child(Button::new("collapse-file-tree").ghost().small().icon(Icon::new(IconName::ListCollapse).size(rems(0.9375)))
-                        .accessibility_label("全部折叠").tooltip("全部折叠").disabled(self.expanded.is_empty())
-                        .on_click(cx.listener(|this, _, window, cx| this.execute_command(TreeCommand::collapse(), window, cx))))
-                    .child(Button::new("refresh-file-tree").ghost().small().icon(Icon::new(IconName::RefreshCw).size(rems(0.9375)))
-                        .accessibility_label("刷新目录和 Git 状态").tooltip("刷新目录和 Git 状态")
-                        .on_click(cx.listener(|this, _, window, cx| this.execute_command(TreeCommand::refresh(), window, cx))))
-                    .child(Button::new("file-tree-more").ghost().small().icon(Icon::new(IconName::Ellipsis).size(rems(0.9375)))
-                        .accessibility_label("文件操作及项目菜单").tooltip("文件操作及项目菜单")
-                        .dropdown_menu(move |menu, _, cx| {
-                            let Some(view) = header_view.upgrade() else { return menu; };
-                            let this = view.read(cx);
-                            if this.root != root || this.generation != generation { return menu; }
-                            let entry = this.selected_entry(cx).unwrap_or_else(|| DiskEntry::new(this.root.clone(), true, false));
-                            this.menu(menu, entry, true, header_view.clone(), cx)
-                        })),
+                    .child(
+                        Button::new("search-project-files")
+                            .ghost()
+                            .small()
+                            .icon(Icon::new(IconName::Search).size(rems(0.9375)))
+                            .accessibility_label(text::search_project_files())
+                            .tooltip_with_action(
+                                text::search_project_files(),
+                                &FindEntry::new(),
+                                None,
+                            )
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.execute_command(TreeCommand::search(), window, cx)
+                            })),
+                    )
+                    .child(
+                        Button::new("locate-current-file")
+                            .ghost()
+                            .small()
+                            .icon(Icon::new(IconName::LocateFixed).size(rems(0.9375)))
+                            .accessibility_label(text::locate_file())
+                            .tooltip(text::locate_file())
+                            .disabled(self.current_file.is_none())
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.execute_command(TreeCommand::locate(), window, cx)
+                            })),
+                    )
+                    .child(
+                        Button::new("collapse-file-tree")
+                            .ghost()
+                            .small()
+                            .icon(Icon::new(IconName::ListCollapse).size(rems(0.9375)))
+                            .accessibility_label(text::collapse_all())
+                            .tooltip(text::collapse_all())
+                            .disabled(self.expanded.is_empty())
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.execute_command(TreeCommand::collapse(), window, cx)
+                            })),
+                    )
+                    .child(
+                        Button::new("refresh-file-tree")
+                            .ghost()
+                            .small()
+                            .icon(Icon::new(IconName::RefreshCw).size(rems(0.9375)))
+                            .accessibility_label(text::refresh_tree())
+                            .tooltip(text::refresh_tree())
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.execute_command(TreeCommand::refresh(), window, cx)
+                            })),
+                    )
+                    .child(
+                        Button::new("file-tree-more")
+                            .ghost()
+                            .small()
+                            .icon(Icon::new(IconName::Ellipsis).size(rems(0.9375)))
+                            .accessibility_label(text::file_menu())
+                            .tooltip(text::file_menu())
+                            .dropdown_menu(move |menu, _, cx| {
+                                let Some(view) = header_view.upgrade() else {
+                                    return menu;
+                                };
+                                let this = view.read(cx);
+                                if this.root != root || this.generation != generation {
+                                    return menu;
+                                }
+                                let entry = this.selected_entry(cx).unwrap_or_else(|| {
+                                    DiskEntry::new(this.root.clone(), true, false)
+                                });
+                                this.menu(menu, entry, true, header_view.clone(), cx)
+                            }),
+                    ),
             )
             .when(self.search.active, |tree| {
-                tree.child(div().id("file-tree-search").flex_shrink_0().flex().flex_col().gap_1().px_3().py_2()
-                    .capture_action(cx.listener(|this, _: &Search, window, cx| {
-                        if this.search_input_focused(window, cx) && this.keyboard_available(window, cx) {
-                            this.start_search(None, window, cx);
-                            cx.stop_propagation();
-                        }
-                    }))
-                    .capture_action(cx.listener(|this, _: &MoveUp, window, cx| this.navigate_search(true, window, cx)))
-                    .capture_action(cx.listener(|this, _: &MoveDown, window, cx| this.navigate_search(false, window, cx)))
-                    .capture_action(cx.listener(|this, _: &SelectUp, window, cx| this.navigate_search(true, window, cx)))
-                    .capture_action(cx.listener(|this, _: &SelectDown, window, cx| this.navigate_search(false, window, cx)))
-                    .child(div().flex().items_center().gap_1()
-                        .child(div().flex_1().min_w_0().child(Input::new(&self.search.input).small().aria_label("搜索项目文件名或相对路径")))
-                        .child(Button::new("close-file-search").ghost().small().icon(IconName::X).accessibility_label("取消搜索").tooltip("取消搜索（Escape）")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.leave_search(cx);
-                                this.focus(window, cx);
-                            }))))
-                    .child(div().id("file-tree-search-scope").text_xs().text_color(cx.theme().muted_foreground).truncate()
-                        .child("项目文件 · 不含忽略目录")
-                        .tooltip(|window, cx| Tooltip::new("搜索整个项目的文件名和相对路径；遵循 ignore 规则，不包含忽略目录、.git 或链接目录内的条目。目录读取或规则解析失败会显示错误。").build(window, cx)))
-                    .when(self.search.has_query(), |search| search.child(div().text_xs().text_color(cx.theme().muted_foreground)
-                        .child(if self.search.truncated {
-                            format!("仅显示前 {SEARCH_RESULT_LIMIT} 项，请缩小搜索范围")
-                        } else if self.search.index_task.is_some() || self.search.filter_task.is_some() {
-                            "正在搜索…".into()
-                        } else { format!("{} 项 · ↑↓ 选择 · Enter 打开 · Escape 返回", self.search.results.len()) }))))
+                tree.child(
+                    div()
+                        .id("file-tree-search")
+                        .flex_shrink_0()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .px_3()
+                        .py_2()
+                        .capture_action(cx.listener(|this, _: &Search, window, cx| {
+                            if this.search_input_focused(window, cx)
+                                && this.keyboard_available(window, cx)
+                            {
+                                this.start_search(None, window, cx);
+                                cx.stop_propagation();
+                            }
+                        }))
+                        .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
+                            this.navigate_search(true, window, cx)
+                        }))
+                        .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
+                            this.navigate_search(false, window, cx)
+                        }))
+                        .capture_action(cx.listener(|this, _: &SelectUp, window, cx| {
+                            this.navigate_search(true, window, cx)
+                        }))
+                        .capture_action(cx.listener(|this, _: &SelectDown, window, cx| {
+                            this.navigate_search(false, window, cx)
+                        }))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    div().flex_1().min_w_0().child(
+                                        Input::new(&self.search.input)
+                                            .small()
+                                            .aria_label(text::search_path()),
+                                    ),
+                                )
+                                .child(
+                                    Button::new("close-file-search")
+                                        .ghost()
+                                        .small()
+                                        .icon(IconName::X)
+                                        .accessibility_label(text::cancel_search())
+                                        .tooltip(text::cancel_search_shortcut())
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.leave_search(cx);
+                                            this.focus(window, cx);
+                                        })),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .id("file-tree-search-scope")
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .truncate()
+                                .child(text::search_scope())
+                                .tooltip(|window, cx| {
+                                    Tooltip::new(text::search_scope_tip()).build(window, cx)
+                                }),
+                        )
+                        .when(self.search.has_query(), |search| {
+                            search.child(
+                                div().text_xs().text_color(cx.theme().muted_foreground).child(
+                                    if self.search.truncated {
+                                        text::search_limit(SEARCH_RESULT_LIMIT)
+                                    } else if self.search.index_task.is_some()
+                                        || self.search.filter_task.is_some()
+                                    {
+                                        text::searching().into()
+                                    } else {
+                                        text::search_results(self.search.results.len())
+                                    },
+                                ),
+                            )
+                        }),
+                )
             })
             .child(
-                div().id("file-tree-content").flex_1().min_w_0().min_h_0()
-                    .key_context("FileTreeContent").track_focus(&self.focus)
-                    .border_1().border_color(if focused { cx.theme().ring } else { cx.theme().background })
+                div()
+                    .id("file-tree-content")
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .key_context("FileTreeContent")
+                    .track_focus(&self.focus)
+                    .border_1()
+                    .border_color(if focused { cx.theme().ring } else { cx.theme().background })
                     .on_key_down(cx.listener(Self::typed_search))
                     .capture_action(cx.listener(|this, _: &SelectLeft, window, cx| {
-                        if GlobalState::is_in_deferred_context(cx) && !this.tree_focused(window, cx) {
+                        if GlobalState::is_in_deferred_context(cx) && !this.tree_focused(window, cx)
+                        {
                             cx.stop_propagation();
                         }
                     }))
                     .capture_action(cx.listener(|this, _: &SelectRight, window, cx| {
-                        if GlobalState::is_in_deferred_context(cx) && !this.tree_focused(window, cx) {
+                        if GlobalState::is_in_deferred_context(cx) && !this.tree_focused(window, cx)
+                        {
                             cx.stop_propagation();
                         }
                     }))
@@ -500,6 +644,8 @@ impl Render for FileTree {
                         render_file_entry_row(entry, &view, &tree_state, generation, cx)
                     })),
             )
-            .when_some(error, |tree, error| tree.child(div().px_3().py_2().text_sm().text_color(cx.theme().danger).child(error)))
+            .when_some(error, |tree, error| {
+                tree.child(div().px_3().py_2().text_sm().text_color(cx.theme().danger).child(error))
+            })
     }
 }

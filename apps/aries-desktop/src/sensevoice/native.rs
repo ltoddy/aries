@@ -3,15 +3,16 @@ use std::path::Path;
 
 use transcribe_cpp::{CancelToken, Model, RunOptions};
 
+use crate::i18n::session as text;
+
 const SILENCE_PEAK: u16 = 32;
 
 pub fn transcribe(model: &Path, samples: &[i16], cancel: &CancelToken) -> io::Result<String> {
     if cancel.is_cancelled() || samples.iter().all(|s| s.unsigned_abs() <= SILENCE_PEAK) {
         return Ok(String::new());
     }
-    let model = Model::load(model).map_err(|e| {
-        io::Error::other(format!("无法加载 SenseVoice 模型 {}：{e}", model.display()))
-    })?;
+    let model = Model::load(model)
+        .map_err(|e| io::Error::other(text::model_load_failed(model.display(), e)))?;
     if cancel.is_cancelled() {
         return Ok(String::new());
     }
@@ -23,6 +24,6 @@ pub fn transcribe(model: &Path, samples: &[i16], cancel: &CancelToken) -> io::Re
     if cancel.is_cancelled() {
         return Ok(String::new());
     }
-    let transcript = result.map_err(|e| io::Error::other(format!("SenseVoice 转写失败：{e}")))?;
+    let transcript = result.map_err(|e| io::Error::other(text::transcription_failed(e)))?;
     Ok(transcript.text.trim().to_owned())
 }

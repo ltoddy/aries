@@ -4,6 +4,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::conversation as text;
 use crate::workspace::settings::palette::Palette;
 
 #[derive(Debug, Default)]
@@ -102,7 +103,14 @@ impl RenderOnce for CommandMenu {
             .bg(p.input())
             .shadow_lg()
             .occlude()
-            .child(div().px_3().py_2().text_xs().text_color(p.muted()).child("可用命令"))
+            .child(
+                div()
+                    .px_3()
+                    .py_2()
+                    .text_xs()
+                    .text_color(p.muted())
+                    .child(text::available_commands()),
+            )
             .child(
                 div()
                     .id("slash-command-list")
@@ -141,7 +149,7 @@ impl RenderOnce for CommandMenu {
                             .rounded(cx.theme().radius)
                             .when(index == selected, |row| row.bg(cx.theme().primary.opacity(0.12)))
                             .hover(|row| row.bg(p.hover()))
-                            .aria_label(format!("/{}：{}", command.name, command.description))
+                            .aria_label(text::command_label(&command.name, &command.description))
                             .tooltip(move |window, cx| {
                                 let details = details.clone();
                                 Tooltip::element(move |_, _| {
@@ -188,7 +196,7 @@ impl RenderOnce for CommandMenu {
                     .border_color(p.border())
                     .text_xs()
                     .text_color(p.muted())
-                    .child("↑ ↓ 选择，Enter / Tab 填入，Esc 关闭"),
+                    .child(text::command_shortcuts()),
             )
             .into_any_element()
     }

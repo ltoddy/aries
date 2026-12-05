@@ -8,6 +8,7 @@ use gpui_kit::{
     UTF16Selection, Window, px,
 };
 
+use crate::i18n::tools as text;
 use crate::terminal::{PaintedGrid, TerminalView};
 
 pub fn key_bytes(key: &Keystroke, mode: TermMode) -> Option<Vec<u8>> {
@@ -211,7 +212,7 @@ impl TerminalView {
         let text = match session.screen() {
             Ok(screen) => screen.terminal().selection_to_string(),
             Err(error) => {
-                crate::error::report("复制终端文本失败", &error, window, cx);
+                crate::error::report(text::terminal_copy_failed(), &error, window, cx);
                 return;
             },
         };

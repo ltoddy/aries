@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleName</key>
 	<string>Aries Desktop</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>Aries Desktop</string>
 	<key>CFBundleExecutable</key>

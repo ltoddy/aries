@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
+use crate::i18n::tools as text;
 use crate::workspace::git::diff_patch::PatchError;
 use crate::workspace::git::error::{GitIoError, RepositoryError};
 use crate::workspace::git::index::UpdateIndexError;
@@ -10,159 +11,159 @@ pub type Result<T> = std::result::Result<T, GitOperationError>;
 
 #[derive(Debug, Error)]
 pub enum GitOperationError {
-    #[error("target is not a regular file")]
+    #[error("{}", text::nonregular_target())]
     NonRegularTarget,
-    #[error("backup identity changed since listing")]
+    #[error("{}", text::backup_changed())]
     BackupIdentityChanged,
-    #[error("backup root is not absolute")]
+    #[error("{}", text::backup_root_relative())]
     RelativeBackupRoot,
-    #[error("backup repository moved")]
+    #[error("{}", text::backup_repo_moved())]
     BackupRepositoryMoved,
-    #[error("丢弃后文件已变化，未开始恢复；请先保存当前修改并核对备份")]
+    #[error("{}", text::restore_changed())]
     RestoreSnapshotChanged,
-    #[error("恢复期间文件已变化，未安装恢复内容；请暂停编辑后重试")]
+    #[error("{}", text::restore_install_conflict())]
     RestoreInstallConflict,
-    #[error("恢复期间文件已变化，未移除文件；请暂停编辑后重试")]
+    #[error("{}", text::restore_removal_conflict())]
     RestoreRemovalConflict,
-    #[error("恢复已执行，但文件与备份不一致；可能存在并发编辑，请检查当前内容")]
+    #[error("{}", text::restore_mismatch())]
     RestoreResultMismatch,
-    #[error("file has no changes or ambiguous rename status")]
+    #[error("{}", text::ambiguous_changes())]
     AmbiguousFileChanges,
-    #[error("action is not valid for this change group")]
+    #[error("{}", text::wrong_change_group())]
     InvalidActionGroup,
-    #[error("diff 已过期，请刷新后再修改文件")]
+    #[error("{}", text::stale_diff())]
     StaleDiff,
-    #[error("invalid file index action")]
+    #[error("{}", text::invalid_index_action())]
     InvalidFileIndexAction,
-    #[error("暂存区操作前 diff 已变化，未执行操作；请刷新后重试")]
+    #[error("{}", text::changed_before_index())]
     DiffChangedBeforeIndexOperation,
-    #[error("应用 patch 前 diff 已变化，未执行操作；请刷新后重试")]
+    #[error("{}", text::changed_before_apply())]
     DiffChangedBeforeApply,
-    #[error("应用 patch 前工作区已变化，未执行操作；请暂停编辑并刷新后重试")]
+    #[error("{}", text::worktree_changed())]
     WorktreeChangedBeforeApply,
-    #[error("discard result bytes mismatch")]
+    #[error("{}", text::discard_bytes_mismatch())]
     DiscardResultBytesMismatch,
-    #[error("discard result mismatch")]
+    #[error("{}", text::discard_mismatch())]
     DiscardResultMismatch,
-    #[error("expected one file patch")]
+    #[error("{}", text::single_file_patch())]
     ExpectedOneFilePatch,
-    #[error("binary write operations are not supported")]
+    #[error("{}", text::binary_write())]
     BinaryWriteUnsupported,
-    #[error("rename and type changes are not supported")]
+    #[error("{}", text::unsupported_delta())]
     UnsupportedDelta,
-    #[error("symlink and submodule operations are not supported")]
+    #[error("{}", text::unsupported_file_mode())]
     UnsupportedFileMode,
-    #[error("mode-only and rename operations are not supported")]
+    #[error("{}", text::unsupported_metadata())]
     UnsupportedMetadata,
-    #[error("expected repository-relative file path")]
+    #[error("{}", text::relative_path_required())]
     InvalidRelativePath,
-    #[error("path traversal is not permitted")]
+    #[error("{}", text::traversal())]
     PathTraversal,
-    #[error("Git metadata paths are not permitted")]
+    #[error("{}", text::metadata_path())]
     MetadataPath,
-    #[error("target is inside Git metadata")]
+    #[error("{}", text::metadata_target())]
     MetadataTarget,
-    #[error("symlink targets and ancestors are not permitted")]
+    #[error("{}", text::symlink_target())]
     SymlinkTarget,
-    #[error("target ancestor is not a directory")]
+    #[error("{}", text::nondirectory_ancestor())]
     NonDirectoryAncestor,
-    #[error("nested repositories are not permitted")]
+    #[error("{}", text::nested_repo())]
     NestedRepository,
-    #[error("directories and special files are not permitted")]
+    #[error("{}", text::special_file())]
     SpecialFileTarget,
-    #[error("symlinks and submodules are not permitted")]
+    #[error("{}", text::unsupported_file_mode())]
     UnsupportedIndexMode,
-    #[error("文件存在冲突，请先解决冲突再操作")]
+    #[error("{}", text::conflict_first())]
     ConflictedFile,
-    #[error("conflict and type changes are not permitted")]
+    #[error("{}", text::unsupported_status())]
     UnsupportedStatus,
-    #[error("重命名不支持部分操作或丢弃，请使用整个文件的暂存／取消暂存")]
+    #[error("{}", text::partial_rename())]
     PartialRenameUnsupported,
-    #[error("invalid backup directory")]
+    #[error("{}", text::invalid_backup_dir())]
     InvalidBackupDirectory,
-    #[error("backup manifest is not a regular file")]
+    #[error("{}", text::nonregular_manifest())]
     NonRegularManifest,
-    #[error("backup directory is not a real directory")]
+    #[error("{}", text::nondirectory_backup())]
     NonDirectoryBackup,
-    #[error("Git 写入状态锁已损坏，已停止写入；请检查仓库状态并重启应用")]
+    #[error("{}", text::git_write_lock())]
     WriteLockPoisoned,
-    #[error("target has no parent")]
+    #[error("{}", text::missing_target_parent())]
     MissingTargetParent,
-    #[error("preview target has no parent")]
+    #[error("{}", text::missing_preview_parent())]
     MissingPreviewParent,
-    #[error("Git patch unavailable")]
+    #[error("{}", text::patch_unavailable())]
     PatchUnavailable,
-    #[error("missing file delta")]
+    #[error("{}", text::missing_delta())]
     MissingFileDelta,
-    #[error("repository has no workdir")]
+    #[error("{}", text::no_workdir())]
     NoWorkdir,
-    #[error("git apply stdin unavailable")]
+    #[error("{}", text::apply_stdin())]
     ApplyStdinUnavailable,
-    #[error("reading discard backup summary")]
+    #[error("{}", text::read_backup_summary())]
     ReadingDiscardBackupSummary { source: serde_json::Error },
-    #[error("opening backup repository")]
+    #[error("{}", text::open_backup_repo())]
     OpeningBackupRepository { source: git2::Error },
-    #[error("installing restored content")]
+    #[error("{}", text::install_restored())]
     InstallingRestoredContent { source: std::io::Error },
-    #[error("内容已恢复，但权限恢复失败；请检查文件权限，不要盲目重试")]
+    #[error("{}", text::restore_permissions())]
     RestorePermissions { source: Box<GitOperationError> },
-    #[error("内容已恢复，但文件同步失败；请检查磁盘及当前内容")]
+    #[error("{}", text::restore_file_sync())]
     RestoreFileSync { source: std::io::Error },
-    #[error("内容已恢复，但目录同步失败；请检查磁盘及当前内容")]
+    #[error("{}", text::restore_dir_sync())]
     RestoreDirectorySync { source: Box<GitOperationError> },
-    #[error("restoring original file absence")]
+    #[error("{}", text::restore_absence())]
     RestoringOriginalFileAbsence { source: std::io::Error },
-    #[error("文件已恢复为原先不存在的状态，但目录同步失败；请检查磁盘")]
+    #[error("{}", text::restore_absence_sync())]
     RestoreAbsenceSync { source: Box<GitOperationError> },
-    #[error("恢复已执行，但无法读取最终文件状态；请检查当前内容")]
+    #[error("{}", text::restore_final_snapshot())]
     RestoreFinalSnapshot { source: Box<GitOperationError> },
-    #[error("file patch is not strict UTF-8; display text cannot be used for writes")]
+    #[error("{}", text::non_utf8_patch())]
     NonUtf8WritePatch { source: std::string::FromUtf8Error },
-    #[error("无法更新 Git 暂存区，请检查仓库状态后重试")]
+    #[error("{}", text::index_update_failed())]
     UpdatingGitIndex { source: UpdateIndexError },
-    #[error("无法创建持久丢弃备份，未应用变更；请检查备份目录权限和磁盘空间")]
+    #[error("{}", text::backup_failed())]
     PrepareBackup { source: Box<GitOperationError> },
-    #[error("丢弃已执行，但权限恢复失败；请检查文件权限及保留的备份")]
+    #[error("{}", text::discard_permissions())]
     DiscardPermissions { source: Box<GitOperationError> },
-    #[error("resolving repository workdir")]
+    #[error("{}", text::resolve_workdir())]
     ResolvingRepositoryWorkdir { source: std::io::Error },
-    #[error("index path is not UTF-8")]
+    #[error("{}", text::index_path_utf8())]
     IndexPathIsNotUtf8 { source: std::str::Utf8Error },
-    #[error("starting git apply")]
+    #[error("{}", text::start_apply())]
     StartingGitApply { source: std::io::Error },
-    #[error("Git 仓库操作失败，请检查仓库状态后重试")]
+    #[error("{}", text::repo_failed())]
     Repository { source: RepositoryError },
-    #[error("Git 文件操作失败，请检查路径、权限和磁盘空间")]
+    #[error("{}", text::git_io_failed())]
     Io { source: GitIoError },
-    #[error("serializing discard backup")]
+    #[error("{}", text::serialize_backup())]
     Serialize { source: serde_json::Error },
-    #[error("creating discard backup timestamp")]
+    #[error("{}", text::backup_timestamp())]
     Clock { source: std::time::SystemTimeError },
-    #[error("无法处理所选 patch，请刷新 diff 并重新选择变更")]
+    #[error("{}", text::patch_failed())]
     Patch { source: PatchError },
-    #[error("操作失败，备份保留在 {}；请检查当前文件后再从「恢复丢弃」恢复", directory.display())]
+    #[error("{}", text::backup_retained(directory.display()))]
     BackupRetained { directory: PathBuf, source: Box<GitOperationError> },
-    #[error("恢复内容未安装，临时文件清理失败（{cleanup}）；恢复数据保留在 {}，请检查后手动处理", temporary.display())]
+    #[error("{}", text::restore_cleanup(temporary.display(), cleanup))]
     RestoreCleanup { temporary: PathBuf, cleanup: std::io::Error, source: Box<GitOperationError> },
-    #[error("丢弃已执行，但结果校验失败；备份保留在 {}，请检查当前文件后再恢复", directory.display())]
+    #[error("{}", text::discard_verification(directory.display()))]
     DiscardVerification { directory: PathBuf, source: Box<GitOperationError> },
-    #[error("暂存区 patch 应用失败，请检查当前暂存区状态后再操作")]
+    #[error("{}", text::index_patch_failed())]
     ApplyingPartialIndexPatch { source: Box<GitOperationError> },
-    #[error("无法读取备份记录 {}，请检查备份文件", directory.display())]
+    #[error("{}", text::bad_backup_entry(directory.display()))]
     BackupEntry { directory: PathBuf, source: Box<GitOperationError> },
-    #[error("无法读取丢弃备份 {}，请检查备份文件", directory.display())]
+    #[error("{}", text::bad_backup(directory.display()))]
     ReadBackup { directory: PathBuf, source: serde_json::Error },
-    #[error("{count} 条备份记录损坏或无法读取，已跳过；有效记录仍可恢复。详情：\n{details}")]
+    #[error("{}", text::skipped_backups(count, details))]
     BackupEntries { count: usize, details: String },
-    #[error("等待 git apply 失败（{}）", apply_phase(*check))]
+    #[error("{}", text::wait_apply(apply_phase(*check)))]
     WaitApply { check: bool, source: std::io::Error },
-    #[error("向 git apply 发送 patch 失败（{}）", apply_phase(*check))]
+    #[error("{}", text::send_apply(apply_phase(*check)))]
     SendPatch { check: bool, source: Box<GitOperationError> },
-    #[error("git apply 失败，退出状态 {status}（{}）：{stderr}", apply_phase(*check))]
+    #[error("{}", text::apply_failed(status, apply_phase(*check), stderr))]
     ApplyFailed { check: bool, status: std::process::ExitStatus, stderr: String },
     #[error("{}: {stderr}", offset_diagnostic(*check))]
     ApplyOffset { check: bool, stderr: String },
-    #[error("备份属于其他仓库，请切换到对应仓库再恢复")]
+    #[error("{}", text::wrong_backup_repo())]
     BackupRepositoryMismatch,
 }
 
@@ -391,11 +392,7 @@ impl GitOperationError {
 }
 
 fn apply_phase(check: bool) -> &'static str {
-    if check {
-        "预检查；未应用变更，请刷新后重试"
-    } else {
-        "已尝试写入；请检查当前状态"
-    }
+    if check { text::apply_precheck() } else { text::apply_write() }
 }
 
 impl From<RepositoryError> for GitOperationError {
@@ -425,9 +422,5 @@ impl From<PatchError> for GitOperationError {
 }
 
 fn offset_diagnostic(check: bool) -> &'static str {
-    if check {
-        "git apply 预检查需要块偏移，未应用变更；请刷新 diff 后重试"
-    } else {
-        "git apply 已使用块偏移应用 patch；请检查当前状态，不要盲目重试"
-    }
+    if check { text::offset_precheck() } else { text::offset_applied() }
 }

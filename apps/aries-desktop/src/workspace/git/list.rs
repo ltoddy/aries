@@ -8,6 +8,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Selectable, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::tools as text;
 use crate::workspace::SessionView;
 use crate::workspace::git::index::IndexAction;
 use crate::workspace::git::motion::GitRow;
@@ -95,8 +96,8 @@ fn render_git_change_row(
     let status = ChangedFile::status_kind(file.status());
     let action = group.action();
     let action_label = match action {
-        IndexAction::Stage => "添加到暂存区",
-        IndexAction::Unstage => "取消暂存",
+        IndexAction::Stage => text::stage(),
+        IndexAction::Unstage => text::unstage(),
     };
     let view = view.clone();
     let target = file.path().to_owned();
@@ -143,7 +144,7 @@ fn render_git_change_row(
                     IndexAction::Stage => IconName::Plus,
                     IndexAction::Unstage => IconName::Minus,
                 })
-                .accessibility_label(format!("{action_label}：{}", target.display()))
+                .accessibility_label(text::index_action(action_label, target.display()))
                 .tooltip(action_label)
                 .disabled((busy && !loading) || row.is_exiting() || file.status().is_conflicted())
                 .on_click(move |_, window, cx| {
@@ -168,7 +169,7 @@ fn render_git_change_row(
                 .text_color(cx.theme().foreground)
                 .when(selected, |button| button.font_weight(FontWeight::MEDIUM))
                 .disabled(row.is_exiting())
-                .accessibility_label(format!("查看 diff：{path} · {}", group.title()))
+                .accessibility_label(text::view_diff(&path, group.title()))
                 .tooltip(&path)
                 .child(div().w_full().truncate().text_left().child(path))
                 .on_click(move |_, window, cx| {

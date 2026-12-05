@@ -11,6 +11,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::copy::copy_button;
+use crate::i18n::conversation as text;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::attachment::{Attachment, resource_uri};
 use crate::workspace::conversation::model::Conversation;
@@ -122,7 +123,7 @@ impl Render for ToolDiffPreview {
             Self::Unavailable => div()
                 .text_sm()
                 .text_color(cx.theme().muted_foreground)
-                .child("无法预览改动，可复制补丁查看")
+                .child(text::patch_preview_failed())
                 .into_any_element(),
         }
     }
@@ -203,8 +204,12 @@ impl RenderOnce for ToolDiff {
         });
         let preview = patch.as_ref().and_then(|patch| patch.preview.clone());
         let copy = preview.as_ref().zip(patch.as_ref()).map(|(_, patch)| {
-            copy_button(SharedString::from(format!("{id}:copy")), patch.text.clone(), "复制补丁")
-                .xsmall()
+            copy_button(
+                SharedString::from(format!("{id}:copy")),
+                patch.text.clone(),
+                text::copy_patch(),
+            )
+            .xsmall()
         });
         let expanded = preview.is_some();
         let toggle = patch.as_ref().map(|_| {
@@ -213,7 +218,11 @@ impl RenderOnce for ToolDiff {
                 .ghost()
                 .xsmall()
                 .compact()
-                .accessibility_label(if expanded { "收起改动" } else { "展开改动" })
+                .accessibility_label(if expanded {
+                    text::collapse_changes()
+                } else {
+                    text::expand_changes()
+                })
                 .on_click(move |_, _, cx| {
                     let _ = view.update(cx, |session, cx| {
                         session.with_timeline(|timeline, _, _| {

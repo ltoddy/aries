@@ -6,6 +6,7 @@ use agent_client_protocol::v1::schema::{NewSessionRequest, NewSessionResponse};
 use crate::acp::Command;
 use crate::acp::connection::{self, AgentConnection};
 use crate::acp::requests::RequestError;
+use crate::i18n::session as text;
 
 pub async fn request(
     connection: &AgentConnection,
@@ -30,7 +31,7 @@ pub async fn request(
             },
             _ = connection.client().incoming_closed() => return Err(connection::closed().into()),
             result = &mut create => {
-                let response = result.map_err(|source| RequestError::Timeout { message: "创建会话超时", source })??;
+                let response = result.map_err(|source| RequestError::timeout(text::create_timeout(), source))??;
                 return Ok(Some(response));
             }
         }

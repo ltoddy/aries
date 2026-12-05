@@ -4,25 +4,27 @@ use std::path::{Component, Path};
 use git2::{ErrorCode, Index, Repository, Status, StatusOptions};
 use thiserror::Error;
 
+use crate::i18n::tools as text;
+
 #[derive(Debug, Error)]
 pub enum UpdateIndexError {
-    #[error("expected a repository-relative file path")]
+    #[error("{}", text::relative_path_required())]
     InvalidPath,
-    #[error("repository has no workdir")]
+    #[error("{}", text::no_workdir())]
     NoWorkdir,
-    #[error("directories cannot be staged or unstaged")]
+    #[error("{}", text::index_directory())]
     Directory,
-    #[error("file has no current changes")]
+    #[error("{}", text::unchanged_file())]
     NoChanges,
-    #[error("file has ambiguous rename status")]
+    #[error("{}", text::ambiguous_rename())]
     AmbiguousRename,
-    #[error("conflicted files cannot be staged or unstaged")]
+    #[error("{}", text::index_conflict())]
     Conflict,
-    #[error("file has no changes for the requested index action")]
+    #[error("{}", text::no_index_changes())]
     NoChangesForAction,
     #[error(transparent)]
     Git(#[from] git2::Error),
-    #[error("reading file metadata")]
+    #[error("{}", text::file_metadata())]
     Io(#[from] std::io::Error),
 }
 

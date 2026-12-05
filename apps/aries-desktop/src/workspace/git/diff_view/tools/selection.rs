@@ -68,7 +68,7 @@ impl GitDiffView {
             return menu;
         };
         let Some(range) = &self.selection_snapshot else {
-            return menu.item(PopupMenuItem::new("先点击或拖动行号选择变更行").disabled(true));
+            return menu.item(PopupMenuItem::new(text::select_changed_lines()).disabled(true));
         };
         let block = self.model.as_ref().and_then(|model| {
             let start = model.source_position(endpoint(range.side(), range.start()).ok()?)?;
@@ -78,9 +78,9 @@ impl GitDiffView {
             let end = blocks.iter().find(|block| block.contains(end))?;
             (start.index() == end.index()).then_some(start.index())
         });
-        let (label, action) = match target.group {
-            ChangeGroup::Unstaged => ("暂存", DiffAction::stage()),
-            ChangeGroup::Staged => ("取消暂存", DiffAction::unstage()),
+        let action = match target.group {
+            ChangeGroup::Unstaged => DiffAction::stage(),
+            ChangeGroup::Staged => DiffAction::unstage(),
         };
         let discardable = target.group == ChangeGroup::Unstaged
             && self.model.as_ref().is_some_and(|model| model.is_discardable());
@@ -90,12 +90,12 @@ impl GitDiffView {
             && self.model.as_ref().is_some_and(|model| model.partial_error().is_none());
         let busy = self.writes_busy(cx);
         let scopes = [
-            (ToolScope::lines(), format!("选中行（{} 个变更行）", self.selected_count)),
+            (ToolScope::lines(), text::selected_line_count(self.selected_count)),
             (
                 ToolScope::block(),
                 block.map_or_else(
-                    || "选区所在变更块（需选在同一块内）".to_owned(),
-                    |index| format!("选区所在变更块（第 {} 块）", index + 1),
+                    || text::select_one_block().to_owned(),
+                    |index| text::selected_block(index + 1),
                 ),
             ),
         ];
@@ -104,15 +104,18 @@ impl GitDiffView {
             let snapshot = snapshot.clone();
             let scope = *scope;
             menu = menu.item(
-                PopupMenuItem::new(format!("{label}{name}"))
-                    .disabled(busy || !snapshot.scope_available(scope))
-                    .on_click(move |_, window, cx| {
-                        let _ = view.update(cx, |this, cx| {
-                            if this.restore_tool_snapshot(&snapshot, cx) {
-                                this.request_change(action, scope, window, cx);
-                            }
-                        });
-                    }),
+                PopupMenuItem::new(match target.group {
+                    ChangeGroup::Unstaged => text::stage_scope(name),
+                    ChangeGroup::Staged => text::unstage_scope(name),
+                })
+                .disabled(busy || !snapshot.scope_available(scope))
+                .on_click(move |_, window, cx| {
+                    let _ = view.update(cx, |this, cx| {
+                        if this.restore_tool_snapshot(&snapshot, cx) {
+                            this.request_change(action, scope, window, cx);
+                        }
+                    });
+                }),
             );
         }
         if discardable {
@@ -121,7 +124,7 @@ impl GitDiffView {
                 let view = cx.weak_entity();
                 let snapshot = snapshot.clone();
                 menu = menu.item(
-                    PopupMenuItem::new(format!("丢弃{name}…"))
+                    PopupMenuItem::new(text::discard_scope_prompt(name))
                         .icon(IconName::Trash)
                         .disabled(busy || !snapshot.scope_available(scope))
                         .on_click(move |_, window, cx| {
@@ -171,22 +174,17 @@ impl GitDiffView {
             if target.group != ChangeGroup::Unstaged {
                 return;
             }
-            let title = format!("丢弃{}？", scope.label());
-            let description = format!(
-                "将丢弃 {} 的{}，仅影响未暂存变更。执行前会创建持久备份，可从「恢复丢弃」菜单恢复（重启后仍保留）。未跟踪文件可能被移除；恢复前会检查文件是否已变化。操作期间请暂停编辑该文件。",
-                target.path.display(),
-                scope.label()
-            );
+            let path = target.path.clone();
             window.open_alert_dialog(cx, move |dialog, _, _| {
                 let owner = owner.clone();
                 let request = request.clone();
                 dialog
-                    .title(title.clone())
-                    .description(description.clone())
+                    .title(text::discard_title(scope.label()))
+                    .description(text::discard_description(path.display(), scope.label()))
                     .confirm()
-                    .ok_text("丢弃变更")
+                    .ok_text(text::discard_changes())
                     .ok_variant(ButtonVariant::Danger)
-                    .cancel_text("取消")
+                    .cancel_text(text::cancel())
                     .on_ok(move |_, window, cx| {
                         dispatch_change(owner.clone(), request.clone(), window, cx);
                         true

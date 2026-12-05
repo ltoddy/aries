@@ -21,7 +21,7 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let sidebar_visible = self.sidebar_visible && sidebar_available.is_some();
-        let label = if sidebar_visible { "收起侧栏" } else { "展开侧栏" };
+        let label = if sidebar_visible { text::collapse_sidebar() } else { text::expand_sidebar() };
         let icon = if sidebar_visible { IconName::PanelLeftClose } else { IconName::PanelLeftOpen };
         let shortcut = if cfg!(target_os = "macos") { "⌘B" } else { "Ctrl+B" };
         div()
@@ -46,7 +46,7 @@ impl WorkspaceView {
                     .tooltip(if sidebar_available.is_some() {
                         format!("{label} {shortcut}")
                     } else {
-                        "窗口较窄，加宽窗口或收起详情后可展开侧栏".into()
+                        text::sidebar_too_narrow().into()
                     })
                     .on_click(|_, window, cx| {
                         cx.stop_propagation();
@@ -212,23 +212,20 @@ impl WorkspaceView {
             let ready = view.read(cx).is_ready();
             let open = view.read(cx).is_open();
             let loading = view.read(cx).is_loading();
-            let search = if cfg!(target_os = "macos") {
-                "搜索文件内容…（⌘F）"
+            let search =
+                text::search_file(if cfg!(target_os = "macos") { "⌘F" } else { "Ctrl+F" });
+            let copy = text::copy_contents(if cfg!(target_os = "macos") {
+                "⌘⇧C"
             } else {
-                "搜索文件内容…（Ctrl+F）"
-            };
-            let copy = if cfg!(target_os = "macos") {
-                "复制全文（⌘⇧C）"
-            } else {
-                "复制全文（Ctrl+Shift+C）"
-            };
+                "Ctrl+Shift+C"
+            });
             for (label, command, disabled) in [
-                (search, FileTabCommand::search(), !ready),
-                (copy, FileTabCommand::copy_all(), !ready),
-                ("重新读取文件…", FileTabCommand::reload(), !open || loading),
-                ("复制绝对路径", FileTabCommand::copy_absolute_path(), !open),
-                ("复制相对路径", FileTabCommand::copy_relative_path(), !open),
-                ("在文件树中定位", FileTabCommand::locate(), !open),
+                (SharedString::from(search), FileTabCommand::search(), !ready),
+                (copy.into(), FileTabCommand::copy_all(), !ready),
+                (text::reload_file().into(), FileTabCommand::reload(), !open || loading),
+                (text::copy_absolute_path().into(), FileTabCommand::copy_absolute_path(), !open),
+                (text::copy_relative_path().into(), FileTabCommand::copy_relative_path(), !open),
+                (text::locate_file().into(), FileTabCommand::locate(), !open),
             ] {
                 let owner = owner.clone();
                 menu = menu.item(PopupMenuItem::new(label).disabled(disabled).on_click(
@@ -246,9 +243,10 @@ impl WorkspaceView {
         }
         if let Some(group) = self.tab_groups.containing(id) {
             let target = group.id();
-            for (label, side) in
-                [("向右分屏", SplitSide::right()), ("向下分屏", SplitSide::bottom())]
-            {
+            for (label, side) in [
+                (text::split_right(), SplitSide::right()),
+                (text::split_down(), SplitSide::bottom()),
+            ] {
                 let owner = owner.clone();
                 menu = menu.item(
                     PopupMenuItem::new(label)
@@ -275,12 +273,12 @@ impl WorkspaceView {
         let has_others = closable.clone().any(|tab| tab.id() != id);
         let has_closable = has_others || !tab.is_pending(cx);
         let (close_others, close_all) = if self.tab_groups.is_split() {
-            ("关闭本组其他标签", "关闭本组全部标签")
+            (text::close_other_group_tabs(), text::close_all_group_tabs())
         } else {
-            ("关闭其他标签", "关闭全部标签")
+            (text::close_other_tabs(), text::close_all_tabs())
         };
         for (label, command, disabled) in [
-            ("关闭", TabCommand::close(id), tab.is_pending(cx)),
+            (text::close(), TabCommand::close(id), tab.is_pending(cx)),
             (close_others, TabCommand::close_others(id), !has_others),
             (close_all, TabCommand::close_all(id), !has_closable),
         ] {
@@ -450,14 +448,14 @@ impl WorkspaceView {
                             .text_xs()
                             .line_height(rems(1.25))
                             .text_color(p.muted())
-                            .child("从侧栏选择会话，或在当前项目开始新的会话。"),
+                            .child(text::empty_workspace()),
                     )
                     .child(
                         Button::new("empty-new-session")
                             .small()
                             .mt_4()
                             .icon(IconName::Plus)
-                            .label("新建会话")
+                            .label(text::new_session())
                             .disabled(!self.sidebar.read(cx).can_start_new_chat())
                             .on_click(|_, window, cx| {
                                 window.dispatch_action(Box::new(NewSession), cx)
@@ -469,7 +467,7 @@ impl WorkspaceView {
                                 .mt_2()
                                 .text_xs()
                                 .text_color(p.muted())
-                                .child("⌘N 新建会话 · ⌘B 切换侧栏"),
+                                .child(text::workspace_shortcuts()),
                         )
                     }),
             )
@@ -489,7 +487,7 @@ impl WorkspaceView {
         let TabMeta { title, tooltip, status, indicator, notice } = tab.meta(self, p, cx);
         let notice = notice
             .map(|notice| div().text_xs().text_color(p.muted()).child(notice).into_any_element());
-        let tab_label = format!("切换到标签 {title} · {status}");
+        let tab_label = text::switch_tab(&title, &status);
         let drag_title = title.clone();
         let width = if self.tab_groups.is_split() { rems(9.) } else { rems(11.25) };
         let tab = ClosableTab::document(id, width, p, active, cx).render(
@@ -509,8 +507,8 @@ impl WorkspaceView {
             |button| {
                 button
                     .disabled(pending)
-                    .tooltip_with_action("关闭标签", &CloseTab, None)
-                    .accessibility_label("关闭标签")
+                    .tooltip_with_action(text::close_tab(), &CloseTab, None)
+                    .accessibility_label(text::close_tab())
             },
             cx.listener(move |this, _, window, cx| {
                 this.execute_tab_command(TabCommand::close(id), window, cx);

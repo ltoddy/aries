@@ -3,6 +3,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::conversation as text;
 use crate::workspace::conversation::ClickHandler;
 use crate::workspace::conversation::text::DisclosureChevron;
 use crate::workspace::settings::palette::Palette;
@@ -35,11 +36,11 @@ impl RenderOnce for TurnSummary {
         let Self { turn, live, expanded, failures, palette: p, on_toggle } = self;
         let color = if !live && failures > 0 { p.danger() } else { p.muted() };
         let label = if live {
-            "正在工作".to_owned()
+            text::working().to_owned()
         } else if failures > 0 {
-            format!("完成工作 · {failures} 个步骤失败")
+            text::work_failures(failures)
         } else {
-            "完成工作".to_owned()
+            text::work_finished().to_owned()
         };
         div()
             .w_full()
@@ -56,9 +57,9 @@ impl RenderOnce for TurnSummary {
                     .px_0()
                     .text_color(color)
                     .accessibility_label(if expanded {
-                        "收起工作过程"
+                        text::collapse_steps()
                     } else {
-                        "展开工作过程"
+                        text::expand_steps()
                     })
                     .on_click(on_toggle)
                     .child(

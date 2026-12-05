@@ -10,6 +10,7 @@ use gpui_kit::*;
 use tokio::runtime::Handle;
 use tokio::sync::Mutex;
 
+use crate::i18n::settings as text;
 use crate::workspace::UserAvatar;
 use crate::workspace::settings::load_shared_setting;
 
@@ -21,7 +22,7 @@ pub struct ProfileSettings {
     save_failed: bool,
     avatar_path: PathBuf,
     uploading_avatar: bool,
-    avatar_error: Option<&'static str>,
+    avatar_error: Option<text::Message>,
     _input_events: Subscription,
 }
 
@@ -106,7 +107,7 @@ impl ProfileSettings {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("选择头像图片".into()),
+            prompt: Some(text::choose_avatar().into()),
         });
         let destination = self.avatar_path.clone();
         self.uploading_avatar = true;
@@ -121,13 +122,13 @@ impl ProfileSettings {
                             .map(Some)
                             .map_err(|error| {
                                 tracing::warn!(%error, "无法保存头像");
-                                "无法保存头像。请选择有效的图片，或检查工作区目录权限。"
+                                text::avatar_save_failed as text::Message
                             })
                     } else {
                         Ok(None)
                     }
                 },
-                _ => Err("无法打开文件选择器，请重试。"),
+                _ => Err(text::picker_failed as text::Message),
             };
             let _ = view.update(cx, |this, cx| {
                 this.uploading_avatar = false;
@@ -151,7 +152,7 @@ impl ProfileSettings {
             .flex()
             .flex_col()
             .gap_2()
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("头像"))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(text::avatar()))
             .child(
                 div()
                     .flex()
@@ -176,14 +177,14 @@ impl ProfileSettings {
                             .child(
                                 Button::new("upload-avatar")
                                     .outline()
-                                    .label("上传头像…")
+                                    .label(text::upload_avatar())
                                     .disabled(self.uploading_avatar)
                                     .loading(self.uploading_avatar)
                                     .on_click(cx.listener(|this, _, _, cx| this.upload_avatar(cx))),
                             ),
                     )
                     .when_some(self.avatar_error, |form, message| {
-                        form.child(div().text_color(cx.theme().danger).child(message))
+                        form.child(div().text_color(cx.theme().danger).child(message()))
                     }),
             )
     }
@@ -218,7 +219,7 @@ impl ProfileSettings {
             .flex()
             .flex_col()
             .gap_2()
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("昵称"))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(text::nickname()))
             .child(
                 div()
                     .flex()
@@ -232,13 +233,21 @@ impl ProfileSettings {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(div().flex_1().min_w_0().child(
-                                Input::new(&self.nickname).aria_label("昵称").disabled(saving),
-                            ))
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    Input::new(&self.nickname)
+                                        .aria_label(text::nickname())
+                                        .disabled(saving),
+                                ),
+                            )
                             .child(
                                 Button::new("save-nickname")
                                     .primary()
-                                    .label(if saving { "正在保存…" } else { "保存昵称" })
+                                    .label(if saving {
+                                        text::saving()
+                                    } else {
+                                        text::save_nickname()
+                                    })
                                     .disabled(!self.can_save(value.trim(), cx))
                                     .on_click(
                                         cx.listener(|this, _, window, cx| this.save(window, cx)),
@@ -247,9 +256,7 @@ impl ProfileSettings {
                     )
                     .when(self.save_failed, |form| {
                         form.child(
-                            div()
-                                .text_color(cx.theme().danger)
-                                .child("无法保存昵称。请检查设置文件后重试。"),
+                            div().text_color(cx.theme().danger).child(text::nickname_save_failed()),
                         )
                     }),
             )

@@ -6,6 +6,7 @@ use gpui_kit::component::{Disableable, Sizable, h_flex};
 use gpui_kit::*;
 
 use crate::error::report;
+use crate::i18n::session as text;
 use crate::sensevoice;
 use crate::sensevoice::installation::{Installation, Status};
 use crate::workspace::SessionView;
@@ -35,11 +36,9 @@ impl DictationButton {
             },
             SpeechEvent::Error(error) => {
                 let title = match error {
-                    SpeechError::PermissionDenied => {
-                        "请在系统设置的「隐私与安全性」中允许使用麦克风"
-                    },
-                    SpeechError::NoInputDevice => "未找到麦克风，请连接输入设备后再试",
-                    _ => "本机听写失败",
+                    SpeechError::PermissionDenied => text::microphone_permission(),
+                    SpeechError::NoInputDevice => text::no_microphone(),
+                    _ => text::dictation_failed(),
                 };
                 report(title, error, window, cx);
             },
@@ -63,19 +62,19 @@ impl RenderOnce for DictationButton {
                     .small()
                     .ghost()
                     .disabled(true)
-                    .label("正在检查语音模型")
+                    .label(text::checking_model())
                     .into_any_element();
             },
             Status::Missing => {
                 return download()
-                    .label("下载语音模型")
-                    .tooltip("从 Hugging Face 下载中英文离线听写模型（253 MB）")
+                    .label(text::download_model())
+                    .tooltip(text::download_model_hint())
                     .into_any_element();
             },
             Status::Failed(reason) => {
                 return download()
-                    .label("重新下载语音模型")
-                    .tooltip(reason.clone())
+                    .label(text::retry_download())
+                    .tooltip(reason.to_string())
                     .into_any_element();
             },
             Status::Downloading(percent) => {
@@ -86,9 +85,9 @@ impl RenderOnce for DictationButton {
                         ProgressCircle::new("sensevoice-progress")
                             .small()
                             .value(f32::from(*percent))
-                            .accessibility_label("语音模型下载进度"),
+                            .accessibility_label(text::download_progress()),
                     )
-                    .child(format!("下载中 {percent}%"))
+                    .child(text::downloading(percent))
                     .into_any_element();
             },
             Status::Ready(path) => path.clone(),

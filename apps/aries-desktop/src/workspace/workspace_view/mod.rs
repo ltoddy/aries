@@ -24,12 +24,13 @@ use gpui_kit::*;
 use tokio::runtime::Handle;
 
 use crate::acp::Event;
+use crate::i18n::workspace as text;
 use crate::terminal::TerminalView;
 use crate::workspace::extensions::ExtensionsView;
 use crate::workspace::files::{CloseFile, FileActionEvent, FileTree, FileView, OpenFile, SaveFile};
 use crate::workspace::git::diff_view::{DiffTargetChanged, GitDiffView};
 use crate::workspace::settings::palette::Palette;
-use crate::workspace::settings::{Preferences, SettingsState};
+use crate::workspace::settings::{LoadedPreferences, Preferences, SettingsState};
 use crate::workspace::usage::UsageView;
 use crate::workspace::workspace_view::fps_counter::FpsCounter;
 use crate::workspace::{SessionRenderMode, SessionView};
@@ -191,9 +192,9 @@ impl WorkspacePage {
 
     fn title(self) -> &'static str {
         match self {
-            Self::Settings => "设置",
-            Self::Extensions => "Agent 扩展",
-            Self::Usage => "统计",
+            Self::Settings => text::settings(),
+            Self::Extensions => text::extensions(),
+            Self::Usage => text::usage(),
         }
     }
 
@@ -207,9 +208,9 @@ impl WorkspacePage {
 
     fn status(self) -> &'static str {
         match self {
-            Self::Settings => "偏好设置",
-            Self::Extensions => "本地扩展",
-            Self::Usage => "用量统计",
+            Self::Settings => text::preferences(),
+            Self::Extensions => text::local_extensions(),
+            Self::Usage => text::usage_statistics(),
         }
     }
 }
@@ -319,6 +320,7 @@ impl WorkspaceView {
         context: GlobalContext,
         runtime: Handle,
         agent: AcpAgentConfig,
+        preferences: LoadedPreferences,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -326,7 +328,8 @@ impl WorkspaceView {
         let host = cx.weak_entity();
         let root_dir = context.root_dir();
         let backups_dir = root_dir.join("diff-backups");
-        let settings = cx.new(|cx| SettingsState::new(root_dir, runtime, host, window, cx));
+        let settings =
+            cx.new(|cx| SettingsState::new(root_dir, preferences, runtime, host, window, cx));
         let sidebar = Self::create_chat_view(
             &cwd,
             &agent,

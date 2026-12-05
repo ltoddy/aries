@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -8,6 +9,7 @@ use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable, WindowExt};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::workspace as text;
 use crate::workspace::extensions::{
     CATEGORIES, CATEGORY_DESCRIPTIONS, CATEGORY_ICONS, ENTRY_HEIGHT, ExtensionEntry, ExtensionsView,
 };
@@ -23,7 +25,7 @@ impl ExtensionsView {
             .gap_3()
             .px_3()
             .py_2()
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Agent 扩展"))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(text::extensions()))
             .child(
                 div()
                     .id("extensions-project")
@@ -48,9 +50,16 @@ impl ExtensionsView {
             .gap_2()
             .px_3()
             .py_4()
-            .child(div().px_2().text_xs().text_color(cx.theme().muted_foreground).child("本地扩展"))
+            .child(
+                div()
+                    .px_2()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(text::local_extensions()),
+            )
             .child(div().flex().flex_col().gap_1().children(CATEGORIES.iter().enumerate().map(
                 |(ix, label)| {
+                    let label = label();
                     let count = self.data.as_ref().map(|data| data.groups[ix].len());
                     Button::new(("extension-category", ix))
                         .ghost()
@@ -59,7 +68,7 @@ impl ExtensionsView {
                         .justify_start()
                         .selected(self.category == ix)
                         .rounded(cx.theme().radius_tokens().md)
-                        .accessibility_label(*label)
+                        .accessibility_label(label)
                         .when(self.category == ix, |button| {
                             button
                                 .bg(cx.theme().secondary)
@@ -73,7 +82,7 @@ impl ExtensionsView {
                                 .w_full()
                                 .gap_2()
                                 .child(Icon::new(CATEGORY_ICONS[ix]).size_4())
-                                .child(div().flex_1().min_w_0().truncate().child(*label))
+                                .child(div().flex_1().min_w_0().truncate().child(label))
                                 .when_some(count, |row, count| {
                                     row.child(
                                         div()
@@ -108,19 +117,21 @@ impl ExtensionsView {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(CATEGORIES[self.category]))
+                    .child(
+                        div().font_weight(FontWeight::SEMIBOLD).child(CATEGORIES[self.category]()),
+                    )
                     .child(
                         div()
                             .text_xs()
                             .text_color(cx.theme().muted_foreground)
-                            .child(CATEGORY_DESCRIPTIONS[self.category]),
+                            .child(CATEGORY_DESCRIPTIONS[self.category]()),
                     ),
             )
             .child(
                 Button::new("refresh-extensions")
                     .ghost()
                     .small()
-                    .label(if self.loading { "读取中" } else { "刷新" })
+                    .label(if self.loading { text::reading() } else { text::refresh() })
                     .icon(IconName::RefreshCw)
                     .loading(self.loading)
                     .on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx))),
@@ -169,13 +180,13 @@ impl ExtensionsView {
         let count = self.data.as_ref().map(|data| data.groups[self.category].len());
         if count.is_none_or(|count| count == 0) {
             let (title, description) = if self.loading {
-                ("正在读取扩展…".to_owned(), "读取用户与项目的本地定义。")
+                (text::loading_extensions().to_owned(), text::reading_definitions())
             } else if self.error.is_some() {
-                ("无法读取扩展".to_owned(), "请刷新重试。")
+                (text::extensions_failed().to_owned(), text::refresh_to_retry())
             } else {
                 (
-                    format!("暂无 {}", CATEGORIES[self.category]),
-                    "在用户或项目的 .agents 目录添加定义后刷新。",
+                    text::no_extensions(CATEGORIES[self.category]().to_lowercase()),
+                    text::add_extension_hint(),
                 )
             };
             return div()
@@ -228,38 +239,38 @@ impl ExtensionsView {
 }
 
 fn render_extension_row(
-    entry: &ExtensionEntry,
+    entry: &Arc<ExtensionEntry>,
     directory: Option<&Path>,
     cx: &App,
     on_edit_skill: impl Fn(&Path, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let location = entry.location.clone();
-    let description = entry.description.clone();
-    let metadata = entry.metadata.clone();
+    let description = entry.description();
+    let metadata = SharedString::from(entry.metadata());
     let display_path = directory
         .and_then(|directory| entry.path.strip_prefix(directory).ok())
         .unwrap_or(&entry.path)
         .display()
         .to_string();
-    let action = if entry.is_skill {
+    let action = if entry.is_skill() {
         let path = entry.path.clone();
         Button::new("edit-skill")
             .ghost()
             .small()
-            .label("编辑…")
-            .accessibility_label(format!("编辑 {}", entry.name))
+            .label(text::edit())
+            .accessibility_label(text::edit_named(&entry.name))
             .on_click(move |_, window, cx| on_edit_skill(&path, window, cx))
     } else {
         let title = entry.name.clone();
-        let details = entry.details.clone();
+        let entry = entry.clone();
         Button::new("extension-details")
             .small()
             .ghost()
-            .label("详情…")
-            .accessibility_label(format!("查看 {} 的详情", entry.name))
+            .label(text::details())
+            .accessibility_label(text::view_details(&entry.name))
             .on_click(move |_, window, cx| {
                 let title = title.clone();
-                let details = details.clone();
+                let entry = entry.clone();
                 window.open_dialog(cx, move |dialog, _, cx| {
                     dialog.title(title.clone()).centered().width(cx.theme().font_size * 40.).child(
                         div()
@@ -269,7 +280,7 @@ fn render_extension_row(
                             .flex()
                             .flex_col()
                             .gap_4()
-                            .child(details.clone()),
+                            .child(entry.details()),
                     )
                 });
             })
@@ -306,7 +317,7 @@ fn render_extension_row(
                 .id("extension-description")
                 .truncate()
                 .text_color(cx.theme().muted_foreground)
-                .child(summary(&entry.description))
+                .child(summary(&description))
                 .tooltip(move |window, cx| Tooltip::new(description.clone()).build(window, cx)),
         )
         .child(
@@ -316,13 +327,13 @@ fn render_extension_row(
                 .gap_3()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
-                .when(!entry.metadata.is_empty(), |row| {
+                .when(!metadata.is_empty(), |row| {
                     row.child(
                         div()
                             .id("extension-metadata")
                             .max_w(relative(0.5))
                             .truncate()
-                            .child(summary(&entry.metadata))
+                            .child(summary(&metadata))
                             .tooltip(move |window, cx| {
                                 Tooltip::new(metadata.clone()).build(window, cx)
                             }),
@@ -396,7 +407,9 @@ impl Render for ExtensionsView {
                                         .py_2()
                                         .text_xs()
                                         .text_color(cx.theme().danger)
-                                        .child(format!("读取失败：{error} 请刷新重试。")),
+                                        .child(text::extensions_error(crate::error::details(
+                                            error,
+                                        ))),
                                 )
                             })
                             .child(
@@ -407,15 +420,17 @@ impl Render for ExtensionsView {
                                     .min_h_0()
                                     .min_w_0()
                                     .track_focus(&self.list_focus)
-                                    .aria_label(format!("{} 列表", CATEGORIES[self.category]))
-                                    .aria_description("方向键与 Page Up/Down 滚动，Home/End 跳转首尾，Tab 访问条目操作。")
+                                    .aria_label(text::extension_list(CATEGORIES[self.category]()))
+                                    .aria_description(text::extension_navigation())
                                     .border_1()
                                     .border_color(cx.theme().transparent)
                                     .focus_visible(|style| style.border_color(cx.theme().ring))
                                     .on_key_down(cx.listener(Self::scroll_entries))
                                     .child(self.render_entries(cx))
                                     .when(
-                                        self.data.as_ref().is_some_and(|data| !data.groups[self.category].is_empty()),
+                                        self.data.as_ref().is_some_and(|data| {
+                                            !data.groups[self.category].is_empty()
+                                        }),
                                         |list| list.vertical_scrollbar(&self.scroll[self.category]),
                                     ),
                             )
@@ -428,7 +443,7 @@ impl Render for ExtensionsView {
                                     .border_color(cx.theme().border)
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
-                                    .child("仅显示已加载的本地定义；解析失败的文件会被跳过。此页不会执行扩展。"),
+                                    .child(text::extension_list_hint()),
                             ),
                     ),
             )

@@ -3,6 +3,7 @@ use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::i18n::session as text;
 use crate::workspace::number;
 
 #[derive(IntoElement)]
@@ -37,16 +38,17 @@ impl RenderOnce for PetStatusCard {
             .border_1()
             .border_color(theme.border)
             .children(self.today_usage.map(|today| {
+                let unit = text::tokens_unit(today);
                 h_flex()
                     .id("pet-usage")
-                    .aria_label(format!("今日用量：{today} tokens"))
+                    .aria_label(text::today_usage(text::token_count(today, unit)))
                     .justify_center()
                     .gap_2()
                     .px_3()
                     .py_1()
                     .text_xs()
                     .whitespace_nowrap()
-                    .child(div().text_color(theme.muted_foreground).child("今日"))
+                    .child(div().text_color(theme.muted_foreground).child(text::today()))
                     .child(
                         div()
                             .text_sm()
@@ -54,7 +56,7 @@ impl RenderOnce for PetStatusCard {
                             .font_family(theme.mono_font_family.clone())
                             .child(number::compact(today)),
                     )
-                    .child(div().text_color(theme.muted_foreground).child("tokens"))
+                    .child(div().text_color(theme.muted_foreground).child(unit))
             }))
             .children(self.waiting.map(|button| {
                 div()

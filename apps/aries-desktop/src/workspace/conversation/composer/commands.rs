@@ -120,11 +120,11 @@ impl Composer {
     ) -> Option<AnyElement> {
         let candidates = self.command_candidates(commands, available, cx)?;
         let empty = if !has_session {
-            "新建会话后可获取可用命令"
+            text::start_session_for_commands()
         } else if commands.is_empty() {
-            "当前会话暂无可用命令"
+            text::no_session_commands()
         } else {
-            "没有匹配的命令"
+            text::no_matching_commands()
         };
         Some(
             CommandMenu::from_commands(&self.command_menu, candidates, empty, p, on_select)

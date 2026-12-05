@@ -1,3 +1,4 @@
+use std::fmt;
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -14,37 +15,39 @@ use gpui_kit::{Image, ImageFormat};
 use thiserror::Error;
 use url::Url;
 
+use crate::i18n::conversation as text;
+
 #[derive(Debug, Error)]
 pub enum AttachmentError {
-    #[error("无法访问 {}", path.display())]
+    #[error("{}", text::access_failed(path.display()))]
     Access { path: PathBuf, source: std::io::Error },
-    #[error("无法打开 {}", path.display())]
+    #[error("{}", text::open_failed(path.display()))]
     Open { path: PathBuf, source: std::io::Error },
-    #[error("无法获取文件信息 {}", path.display())]
+    #[error("{}", text::metadata_failed(path.display()))]
     Metadata { path: PathBuf, source: std::io::Error },
-    #[error("无法读取 {}", path.display())]
+    #[error("{}", text::read_failed(path.display()))]
     Read { path: PathBuf, source: std::io::Error },
-    #[error("请选择文件，不支持文件夹：{}", path.display())]
+    #[error("{}", text::not_file(path.display()))]
     NotFile { path: PathBuf },
-    #[error("无法转换文件路径：{}", path.display())]
+    #[error("{}", text::file_uri_failed(path.display()))]
     FileUri { path: PathBuf },
-    #[error("不能添加空文件：{name}")]
+    #[error("{}", text::empty_file(name))]
     Empty { name: String },
-    #[error("附件不能超过 20 MiB：{name}（{size} 字节）")]
+    #[error("{}", text::attachment_too_large(name, size, MAX_ATTACHMENT_BYTES / (1024 * 1024)))]
     TooLarge { name: String, size: usize },
-    #[error("当前 Agent 不支持图片附件：{name}")]
+    #[error("{}", text::unsupported_image(name))]
     ImageUnsupported { name: String },
-    #[error("当前 Agent 不支持音频附件：{name}")]
+    #[error("{}", text::unsupported_audio(name))]
     AudioUnsupported { name: String },
-    #[error("当前 Agent 不支持文档附件：{name}")]
+    #[error("{}", text::unsupported_document(name))]
     DocumentUnsupported { name: String },
-    #[error("仅支持 PNG、JPEG、WebP 和 GIF 图片：{name}（{mime_type}）")]
+    #[error("{}", text::unsupported_image_format(name, mime_type))]
     ImageFormatUnsupported { name: String, mime_type: String },
-    #[error("文件不是有效的 PDF：{}", path.display())]
+    #[error("{}", text::invalid_pdf(path.display()))]
     InvalidPdf { path: PathBuf },
-    #[error("仅支持 UTF-8 文本或 PDF 文档，不支持此二进制文件：{}", path.display())]
+    #[error("{}", text::invalid_text(path.display()))]
     Utf8 { path: PathBuf, source: std::string::FromUtf8Error },
-    #[error("不支持此二进制文件，请选择图片、音频、PDF 或文本：{}", path.display())]
+    #[error("{}", text::unsupported_binary(path.display()))]
     Binary { path: PathBuf },
 }
 
@@ -135,9 +138,24 @@ impl Draft {
 }
 
 #[derive(Clone)]
+enum AttachmentName {
+    File(String),
+    PastedImage(ImageFormat),
+}
+
+impl fmt::Display for AttachmentName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::File(name) => f.write_str(name),
+            Self::PastedImage(format) => f.write_str(&text::pasted_image(format.extension())),
+        }
+    }
+}
+
+#[derive(Clone)]
 pub struct PromptAttachment {
     id: u64,
-    name: String,
+    name: AttachmentName,
     mime_type: String,
     content: Arc<ContentBlock>,
     image: Option<Arc<Image>>,
@@ -146,7 +164,7 @@ pub struct PromptAttachment {
 
 impl PromptAttachment {
     fn new(
-        name: String,
+        name: AttachmentName,
         mime_type: String,
         content: ContentBlock,
         image: Option<Arc<Image>>,
@@ -209,7 +227,7 @@ impl PromptAttachment {
                 AttachmentError::image_format_unsupported(name.clone(), mime_type.to_owned())
             })?;
             return Self::from_image(
-                name,
+                AttachmentName::File(name),
                 Image::from_bytes(format, bytes),
                 Some(uri),
                 capabilities,
@@ -249,24 +267,31 @@ impl PromptAttachment {
             };
             ContentBlock::Resource(EmbeddedResource::new(resource))
         };
-        Ok(Self::new(name, mime_type.to_owned(), content, None, size))
+        Ok(Self::new(AttachmentName::File(name), mime_type.to_owned(), content, None, size))
     }
 
-    pub fn from_image(
-        name: String,
+    pub fn from_pasted_image(
+        image: Image,
+        capabilities: &PromptCapabilities,
+    ) -> Result<Self, AttachmentError> {
+        Self::from_image(AttachmentName::PastedImage(image.format()), image, None, capabilities)
+    }
+
+    fn from_image(
+        name: AttachmentName,
         image: Image,
         uri: Option<String>,
         capabilities: &PromptCapabilities,
     ) -> Result<Self, AttachmentError> {
         if !capabilities.image {
-            return Err(AttachmentError::image_unsupported(name));
+            return Err(AttachmentError::image_unsupported(name.to_string()));
         }
         if !matches!(
             image.format(),
             ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::Webp | ImageFormat::Gif
         ) {
             return Err(AttachmentError::image_format_unsupported(
-                name,
+                name.to_string(),
                 image.format().mime_type().to_owned(),
             ));
         }
@@ -282,8 +307,8 @@ impl PromptAttachment {
     pub fn id(&self) -> u64 {
         self.id
     }
-    pub fn name(&self) -> &str {
-        &self.name
+    pub fn display_name(&self) -> String {
+        self.name.to_string()
     }
     pub fn mime_type(&self) -> &str {
         &self.mime_type
@@ -299,12 +324,12 @@ impl PromptAttachment {
     }
 }
 
-fn validate_size(name: &str, size: usize) -> Result<(), AttachmentError> {
+fn validate_size(name: &impl fmt::Display, size: usize) -> Result<(), AttachmentError> {
     if size == 0 {
-        return Err(AttachmentError::empty(name.to_owned()));
+        return Err(AttachmentError::empty(name.to_string()));
     }
     if size > MAX_ATTACHMENT_BYTES {
-        return Err(AttachmentError::too_large(name.to_owned(), size));
+        return Err(AttachmentError::too_large(name.to_string(), size));
     }
     Ok(())
 }

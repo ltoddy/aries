@@ -294,11 +294,11 @@ impl WorkspaceView {
         let reload =
             matches!(self.pending_file_operations.front(), Some(PendingFileOperation::Reload(_)));
         let title = if reload {
-            format!("重新读取“{}”？", name.unwrap_or_default())
+            text::confirm_reload(name.unwrap_or_default())
         } else if busy {
-            format!("正在保存“{}”", name.unwrap_or_default())
+            text::saving_file(name.unwrap_or_default())
         } else {
-            format!("“{}”自动保存失败", name.unwrap_or_default())
+            text::autosave_failed_file(name.unwrap_or_default())
         };
         let save = owner.clone();
         let cancel = owner.clone();
@@ -344,11 +344,11 @@ impl WorkspaceView {
                             ),
                     )
                     .child(if reload {
-                        "自动保存已暂停。重新读取磁盘内容将丢弃未保存的修改，无法撤销。"
+                        text::reload_warning()
                     } else if busy {
-                        "正在重试保存，草稿仍保留在当前标签中。"
+                        text::retrying_save()
                     } else {
-                        "自动保存失败，草稿仍保留在当前标签中。可以重试保存；放弃修改后无法恢复。"
+                        text::autosave_recovery()
                     })
                     .when(busy, |body| {
                         body.child(
@@ -357,7 +357,7 @@ impl WorkspaceView {
                                 .items_center()
                                 .gap_2()
                                 .child(Spinner::new().small())
-                                .child("正在保存，请稍候"),
+                                .child(text::saving()),
                         )
                     })
                     .when_some(view.and_then(FileView::save_error), |body, error| {
@@ -389,7 +389,7 @@ impl WorkspaceView {
                                 footer.child(
                                     Button::new(("discard-file-changes", id))
                                         .danger()
-                                        .label("放弃修改")
+                                        .label(text::discard_changes())
                                         .disabled(busy)
                                         .on_click(move |_, window, cx| {
                                             let _ = discard.update(cx, |this, cx| {
@@ -400,7 +400,10 @@ impl WorkspaceView {
                             })
                             .child(div().flex_shrink_0().child(DialogClose::new().trigger(
                                 |button| {
-                                    button.label("取消").accessibility_label("取消").disabled(busy)
+                                    button
+                                        .label(text::cancel())
+                                        .accessibility_label(text::cancel())
+                                        .disabled(busy)
                                 },
                             )))
                             .when(retry || reload, |footer| {
@@ -409,11 +412,11 @@ impl WorkspaceView {
                                         .primary()
                                         .when(reload && !retry && dirty, |button| button.danger())
                                         .label(if retry {
-                                            "重试保存"
+                                            text::retry_save()
                                         } else if dirty {
-                                            "放弃修改"
+                                            text::discard_changes()
                                         } else {
-                                            "重新读取"
+                                            text::reload()
                                         })
                                         .disabled(disabled_save)
                                         .on_click(move |_, window, cx| {

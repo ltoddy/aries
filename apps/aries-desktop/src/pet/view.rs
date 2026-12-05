@@ -7,6 +7,7 @@ use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::component::{ActiveTheme, Sizable, Theme};
 use gpui_kit::*;
 
+use crate::i18n::session as text;
 use crate::ipc::Ipc;
 #[cfg(target_os = "linux")]
 use crate::pet::Mover;
@@ -622,8 +623,8 @@ impl PetView {
                 .ghost()
                 .small()
                 .w_full()
-                .label("等待授权")
-                .accessibility_label("等待授权，打开对应会话")
+                .label(text::waiting())
+                .accessibility_label(text::open_waiting_session())
                 .track_focus(&self.waiting_focus)
                 .on_click(move |_, _, cx| open_session(Some(id), cx))
         });
@@ -737,14 +738,14 @@ impl Render for PetView {
                     .w(cell.width)
                     .h(cell.height)
                     .aria_label(match self.clip {
-                        clip if clip == Clip::waiting() => "Aries pet: waiting for input",
-                        clip if clip == Clip::running() => "Aries pet: working",
-                        clip if clip == Clip::jumping() => "Aries pet: turn finished",
-                        clip if clip == Clip::failed() => "Aries pet: turn failed",
-                        clip if clip == Clip::run_right() => "Aries pet: running right",
-                        clip if clip == Clip::run_left() => "Aries pet: running left",
-                        clip if clip == Clip::sleep() => "Aries pet: sleeping",
-                        _ => "Aries pet: open workspace or drag to move",
+                        clip if clip == Clip::waiting() => text::pet_waiting(),
+                        clip if clip == Clip::running() => text::pet_working(),
+                        clip if clip == Clip::jumping() => text::pet_finished(),
+                        clip if clip == Clip::failed() => text::pet_failed(),
+                        clip if clip == Clip::run_right() => text::pet_run_right(),
+                        clip if clip == Clip::run_left() => text::pet_run_left(),
+                        clip if clip == Clip::sleep() => text::pet_sleeping(),
+                        _ => text::pet_action(),
                     })
                     .on_mouse_down(
                         MouseButton::Left,
@@ -754,9 +755,9 @@ impl Render for PetView {
                     )
                     .children(sprite.map(|sprite| img(sprite).size_full()))
                     .context_menu(|menu, _, _| {
-                        menu.menu("打开 Aries…", Box::new(OpenWorkspace))
+                        menu.menu(text::open_workspace(), Box::new(OpenWorkspace))
                             .separator()
-                            .menu("退出 Aries", Box::new(Quit))
+                            .menu(text::quit(), Box::new(Quit))
                     }),
             )
             .children(status)

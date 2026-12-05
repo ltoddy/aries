@@ -4,6 +4,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Selectable, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::workspace as text;
 use crate::workspace::settings::SettingsButton;
 use crate::workspace::settings::palette::Palette;
 
@@ -50,8 +51,8 @@ impl RenderOnce for SidebarFooter {
                 self.extensions.render(
                     Button::new("open-extensions")
                         .icon(Icon::new(IconName::Bot).size(rems(0.9375)))
-                        .tooltip("Agent 扩展")
-                        .accessibility_label("打开 Agent 扩展"),
+                        .tooltip(text::extensions())
+                        .accessibility_label(text::open_extensions()),
                     self.palette,
                     cx,
                 ),
@@ -60,8 +61,8 @@ impl RenderOnce for SidebarFooter {
                 self.usage.render(
                     Button::new("open-usage")
                         .icon(Icon::new(IconName::ChartNoAxesColumn).size(rems(0.9375)))
-                        .tooltip("统计")
-                        .accessibility_label("打开统计"),
+                        .tooltip(text::usage())
+                        .accessibility_label(text::open_usage()),
                     self.palette,
                     cx,
                 ),

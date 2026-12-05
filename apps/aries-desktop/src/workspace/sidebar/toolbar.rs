@@ -4,6 +4,7 @@ use gpui_kit::component::{Disableable, Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::workspace as text;
 use crate::workspace::SessionView;
 use crate::workspace::settings::palette::Palette;
 use crate::workspace::sidebar::Sidebar;
@@ -32,7 +33,7 @@ impl<'a> SessionToolbar<'a> {
             .mb_1()
             .text_xs()
             .text_color(p.muted())
-            .child("对话")
+            .child(text::conversations())
             .child(
                 div()
                     .flex()
@@ -41,7 +42,7 @@ impl<'a> SessionToolbar<'a> {
                     .when(self.owner.management().capabilities().archive.is_some(), |toolbar| {
                         toolbar.child(
                             Toggle::new("show-archived-sessions")
-                                .label("已归档")
+                                .label(text::archived())
                                 .checked(list.show_archived())
                                 .small()
                                 .disabled(
@@ -60,8 +61,8 @@ impl<'a> SessionToolbar<'a> {
                     .child(
                         Button::new("expand-all-sessions")
                             .icon(Icon::new(IconName::ListChevronsUpDown).size(rems(0.875)))
-                            .tooltip("展开全部")
-                            .accessibility_label("展开全部项目")
+                            .tooltip(text::expand_all())
+                            .accessibility_label(text::expand_all_projects())
                             .ghost()
                             .small()
                             .text_color(p.muted())
@@ -77,8 +78,8 @@ impl<'a> SessionToolbar<'a> {
                     .child(
                         Button::new("collapse-all-sessions")
                             .icon(Icon::new(IconName::ListChevronsDownUp).size(rems(0.875)))
-                            .tooltip("收起全部")
-                            .accessibility_label("收起全部项目")
+                            .tooltip(text::collapse_all())
+                            .accessibility_label(text::collapse_all_projects())
                             .ghost()
                             .small()
                             .text_color(p.muted())
@@ -90,8 +91,8 @@ impl<'a> SessionToolbar<'a> {
                     .child(
                         Button::new("locate-current-session")
                             .icon(Icon::new(IconName::LocateFixed).size(rems(0.875)))
-                            .tooltip("定位当前会话")
-                            .accessibility_label("定位当前会话")
+                            .tooltip(text::locate_session())
+                            .accessibility_label(text::locate_session())
                             .ghost()
                             .small()
                             .text_color(p.muted())
@@ -102,8 +103,8 @@ impl<'a> SessionToolbar<'a> {
                     .child(
                         Button::new("refresh-sessions")
                             .icon(Icon::new(IconName::RefreshCw).size(rems(0.875)))
-                            .tooltip("重新获取会话列表")
-                            .accessibility_label("刷新会话列表")
+                            .tooltip(text::refresh_sessions())
+                            .accessibility_label(text::refresh_sessions())
                             .ghost()
                             .small()
                             .text_color(p.muted())

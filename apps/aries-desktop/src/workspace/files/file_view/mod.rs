@@ -8,6 +8,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use url::Url;
 
+use crate::i18n::tools as text;
+
 mod document;
 mod refresh;
 mod status;
@@ -209,7 +211,7 @@ pub struct FileView {
     focus_handle: FocusHandle,
     revision: u64,
     load_task: Option<Task<()>>,
-    feedback: Option<SharedString>,
+    feedback: Option<fn() -> &'static str>,
     document: Option<FileDocument>,
     image: Option<ImageDocument>,
     dirty: bool,
@@ -314,13 +316,16 @@ impl Render for FileView {
                             }),
                     )
                     .when(self.state.is_text(), |view| {
-                        view.child(format!("行 {}，列 {}", self.status.line, self.status.column))
+                        view.child(text::cursor_position(self.status.line, self.status.column))
                             .when(!self.status.selection.is_empty(), |view| {
-                                view.child(format!("已选择 {} 字节", self.status.selection.len()))
+                                view.child(text::selected_bytes(self.status.selection.len()))
                             })
-                            .child(format!("{} 行", self.status.lines))
-                            .child("空格：4")
-                            .child(file_language(target.path()))
+                            .child(text::line_count(self.status.lines))
+                            .child(text::spaces())
+                            .child(match file_language(target.path()) {
+                                "plaintext" => text::plain_text(),
+                                language => language,
+                            })
                     })
                     .when(self.state.is_image(), |view| {
                         view.when_some(self.image.as_ref(), |view, image| {
@@ -329,14 +334,14 @@ impl Render for FileView {
                                     view.child(format!("{width} × {height}"))
                                 })
                                 .child(format!("{:.1} KiB", image.bytes as f64 / 1024.))
-                                .child("只读预览")
+                                .child(text::readonly_preview())
                         })
                     })
                     .when_some(self.document.as_ref(), |view, document| {
                         view.child(if document.bom { "UTF-8 BOM" } else { "UTF-8" })
                             .child(document.ending_label())
                     })
-                    .when_some(self.feedback.clone(), |this, feedback| this.child(feedback)),
+                    .when_some(self.feedback, |this, feedback| this.child(feedback())),
             )
             .into_any_element()
     }

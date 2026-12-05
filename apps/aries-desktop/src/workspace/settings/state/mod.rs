@@ -18,12 +18,13 @@ use tokio::sync::Mutex;
 use self::models::ModelSettings;
 use self::profile::ProfileSettings;
 use crate::error::{details, log, report};
+use crate::i18n::{Language, settings as text};
 use crate::workspace::settings::preferences::{
     PET_SIZE_DEFAULT, PET_SIZE_MAX, PET_SIZE_MIN, PET_SIZE_STEP,
 };
 use crate::workspace::settings::typography::{BASE_FONT_SIZE, CODE_FONT_SIZE};
 use crate::workspace::settings::ui::render_shortcuts;
-use crate::workspace::settings::{Appearance, Preferences, SendKey, palette};
+use crate::workspace::settings::{Appearance, LoadedPreferences, Preferences, SendKey, palette};
 use crate::workspace::{UserAvatar, WorkspaceView};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,33 +49,31 @@ impl SettingsPage {
 
     fn label(self) -> &'static str {
         match self {
-            Self::Appearance => "外观",
-            Self::Profile => "个人资料",
-            Self::Models => "模型",
-            Self::MessageInput => "消息输入",
-            Self::Shortcuts => "快捷键",
+            Self::Appearance => text::appearance(),
+            Self::Profile => text::profile(),
+            Self::Models => text::models(),
+            Self::MessageInput => text::message_input(),
+            Self::Shortcuts => text::shortcuts(),
         }
     }
 }
 
 #[derive(Clone)]
 struct FontOption {
-    label: SharedString,
-    value: Option<String>,
+    value: Option<SharedString>,
 }
 
 impl FontOption {
     fn new(value: Option<String>) -> Self {
-        let label = value.as_deref().unwrap_or("系统默认").to_owned().into();
-        Self { label, value }
+        Self { value: value.map(SharedString::from) }
     }
 }
 
 impl SearchableListItem for FontOption {
-    type Value = Option<String>;
+    type Value = Option<SharedString>;
 
     fn title(&self) -> SharedString {
-        self.label.clone()
+        self.value.clone().unwrap_or_else(|| text::system_font().into())
     }
 
     fn value(&self) -> &Self::Value {
@@ -110,14 +109,14 @@ impl SettingsState {
 
     pub fn new(
         root_dir: impl AsRef<Path>,
+        (settings, load_error): LoadedPreferences,
         runtime: Handle,
         host: WeakEntity<WorkspaceView>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let root_dir = root_dir.as_ref();
-        let preferences_path = root_dir.join("desktop-settings.json");
-        let (settings, load_error) = Preferences::load_or_default(&preferences_path);
+        let preferences_path = root_dir.join(Preferences::FILE_NAME);
         let default_font_family = cx.theme().font_family.clone();
         palette::apply(settings.appearance(), cx);
         Theme::update(cx, |theme| {
@@ -137,7 +136,7 @@ impl SettingsState {
         let mut fonts: Vec<_> =
             fonts.into_iter().map(|family| FontOption::new(Some(family))).collect();
         fonts.insert(0, FontOption::new(None));
-        let selected = settings.font_family().map(str::to_owned);
+        let selected = settings.font_family().map(SharedString::from);
         let font_select = cx.new(|cx| {
             let mut state =
                 SelectState::new(SearchableVec::new(fonts), None, window, cx).searchable(true);
@@ -146,7 +145,7 @@ impl SettingsState {
         });
         let font_subscription = cx.subscribe(&font_select, |this, _, event, cx| {
             if let SelectEvent::Confirm(Some(family)) = event {
-                this.settings.set_font_family(family.clone());
+                this.settings.set_font_family(family.as_ref().map(ToString::to_string));
                 this.apply_typography(cx);
             }
         });
@@ -184,7 +183,7 @@ impl SettingsState {
             host,
         };
         if let Some(error) = load_error {
-            state.report_error("无法读取设置，已使用默认值；原文件未修改", error, cx);
+            state.report_error(text::load_failed(), error, cx);
         }
         state
     }
@@ -218,6 +217,16 @@ impl SettingsState {
         self.save_settings(cx);
     }
 
+    fn set_language(&mut self, language: Language, cx: &mut Context<Self>) {
+        if self.settings.language() == language {
+            return;
+        }
+        self.settings.set_language(language);
+        crate::i18n::apply(language, cx);
+        let _ = self.host.update(cx, |host, cx| host.remeasure_timelines(cx));
+        self.save_settings(cx);
+    }
+
     pub fn set_appearance(&mut self, appearance: Appearance, cx: &mut Context<Self>) {
         self.settings.set_appearance(appearance);
         palette::apply(appearance, cx);
@@ -248,7 +257,7 @@ impl SettingsState {
         error: impl std::error::Error + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.settings_error = Some(format!("{title}：{}", details(&error)));
+        self.settings_error = Some(text::error_details(title, details(&error)));
         let window = self.window;
         cx.defer(move |cx| {
             if cx.update_window(window, |_, window, cx| report(title, &error, window, cx)).is_err()
@@ -275,7 +284,7 @@ impl SettingsState {
                     this.settings_saving = false;
                     match result {
                         Ok(()) => this.settings_error = None,
-                        Err(error) => this.report_error("设置已生效，但未保存", error, cx),
+                        Err(error) => this.report_error(text::save_failed(), error, cx),
                     }
                     let _ = this.host.update(cx, |host, cx| host.notify_settings_sidebar(cx));
                     cx.refresh_windows();

@@ -2,21 +2,23 @@ use agent_client_protocol::Error;
 use thiserror::Error;
 use tokio::time::error::Elapsed;
 
+use crate::i18n::session as text;
+
 #[derive(Debug, Error)]
 pub enum RequestError {
     #[error(transparent)]
     Protocol(#[from] Error),
-    #[error("会话工作目录必须是绝对路径")]
+    #[error("{}", text::absolute_cwd())]
     InvalidCwd,
     #[error("{message}")]
     Timeout { message: &'static str, source: Elapsed },
-    #[error("已停止创建会话")]
+    #[error("{}", text::create_cancelled())]
     CreationCancelled,
-    #[error("Agent 未协商 ACP v1")]
+    #[error("{}", text::unsupported_version())]
     UnsupportedVersion,
-    #[error("Agent 返回了重复的会话分页游标")]
+    #[error("{}", text::repeated_cursor())]
     RepeatedCursor,
-    #[error("Agent 未响应停止请求")]
+    #[error("{}", text::stop_timeout())]
     CancellationTimeout,
 }
 

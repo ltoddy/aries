@@ -5,7 +5,8 @@ impl GitDiffView {
         if self.search_input.is_some() {
             return;
         }
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("搜索 diff（区分大小写）"));
+        let input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(text::diff_search_placeholder()));
         self.search_subscription = Some(cx.subscribe(&input, |this, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 this.update_search(cx);
@@ -142,10 +143,14 @@ impl GitDiffView {
         cx.notify();
     }
 
-    pub fn render_search(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn render_search(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(input) = &self.search_input else {
             return div().into_any_element();
         };
+        let placeholder = text::diff_search_placeholder();
+        if input.read(cx).presentation().placeholder().as_str() != placeholder {
+            input.update(cx, |input, cx| input.set_placeholder(placeholder, window, cx));
+        }
         div()
             .flex()
             .items_center()
@@ -161,7 +166,7 @@ impl GitDiffView {
                     .font_family(cx.theme().mono_font_family.clone())
                     .text_color(cx.theme().muted_foreground)
                     .child(if self.search_loading {
-                        "正在搜索".to_owned()
+                        text::searching().to_owned()
                     } else {
                         format!(
                             "{} / {}",
@@ -176,7 +181,7 @@ impl GitDiffView {
                     .ghost()
                     .compact()
                     .icon(IconName::ChevronUp)
-                    .accessibility_label("上一个匹配")
+                    .accessibility_label(text::previous_match())
                     .disabled(self.matches.is_empty())
                     .on_click(cx.listener(|this, _, _, cx| this.move_match(true, cx))),
             )
@@ -186,7 +191,7 @@ impl GitDiffView {
                     .ghost()
                     .compact()
                     .icon(IconName::ChevronDown)
-                    .accessibility_label("下一个匹配")
+                    .accessibility_label(text::next_match())
                     .disabled(self.matches.is_empty())
                     .on_click(cx.listener(|this, _, _, cx| this.move_match(false, cx))),
             )
@@ -196,7 +201,7 @@ impl GitDiffView {
                     .ghost()
                     .compact()
                     .icon(IconName::X)
-                    .accessibility_label("关闭搜索")
+                    .accessibility_label(text::close_search())
                     .on_click(cx.listener(|this, _, window, cx| this.close_search(window, cx))),
             )
             .into_any_element()

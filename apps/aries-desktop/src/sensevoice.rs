@@ -13,6 +13,8 @@ use gpui_kit::{App, Task, WeakEntity};
 use tokio::sync::Mutex;
 use transcribe_cpp::CancelToken;
 
+use crate::i18n::session as text;
+
 static NATIVE_RUNTIME: Mutex<()> = Mutex::const_new(());
 
 const SAMPLE_RATE: u32 = 16_000;
@@ -48,7 +50,7 @@ impl SpeechRecognizer for SenseVoice {
         if !self.model.is_file() {
             return Err(SpeechError::recognizer(io::Error::new(
                 io::ErrorKind::NotFound,
-                format!("找不到 SenseVoice 模型：{}", self.model.display()),
+                text::missing_model(self.model.display()),
             )));
         }
         sink.ready(cx);
@@ -120,7 +122,7 @@ impl RecognitionSession for Session {
         self.transcription = Some(cx.spawn(async move |cx| {
             let result = tokio::select! {
                 result = worker => result,
-                _ = deadline => Err(io::Error::new(io::ErrorKind::TimedOut, "SenseVoice 转写超时")),
+                _ = deadline => Err(io::Error::new(io::ErrorKind::TimedOut, text::transcription_timeout())),
             };
             drop(quit);
             if cancel.is_cancelled() {

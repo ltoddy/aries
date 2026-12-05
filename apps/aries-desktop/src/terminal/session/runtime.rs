@@ -28,7 +28,7 @@ impl EventListener for Listener {
             Event::ColorRequest(index, format) if index < 256 => {
                 Some(format(crate::terminal::paint::indexed_rgb(index)))
             },
-            Event::TextAreaSizeRequest(format) => match lock(&self.size, "size") {
+            Event::TextAreaSizeRequest(format) => match lock(&self.size, text::size_lock) {
                 Ok(size) => Some(format(*size)),
                 Err(_) => {
                     self.poisoned.store(true, Ordering::Release);
@@ -38,7 +38,7 @@ impl EventListener for Listener {
             _ => None,
         };
         if let Some(response) = response {
-            let Ok(mut queue) = lock(&self.responses, "response") else {
+            let Ok(mut queue) = lock(&self.responses, text::response_lock) else {
                 self.poisoned.store(true, Ordering::Release);
                 return;
             };
@@ -99,8 +99,8 @@ impl Session {
             .spawn(move || {
                 let result = run(directory, grid_size, worker);
                 if let Err(error) = result.inspect_err(|error| {
-                    crate::error::log("终端工作线程失败", error);
-                }) && let Ok(mut status) = lock(&status, "status")
+                    crate::error::log(text::worker_failed(), error);
+                }) && let Ok(mut status) = lock(&status, text::status_lock)
                 {
                     *status = Status::failed(error);
                 }
@@ -117,11 +117,11 @@ impl Session {
     }
 
     pub fn screen(&self) -> Result<MutexGuard<'_, Screen>, LockError> {
-        lock(&self.screen, "screen")
+        lock(&self.screen, text::screen_lock)
     }
 
     pub fn status(&self) -> Status {
-        lock(&self.status, "status").map_or_else(Status::failed, |status| status.clone())
+        lock(&self.status, text::status_lock).map_or_else(Status::failed, |status| status.clone())
     }
 
     pub fn write(&self, bytes: Vec<u8>) -> Result<(), WriteError> {
@@ -131,7 +131,7 @@ impl Session {
         if bytes.len() > 65536 {
             return Err(WriteError::too_large(bytes.len()));
         }
-        if !matches!(*lock(&self.status, "status")?, Status::Starting | Status::Running) {
+        if !matches!(*lock(&self.status, text::status_lock)?, Status::Starting | Status::Running) {
             return Err(WriteError::not_running());
         }
         self.input.try_send(bytes).map_err(|error| match error {

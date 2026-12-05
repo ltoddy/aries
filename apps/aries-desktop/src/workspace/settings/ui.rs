@@ -5,6 +5,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::OpenSettings;
+use crate::i18n::settings as text;
 use crate::keymap::groups;
 use crate::workspace::WorkspaceView;
 use crate::workspace::settings::SendKey;
@@ -48,11 +49,11 @@ impl RenderOnce for SettingsButton {
                 p.muted()
             })
             .tooltip_with_action(
-                error.map(|error| format!("设置\n{error}")).unwrap_or_else(|| "设置".into()),
+                error.map(text::settings_error).unwrap_or_else(|| text::settings_title().into()),
                 &OpenSettings,
                 None,
             )
-            .accessibility_label("打开设置")
+            .accessibility_label(text::open_settings())
             .on_click(move |_, window, cx| {
                 if let Some(host) = &host {
                     let _ = host.update(cx, |this, cx| this.open_settings(window, cx));

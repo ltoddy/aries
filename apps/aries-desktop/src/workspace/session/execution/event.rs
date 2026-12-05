@@ -54,8 +54,7 @@ impl Execution {
                     let session = agent_client_protocol::v1::schema::SessionInfo::new(
                         response.session_id,
                         self.cwd.clone(),
-                    )
-                    .title(self.conversation.title());
+                    );
                     if !ui.sidebar.list().show_archived() {
                         ui.sidebar.motion_mut().add_created(session.clone());
                     }
@@ -132,7 +131,7 @@ impl Execution {
                     Event::Disconnected(error) => error,
                     _ => {
                         self.bridge = None;
-                        "Agent 未确认停止，连接已关闭".into()
+                        text::stop_unconfirmed().into()
                     },
                 };
                 self.finish_disconnect(&error);
@@ -164,7 +163,7 @@ impl Execution {
         self.loading_session = None;
         self.creating_session = false;
         self.pending_updates.clear();
-        self.conversation.finish(Some(format!("{error}\n请新建对话重新连接 Aries。")));
+        self.conversation.finish(Some(text::reconnect(error)));
     }
 
     fn receive_update(

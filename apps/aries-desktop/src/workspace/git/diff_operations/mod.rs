@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use git2::{DiffFindOptions, DiffOptions, ErrorCode, Patch, Repository};
 
+use crate::i18n::tools as text;
 use crate::workspace::git::diff_patch::{DiffPatch, PatchDirection, PatchScope};
 use crate::workspace::git::error::{GitIoError, RepositoryError};
 use crate::workspace::git::index::{IndexAction, update_index};
@@ -113,7 +114,7 @@ pub fn read_file_patch(
     let cwd = cwd.as_ref();
     let path = path.as_ref();
     let repository = Repository::discover(cwd)
-        .map_err(|source| RepositoryError::git("discovering Git repository", cwd, source))?;
+        .map_err(|source| RepositoryError::git(text::discover_repo(), cwd, source))?;
     let mut options = DiffOptions::new();
     options
         .update_index(false)
@@ -122,26 +123,28 @@ pub fn read_file_patch(
         .show_untracked_content(true);
     let mut diff = match group {
         ChangeGroup::Staged => {
-            let tree = match repository.head() {
-                Ok(head) => Some(
-                    head.peel_to_tree()
-                        .map_err(|source| RepositoryError::git("reading HEAD tree", cwd, source))?,
-                ),
-                Err(error) if error.code() == ErrorCode::UnbornBranch => None,
-                Err(error) => return Err(RepositoryError::git("reading HEAD", cwd, error).into()),
-            };
+            let tree =
+                match repository.head() {
+                    Ok(head) => Some(head.peel_to_tree().map_err(|source| {
+                        RepositoryError::git(text::read_head_tree(), cwd, source)
+                    })?),
+                    Err(error) if error.code() == ErrorCode::UnbornBranch => None,
+                    Err(error) => {
+                        return Err(RepositoryError::git(text::read_head(), cwd, error).into());
+                    },
+                };
             repository
                 .diff_tree_to_index(tree.as_ref(), None, Some(&mut options))
-                .map_err(|source| RepositoryError::git("reading staged diff", path, source))?
+                .map_err(|source| RepositoryError::git(text::read_staged(), path, source))?
         },
         ChangeGroup::Unstaged => repository
             .diff_index_to_workdir(None, Some(&mut options))
-            .map_err(|source| RepositoryError::git("reading unstaged diff", path, source))?,
+            .map_err(|source| RepositoryError::git(text::read_unstaged(), path, source))?,
     };
     let mut find = DiffFindOptions::new();
     find.renames(true).for_untracked(true);
     diff.find_similar(Some(&mut find))
-        .map_err(|source| RepositoryError::git("finding renames", path, source))?;
+        .map_err(|source| RepositoryError::git(text::find_renames(), path, source))?;
     let mut output = Vec::new();
     let mut matches = 0;
     for (index, delta) in diff.deltas().enumerate() {
@@ -150,12 +153,12 @@ pub fn read_file_patch(
         }
         matches += 1;
         let mut patch = Patch::from_diff(&diff, index)
-            .map_err(|source| RepositoryError::git("reading Git patch", path, source))?
+            .map_err(|source| RepositoryError::git(text::read_patch(), path, source))?
             .ok_or_else(GitOperationError::patch_unavailable)?;
         output.extend_from_slice(
             &patch
                 .to_buf()
-                .map_err(|source| RepositoryError::git("serializing Git patch", path, source))?,
+                .map_err(|source| RepositoryError::git(text::serialize_patch(), path, source))?,
         );
     }
     if matches != 1 {
@@ -185,7 +188,7 @@ pub fn execute(
         return Err(GitOperationError::invalid_action_group());
     }
     let repository = Repository::discover(cwd)
-        .map_err(|source| RepositoryError::git("discovering Git repository", cwd, source))?;
+        .map_err(|source| RepositoryError::git(text::discover_repo(), cwd, source))?;
     let root = repository_root(&repository)?;
     let file_index = matches!(scope, PatchScope::File) && action != DiffAction::Discard;
     validate_target_for_index(&repository, &root, path, file_index)?;
@@ -281,7 +284,7 @@ fn run_apply(
             .take()
             .ok_or_else(GitOperationError::apply_stdin_unavailable)?
             .write_all(patch.as_bytes())
-            .map_err(|source| GitIoError::new("sending patch", root, source))?;
+            .map_err(|source| GitIoError::new(text::send_patch(), root, source))?;
         Ok(())
     })();
     let output =

@@ -25,7 +25,7 @@ impl GitPanel {
         }
         let (info, error) = match result {
             Ok(None) if self.info.is_some() || self.read_error.is_some() => {
-                (None, Some("项目不再是可读取的 Git 仓库".into()))
+                (None, Some(text::repo_unreadable().into()))
             },
             Ok(info) => (info, None),
             Err(error) => (None, Some(details(&error))),
@@ -132,11 +132,10 @@ impl GitPanel {
                     cx.notify();
                 })
             });
-            let label = match action {
-                IndexAction::Stage => "无法暂存",
-                IndexAction::Unstage => "无法取消暂存",
+            let title = match action {
+                IndexAction::Stage => text::stage_failed(path.display()),
+                IndexAction::Unstage => text::unstage_failed(path.display()),
             };
-            let title = format!("{label} {}", path.display());
             let delivered = view.update_in(cx, |_, window, cx| {
                 if let Err(error) = &result {
                     report(title.clone(), error, window, cx);

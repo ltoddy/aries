@@ -312,7 +312,7 @@ impl SessionView {
         let project = directory.file_name().unwrap_or(directory.as_os_str()).to_string_lossy();
         crate::workspace::conversation::single_line(format!(
             "{project} · {}",
-            self.execution.conversation().title()
+            self.execution.conversation().display_title()
         ))
     }
     pub fn directory(&self) -> &Path {

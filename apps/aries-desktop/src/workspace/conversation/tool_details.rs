@@ -5,6 +5,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::copy::copy_button;
+use crate::i18n::conversation as text;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::model::display::code_block;
 use crate::workspace::conversation::single_line;
@@ -34,7 +35,7 @@ impl SessionView {
                 .title(div().min_w_0().pr_6().truncate().child(title.clone()))
                 .centered()
                 .width(cx.theme().font_size * 68.)
-                .button_props(DialogButtonProps::default().ok_text("关闭"))
+                .button_props(DialogButtonProps::default().ok_text(text::close()))
                 .content(move |content, window, cx| {
                     let body = id.clone();
                     content.child(
@@ -68,10 +69,13 @@ impl ToolDetails {
 impl RenderOnce for ToolDetails {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { id, input, output } = self;
-        let sections = [("input", "原始输入", input), ("output", "原始输出", output)];
+        let sections = [
+            ("input", text::raw_input(), text::copy_raw_input(), input),
+            ("output", text::raw_output(), text::copy_raw_output(), output),
+        ];
         let entries = sections
             .into_iter()
-            .filter_map(|(suffix, label, text)| {
+            .filter_map(|(suffix, label, copy_label, text)| {
                 let text = text?;
                 Some(
                     div()
@@ -95,7 +99,7 @@ impl RenderOnce for ToolDetails {
                                 .child(copy_button(
                                     SharedString::from(format!("{id}:copy:{suffix}")),
                                     text.clone(),
-                                    format!("复制{label}"),
+                                    copy_label,
                                 )),
                         )
                         .child(
@@ -123,7 +127,7 @@ impl RenderOnce for ToolDetails {
                     div()
                         .text_sm()
                         .text_color(cx.theme().muted_foreground)
-                        .child("没有原始输入或输出"),
+                        .child(text::no_raw_details()),
                 )
             })
             .children(entries)

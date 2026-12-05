@@ -2,11 +2,12 @@ use gpui_kit::{AppContext, Context, Window};
 use thiserror::Error;
 
 use crate::error;
+use crate::i18n::tools as text;
 use crate::workspace::files::file_view::FileView;
 use crate::workspace::git::{GitWatch, WATCH_DELAY, WatchError};
 
 #[derive(Debug, Error)]
-#[error("文件自动刷新不可用，请重新读取以重启监听")]
+#[error("{}", text::file_watch_restart())]
 struct WatchFileError {
     source: WatchError,
 }
@@ -97,7 +98,7 @@ impl FileView {
         let failure = WatchFileError::new(source);
         let message = error::details(&failure);
         if self.watch_error.as_ref() != Some(&message) {
-            error::report("文件自动刷新不可用", &failure, window, cx);
+            error::report(text::file_watch_unavailable(), &failure, window, cx);
             self.watch_error = Some(message);
             cx.notify();
         }

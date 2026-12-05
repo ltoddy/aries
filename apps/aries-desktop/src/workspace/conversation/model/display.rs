@@ -5,6 +5,8 @@ use agent_client_protocol::v1::schema::{
 };
 use serde::Serialize;
 
+use crate::i18n::conversation as text;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UpdateDisplay {
     title: String,
@@ -26,29 +28,26 @@ pub fn code_block(language: &str, text: &str) -> String {
 fn json(value: &(impl Serialize + Debug)) -> String {
     match serde_json::to_string_pretty(value) {
         Ok(text) => code_block("json", &text),
-        Err(error) => format!("无法解析会话更新：{error}\n\n{value:#?}"),
+        Err(error) => text::update_format_failed(error, format_args!("{value:#?}")),
     }
 }
 
 fn content(block: &ContentBlock) -> String {
     match block {
         ContentBlock::Text(text) => text.text.clone(),
-        ContentBlock::Image(image) => format!("图片 · {}", image.mime_type),
-        ContentBlock::Audio(audio) => format!("音频 · {}", audio.mime_type),
-        ContentBlock::ResourceLink(resource) => format!(
-            "资源：{}\n\n{}\n\n{}",
-            resource.name,
+        ContentBlock::Image(image) => text::media_type(text::image(), &image.mime_type),
+        ContentBlock::Audio(audio) => text::media_type(text::audio(), &audio.mime_type),
+        ContentBlock::ResourceLink(resource) => text::linked_resource(
+            &resource.name,
             code_block("", &resource.uri),
-            resource.description.as_deref().unwrap_or_default()
+            resource.description.as_deref().unwrap_or_default(),
         ),
         ContentBlock::Resource(resource) => match &resource.resource {
-            EmbeddedResourceResource::TextResourceContents(text) => format!(
-                "资源内容\n\n{}\n\n{}",
-                code_block("", &text.uri),
-                code_block("", &text.text)
-            ),
+            EmbeddedResourceResource::TextResourceContents(text) => {
+                text::resource_content(code_block("", &text.uri), code_block("", &text.text))
+            },
             EmbeddedResourceResource::BlobResourceContents(blob) => {
-                format!("资源内容\n\n{}\n\n{}", code_block("", &blob.uri), json(blob))
+                text::resource_content(code_block("", &blob.uri), json(blob))
             },
             other => json(other),
         },
@@ -64,11 +63,17 @@ fn content_list(items: &[ContentBlock]) -> String {
 impl From<&SessionUpdate> for UpdateDisplay {
     fn from(update: &SessionUpdate) -> Self {
         let (title, body) = match update {
-            SessionUpdate::AgentMessageChunk(chunk) => ("回复内容".into(), content(&chunk.content)),
-            SessionUpdate::UserMessageChunk(chunk) => ("用户内容".into(), content(&chunk.content)),
-            SessionUpdate::AgentThoughtChunk(chunk) => ("思考内容".into(), content(&chunk.content)),
+            SessionUpdate::AgentMessageChunk(chunk) => {
+                (text::reply_content().into(), content(&chunk.content))
+            },
+            SessionUpdate::UserMessageChunk(chunk) => {
+                (text::user_content().into(), content(&chunk.content))
+            },
+            SessionUpdate::AgentThoughtChunk(chunk) => {
+                (text::thought_content().into(), content(&chunk.content))
+            },
             SessionUpdate::CurrentModeUpdate(update) => {
-                ("会话模式".into(), code_block("", &update.current_mode_id.0))
+                (text::session_mode().into(), code_block("", &update.current_mode_id.0))
             },
             SessionUpdate::Notice(notice) => {
                 let severity = match &notice.severity {
@@ -77,20 +82,17 @@ impl From<&SessionUpdate> for UpdateDisplay {
                     NoticeSeverity::Error => "error",
                     NoticeSeverity::Other(value) => value.as_str(),
                     _ => {
-                        return Self {
-                            title: format!("通知 · {}", notice.title),
-                            body: json(notice),
-                        };
+                        return Self { title: text::notice(&notice.title), body: json(notice) };
                     },
                 };
                 (
-                    format!("通知 · {}", notice.title),
+                    text::notice(&notice.title),
                     format!("{severity}\n\n{}", notice.description.as_deref().unwrap_or_default()),
                 )
             },
             SessionUpdate::CompactionUpdate(update) => return Self::from(update),
             SessionUpdate::CompactionSummaryChunk(chunk) => {
-                ("压缩摘要".into(), content(&chunk.content))
+                (text::compaction_summary().into(), content(&chunk.content))
             },
             SessionUpdate::SubagentUpdate(update) => {
                 let mut parts = vec![code_block("", &update.session_id.0)];
@@ -103,55 +105,64 @@ impl From<&SessionUpdate> for UpdateDisplay {
                 if let Some(state) = update.state.value() {
                     parts.push(json(state));
                 }
-                ("子 Agent".into(), parts.join("\n\n"))
+                (text::subagent().into(), parts.join("\n\n"))
             },
             SessionUpdate::SessionMessage(message) => {
                 let mut parts = vec![code_block("", &message.message_id.0)];
                 if let Some(sender) = message.sender_session_id.value() {
-                    parts.push(format!("来自：{sender}"));
+                    parts.push(text::sender(sender));
                 }
                 if let Some(recipient) = message.recipient_session_id.value() {
-                    parts.push(format!("发送到：{recipient}"));
+                    parts.push(text::recipient(recipient));
                 }
                 if let Some(items) = message.content.value() {
                     parts.push(content_list(items));
                 }
-                ("会话消息".into(), parts.join("\n\n"))
+                (text::session_message().into(), parts.join("\n\n"))
             },
             SessionUpdate::SessionMessageChunk(chunk) => (
-                "会话消息".into(),
+                text::session_message().into(),
                 format!("{}\n\n{}", code_block("", &chunk.message_id.0), content(&chunk.content)),
             ),
-            SessionUpdate::ToolCall(_) => ("会话更新 · tool_call".into(), json(update)),
+            SessionUpdate::ToolCall(_) => (text::session_update_kind("tool_call"), json(update)),
             SessionUpdate::ToolCallUpdate(_) => {
-                ("会话更新 · tool_call_update".into(), json(update))
+                (text::session_update_kind("tool_call_update"), json(update))
             },
             SessionUpdate::AvailableCommandsUpdate(_) => {
-                ("会话更新 · available_commands_update".into(), json(update))
+                (text::session_update_kind("available_commands_update"), json(update))
             },
             SessionUpdate::ConfigOptionUpdate(_) => {
-                ("会话更新 · config_option_update".into(), json(update))
+                (text::session_update_kind("config_option_update"), json(update))
             },
             SessionUpdate::SessionInfoUpdate(_) => {
-                ("会话更新 · session_info_update".into(), json(update))
+                (text::session_update_kind("session_info_update"), json(update))
             },
-            SessionUpdate::UsageUpdate(_) => ("会话更新 · usage_update".into(), json(update)),
-            _ => ("会话更新".into(), json(update)),
+            SessionUpdate::UsageUpdate(_) => {
+                (text::session_update_kind("usage_update"), json(update))
+            },
+            _ => (text::session_update().into(), json(update)),
         };
         Self { title, body }
     }
 }
 
+pub fn compaction_parts(update: &CompactionUpdate) -> (String, Option<String>) {
+    let summary = update
+        .summary
+        .value()
+        .map(|items| items.iter().map(content).collect::<Vec<_>>().join("\n\n"))
+        .unwrap_or_default();
+    (summary, update.error.value().map(json))
+}
+
 impl From<&CompactionUpdate> for UpdateDisplay {
     fn from(update: &CompactionUpdate) -> Self {
-        let mut parts = Vec::new();
-        if let Some(summary) = update.summary.value() {
-            parts.extend(summary.iter().map(content));
-        }
-        let title = parts.join("\n\n");
-        if let Some(error) = update.error.value() {
-            parts.push(json(error));
-        }
-        Self { title, body: parts.join("\n\n") }
+        let (title, error) = compaction_parts(update);
+        let body = match error {
+            Some(error) if !title.is_empty() => format!("{title}\n\n{error}"),
+            Some(error) => error,
+            None => title.clone(),
+        };
+        Self { title, body }
     }
 }

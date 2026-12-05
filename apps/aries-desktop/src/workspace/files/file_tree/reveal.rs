@@ -45,10 +45,10 @@ impl FileTree {
                             } else if metadata.file_type().is_symlink() {
                                 let parent = path
                                     .parent()
-                                    .ok_or_else(|| io::Error::other("路径没有父目录"))?;
+                                    .ok_or_else(|| io::Error::other(text::no_parent()))?;
                                 let name = path
                                     .file_name()
-                                    .ok_or_else(|| io::Error::other("路径没有名称"))?;
+                                    .ok_or_else(|| io::Error::other(text::no_name()))?;
                                 fs::canonicalize(parent).map(|parent| parent.join(name))
                             } else {
                                 fs::canonicalize(&path)
