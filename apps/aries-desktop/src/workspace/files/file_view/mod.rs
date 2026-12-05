@@ -239,9 +239,10 @@ impl Focusable for FileView {
 
 impl Render for FileView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if !self.is_open() {
+        let Some(target) = self.target.as_ref() else {
             return Empty.into_any_element();
-        }
+        };
+        let path = SharedString::from(target.path().display().to_string());
         div()
             .id("file-view")
             .key_context(FILE_VIEW_CONTEXT)
@@ -267,7 +268,6 @@ impl Render for FileView {
             .flex_col()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(self.render_toolbar(cx))
             .child(div().flex_1().min_w_0().min_h_0().child(self.render_content(cx)))
             .when_some(
                 self.save_error()
@@ -301,6 +301,18 @@ impl Render for FileView {
                     .border_color(cx.theme().border)
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
+                    .child(
+                        div()
+                            .id("file-view-path")
+                            .flex_1()
+                            .min_w_24()
+                            .truncate()
+                            .child(path.clone())
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(path.clone())
+                                    .build(window, cx)
+                            }),
+                    )
                     .when(self.state.is_text(), |view| {
                         view.child(format!("行 {}，列 {}", self.status.line, self.status.column))
                             .when(!self.status.selection.is_empty(), |view| {
@@ -308,9 +320,7 @@ impl Render for FileView {
                             })
                             .child(format!("{} 行", self.status.lines))
                             .child("空格：4")
-                            .child(file_language(
-                                self.target.as_ref().map_or(Path::new(""), OpenFile::path),
-                            ))
+                            .child(file_language(target.path()))
                     })
                     .when(self.state.is_image(), |view| {
                         view.when_some(self.image.as_ref(), |view, image| {
