@@ -8,6 +8,7 @@ use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, ClickEvent, FontWeight, Window, div, rems};
 
+use crate::i18n::conversation as text;
 use crate::workspace::conversation::draft::{Draft, PromptAttachment};
 use crate::workspace::conversation::single_line;
 use crate::workspace::settings::palette::Palette;
@@ -118,9 +119,11 @@ impl PromptQueue {
                     .px_2()
                     .py_1()
                     .child(
-                        div().flex_shrink_0().text_sm().font_weight(FontWeight::MEDIUM).child(
-                            format!("待发送 · {}/{MAX_QUEUED_PROMPTS} 条", self.prompts.len()),
-                        ),
+                        div()
+                            .flex_shrink_0()
+                            .text_sm()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(text::queue_count(self.prompts.len(), MAX_QUEUED_PROMPTS)),
                     )
                     .child(
                         div()
@@ -130,9 +133,9 @@ impl PromptQueue {
                             .text_xs()
                             .text_color(p.muted())
                             .child(if automatic {
-                                "按顺序逐条发送，上一条回复正常结束后发送下一条。"
+                                text::queue_automatic()
                             } else {
-                                "队列已保留，当前不会自动发送。"
+                                text::queue_paused()
                             }),
                     )
                     .child(
@@ -144,12 +147,12 @@ impl PromptQueue {
                             } else {
                                 IconName::ChevronDown
                             })
-                            .label(if self.expanded { "收起" } else { "展开" })
+                            .label(if self.expanded { text::collapse() } else { text::expand() })
                             .flex_shrink_0()
                             .accessibility_label(if self.expanded {
-                                "收起待发送队列"
+                                text::collapse_queue()
                             } else {
-                                "展开待发送队列"
+                                text::expand_queue()
                             })
                             .on_click(on_toggle),
                     ),
@@ -189,11 +192,7 @@ struct QueuedPrompt {
 
 impl QueuedPrompt {
     fn new(text: String, attachments: Vec<PromptAttachment>) -> Self {
-        let preview = if text.trim().is_empty() {
-            format!("{} 个附件", attachments.len())
-        } else {
-            single_line(&text)
-        };
+        let preview = single_line(&text);
         Self { id: NEXT_PROMPT_ID.fetch_add(1, Ordering::Relaxed), text, preview, attachments }
     }
 
@@ -204,6 +203,11 @@ impl QueuedPrompt {
         on_remove: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> AnyElement {
         let id = self.id;
+        let preview = if self.preview.is_empty() {
+            text::attachment_count(self.attachments.len())
+        } else {
+            self.preview.clone()
+        };
         div()
             .id(("queued-prompt", id))
             .min_w_0()
@@ -218,14 +222,14 @@ impl QueuedPrompt {
                     .text_color(p.muted())
                     .child(position.to_string()),
             )
-            .child(div().flex_1().min_w_0().truncate().text_sm().child(self.preview.clone()))
-            .when(!self.attachments.is_empty() && !self.text.trim().is_empty(), |row| {
+            .child(div().flex_1().min_w_0().truncate().text_sm().child(preview))
+            .when(!self.attachments.is_empty() && !self.preview.is_empty(), |row| {
                 row.child(
                     div()
                         .flex_shrink_0()
                         .text_xs()
                         .text_color(p.muted())
-                        .child(format!("{} 个附件", self.attachments.len())),
+                        .child(text::attachment_count(self.attachments.len())),
                 )
             })
             .child(
@@ -233,8 +237,8 @@ impl QueuedPrompt {
                     .ghost()
                     .small()
                     .flex_shrink_0()
-                    .label("移除")
-                    .accessibility_label(format!("移除第 {position} 条待发送消息"))
+                    .label(text::remove())
+                    .accessibility_label(text::remove_queued_message(position))
                     .on_click(on_remove),
             )
             .into_any_element()

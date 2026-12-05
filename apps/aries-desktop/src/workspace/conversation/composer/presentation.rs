@@ -7,6 +7,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::conversation as text;
 use crate::workspace::conversation::ClickHandler;
 use crate::workspace::settings::palette::Palette;
 use crate::workspace::settings::{SendKey, typography};
@@ -83,8 +84,7 @@ impl ComposerLayout {
                                 .text_color(p.muted())
                                 .whitespace_normal()
                                 .text_right()
-                                .child(format!(
-                                    "{} {} · {} 换行",
+                                .child(text::composer_shortcuts(
                                     send_key.send_label(),
                                     mode.label(),
                                     send_key.newline_label(),
@@ -115,17 +115,17 @@ impl SendMode {
 
     fn label(self) -> &'static str {
         match self {
-            Self::Send => "发送",
-            Self::Enqueue => "加入队列",
-            Self::ResumeQueue => "逐条发送",
+            Self::Send => text::send(),
+            Self::Enqueue => text::enqueue(),
+            Self::ResumeQueue => text::resume_queue(),
         }
     }
 
     fn accessibility_label(self) -> &'static str {
         match self {
-            Self::Send => "发送消息",
-            Self::Enqueue => "加入待发送队列",
-            Self::ResumeQueue => "将消息加入队列并逐条发送",
+            Self::Send => text::send_message(),
+            Self::Enqueue => text::enqueue_message(),
+            Self::ResumeQueue => text::enqueue_and_resume(),
         }
     }
 }
@@ -268,6 +268,10 @@ impl RenderOnce for ComposerInput {
             paste,
             drop,
         } = self;
+        let placeholder = text::message_placeholder();
+        if input.read(cx).presentation().placeholder().as_str() != placeholder {
+            input.update(cx, |input, cx| input.set_placeholder(placeholder, window, cx));
+        }
         let input_focused = input.read(cx).focus_handle(cx).is_focused(window);
         div()
             .id("multimodal-composer")
@@ -291,7 +295,7 @@ impl RenderOnce for ComposerInput {
                     Textarea::new(&input)
                         .appearance(false)
                         .bordered(false)
-                        .aria_label("消息")
+                        .aria_label(text::message())
                         .rounded(cx.theme().radius)
                         .text_size(typography::body_size())
                         .w_full()
@@ -314,8 +318,8 @@ impl RenderOnce for ComposerInput {
                                 .rounded(cx.theme().radius)
                                 .text_color(p.muted())
                                 .icon(IconName::Square)
-                                .label(if stopping { "停止中" } else { "停止" })
-                                .accessibility_label("停止回复")
+                                .label(if stopping { text::stopping() } else { text::stop() })
+                                .accessibility_label(text::stop_response())
                                 .disabled(stopping)
                                 .on_click(stop),
                         )
@@ -324,8 +328,8 @@ impl RenderOnce for ComposerInput {
                         Button::new("add-attachments")
                             .ghost()
                             .icon(IconName::Paperclip)
-                            .accessibility_label("添加附件…")
-                            .tooltip("添加图片、音频、PDF 或文本…")
+                            .accessibility_label(text::add_attachments())
+                            .tooltip(text::attachment_tooltip())
                             .small()
                             .rounded(cx.theme().radius)
                             .text_color(p.muted())

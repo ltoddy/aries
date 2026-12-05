@@ -2,6 +2,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, ClickEvent, Div, Window, div};
 
+use crate::i18n::tools as text;
 use crate::terminal::Status;
 
 pub fn render(
@@ -10,16 +11,13 @@ pub fn render(
     on_restart: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Option<Div> {
     let (message, restart) = match status {
-        Status::Starting => ("正在启动 shell…".to_owned(), false),
+        Status::Starting => (text::starting_shell().to_owned(), false),
         Status::Running => (input_error?.to_owned(), false),
         Status::Exited { code, signal } => {
-            let message = signal.map_or_else(
-                || format!("Shell 已退出（{code}）"),
-                |signal| format!("Shell 已退出：{signal}"),
-            );
+            let message = signal.map_or_else(|| text::shell_exited(code), text::shell_signal);
             (message, true)
         },
-        Status::Failed(error) => (format!("终端启动或运行失败：{error}"), true),
+        Status::Failed(error) => (text::terminal_failed(error), true),
     };
     Some(
         div()
@@ -34,7 +32,7 @@ pub fn render(
                 view.child(
                     Button::new("restart-terminal")
                         .ghost()
-                        .label("重启 shell")
+                        .label(text::restart_shell())
                         .on_click(on_restart),
                 )
             }),

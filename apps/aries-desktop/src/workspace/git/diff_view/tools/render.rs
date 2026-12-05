@@ -30,14 +30,14 @@ impl GitDiffView {
             return div().into_any_element();
         };
         let (label, action) = match target.group {
-            ChangeGroup::Unstaged => ("暂存", DiffAction::stage()),
-            ChangeGroup::Staged => ("取消暂存", DiffAction::unstage()),
+            ChangeGroup::Unstaged => (text::stage_file(), DiffAction::stage()),
+            ChangeGroup::Staged => (text::unstage_file(), DiffAction::unstage()),
         };
         Button::new("diff-index-operation")
             .small()
             .compact()
             .secondary()
-            .label(format!("{label}整个文件"))
+            .label(label)
             .disabled(self.writes_busy(cx) || !self.scope_available(ToolScope::file()))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.request_change(action, ToolScope::file(), window, cx);
@@ -59,8 +59,8 @@ impl GitDiffView {
             .compact()
             .secondary()
             .icon(IconName::Undo)
-            .label("丢弃整个文件")
-            .tooltip("丢弃整个文件的未暂存变更，可从「恢复丢弃」恢复")
+            .label(text::discard_file())
+            .tooltip(text::discard_file_tip())
             .disabled(self.writes_busy(cx) || !self.scope_available(ToolScope::file()))
             .on_click(cx.listener(|this, _, window, cx| {
                 this.request_change(DiffAction::discard(), ToolScope::file(), window, cx);
@@ -89,9 +89,9 @@ impl GitDiffView {
                     .ghost()
                     .compact()
                     .icon(IconName::ChevronUp)
-                    .accessibility_label("上一个变更")
+                    .accessibility_label(text::previous_block())
                     .disabled(count == 0)
-                    .tooltip("上一个变更块")
+                    .tooltip(text::previous_block())
                     .on_click(cx.listener(|this, _, _, cx| this.move_block(true, cx))),
             )
             .child(
@@ -100,9 +100,9 @@ impl GitDiffView {
                     .ghost()
                     .compact()
                     .icon(IconName::ChevronDown)
-                    .accessibility_label("下一个变更")
+                    .accessibility_label(text::next_block())
                     .disabled(count == 0)
-                    .tooltip("下一个变更块")
+                    .tooltip(text::next_block())
                     .on_click(cx.listener(|this, _, _, cx| this.move_block(false, cx))),
             )
             .child(
@@ -111,7 +111,7 @@ impl GitDiffView {
                     .ghost()
                     .compact()
                     .font_family(cx.theme().mono_font_family.clone())
-                    .label(format!("块 {} / {count}", current.map_or(0, |index| index + 1)))
+                    .label(text::block_position(current.map_or(0, |index| index + 1), count))
                     .icon(IconName::ChevronDown)
                     .disabled(count == 0)
                     .dropdown_menu(move |menu, _, cx| {
@@ -128,20 +128,16 @@ impl GitDiffView {
                             let view = block_view.clone();
                             let snapshot = block_snapshot.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(format!(
-                                    "块 {} · {} 个变更行",
-                                    index + 1,
-                                    block.count()
-                                ))
-                                .checked(current == Some(index))
-                                .disabled(!restored)
-                                .on_click(move |_, _, cx| {
-                                    let _ = view.update(cx, |this, cx| {
-                                        if this.restore_tool_snapshot(&snapshot, cx) {
-                                            this.choose_block(index, cx);
-                                        }
-                                    });
-                                }),
+                                PopupMenuItem::new(text::block_lines(index + 1, block.count()))
+                                    .checked(current == Some(index))
+                                    .disabled(!restored)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = view.update(cx, |this, cx| {
+                                            if this.restore_tool_snapshot(&snapshot, cx) {
+                                                this.choose_block(index, cx);
+                                            }
+                                        });
+                                    }),
                             );
                         }
                         menu
@@ -153,8 +149,8 @@ impl GitDiffView {
                     .ghost()
                     .compact()
                     .icon(IconName::Search)
-                    .accessibility_label("搜索 diff")
-                    .tooltip("搜索 diff · Cmd/Ctrl+F")
+                    .accessibility_label(text::search_diff())
+                    .tooltip(text::search_diff_tip())
                     .on_click(cx.listener(|this, _, window, cx| this.show_search(window, cx))),
             )
             .child(
@@ -162,7 +158,7 @@ impl GitDiffView {
                     .small()
                     .ghost()
                     .compact()
-                    .label("恢复丢弃")
+                    .label(text::restore_discarded())
                     .icon(IconName::ChevronDown)
                     .disabled(self.backups.is_empty() || self.controls_busy(cx))
                     .dropdown_menu(move |menu, _, cx| {
@@ -217,14 +213,15 @@ impl GitDiffView {
                     }),
             )
             .child(div().min_w_0().text_xs().text_color(cx.theme().muted_foreground).child(
-                format!(
-                    "已选 {} 个变更行{} · 行号选择，右键操作",
+                text::selection_status(
                     self.selected_count,
-                    self.location.as_ref().map_or(String::new(), |position| format!(
-                        " · {}侧:{}",
-                        if position.side() == DiffSide::Original { "原始" } else { "修改" },
-                        position.line()
-                    ))
+                    self.location.as_ref().map_or_else(String::new, |position| {
+                        if position.side() == DiffSide::Original {
+                            text::original_line(position.line())
+                        } else {
+                            text::modified_line(position.line())
+                        }
+                    }),
                 ),
             ))
             .into_any_element()

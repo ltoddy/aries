@@ -5,6 +5,7 @@ use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{LoadSessionRequest, LoadSessionResponse};
 
 use crate::acp::requests::RequestError;
+use crate::i18n::session as text;
 
 pub async fn request(
     connection: &ConnectionTo<Agent>,
@@ -15,6 +16,6 @@ pub async fn request(
     }
     tokio::time::timeout(Duration::from_secs(30), connection.send_request(request).block_task())
         .await
-        .map_err(|source| RequestError::Timeout { message: "加载会话超时", source })?
+        .map_err(|source| RequestError::timeout(text::load_timeout(), source))?
         .map_err(RequestError::from)
 }

@@ -8,6 +8,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::workspace as text;
 use crate::workspace::session::ExecutionState;
 use crate::workspace::session::model::SessionList;
 use crate::workspace::settings::SettingsButton;
@@ -136,8 +137,8 @@ impl Sidebar {
                     Button::new("new-chat")
                         .ghost()
                         .small()
-                        .label("新建会话…")
-                        .tooltip("选择项目目录并新建会话")
+                        .label(text::new_session_prompt())
+                        .tooltip(text::choose_project())
                         .icon(Icon::new(IconName::Plus).size(rems(0.9375)))
                         .w_full()
                         .text_color(p.muted())
@@ -167,7 +168,7 @@ impl Sidebar {
         &mut self,
         current: Option<&SessionId>,
         cwd: impl AsRef<Path>,
-        title: String,
+        title: Option<&str>,
         _cx: &mut Context<SessionView>,
     ) {
         let sessions = self.sidebar_sessions(current, cwd, title);
@@ -178,7 +179,7 @@ impl Sidebar {
         &mut self,
         current: Option<&SessionId>,
         cwd: impl AsRef<Path>,
-        title: String,
+        title: Option<&str>,
         _cx: &mut Context<SessionView>,
     ) {
         let confirmed: HashSet<_> =
@@ -191,7 +192,7 @@ impl Sidebar {
         &self,
         current: Option<&SessionId>,
         cwd: impl AsRef<Path>,
-        title: String,
+        title: Option<&str>,
     ) -> Vec<SessionInfo> {
         let mut sessions: Vec<_> =
             self.list.projects().flat_map(|cwd| self.list.project_sessions(cwd).cloned()).collect();
@@ -200,7 +201,11 @@ impl Sidebar {
             && !self.list.is_archived(id)
             && !sessions.iter().any(|session| &session.session_id == id)
         {
-            sessions.insert(0, SessionInfo::new(id.clone(), cwd.as_ref().to_owned()).title(title));
+            sessions.insert(
+                0,
+                SessionInfo::new(id.clone(), cwd.as_ref().to_owned())
+                    .title(title.map(str::to_owned)),
+            );
         }
         sessions
     }
@@ -210,7 +215,7 @@ impl Sidebar {
         ids: &HashSet<SessionId>,
         current: Option<&SessionId>,
         cwd: impl AsRef<Path>,
-        title: String,
+        title: Option<&str>,
         cx: &mut Context<SessionView>,
     ) {
         self.sync_sidebar_rows(current, cwd, title, cx);

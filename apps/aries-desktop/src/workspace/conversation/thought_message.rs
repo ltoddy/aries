@@ -6,6 +6,7 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::conversation as text;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::ClickHandler;
 use crate::workspace::conversation::model::Message;
@@ -33,7 +34,7 @@ impl ThoughtMessage {
         markdown: Option<Entity<TextViewState>>,
         on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        let title = message.title().to_owned();
+        let title = text::thought().to_owned();
         let text = message.text().to_owned();
         ThoughtMessage::new(
             index,
@@ -104,9 +105,9 @@ impl RenderOnce for ThoughtMessage {
                     .px_0()
                     .text_color(p.muted())
                     .accessibility_label(if expanded {
-                        "收起思考过程"
+                        text::collapse_thoughts()
                     } else {
-                        "展开思考过程"
+                        text::expand_thoughts()
                     })
                     .child(
                         div()

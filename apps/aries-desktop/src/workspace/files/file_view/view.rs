@@ -6,6 +6,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use url::Url;
 
+use crate::i18n::tools as text;
 use crate::workspace::files::file_view::document::{FileContent, read_file, save_document};
 use crate::workspace::files::file_view::status::{EditorStatus, editor_tab_size, file_language};
 use crate::workspace::files::file_view::{AUTO_SAVE_DELAY, FileLoadState, FileView, OpenFile};
@@ -378,7 +379,7 @@ impl FileView {
         }
         let text = self.editor.read(cx).text().to_string();
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        self.feedback = Some("已复制全文".into());
+        self.feedback = Some(text::copied_contents);
         cx.notify();
     }
 
@@ -409,7 +410,7 @@ impl FileView {
             return;
         };
         let Ok(url) = Url::from_file_path(target.path()) else {
-            self.feedback = Some("无法生成文件链接，未打开外部应用".into());
+            self.feedback = Some(text::file_link_failed);
             cx.notify();
             return;
         };
@@ -424,9 +425,9 @@ impl FileView {
                 .font_family(cx.theme().mono_font_family.clone())
                 .text_size(typography::code_size())
                 .aria_label(if self.save_error.is_some() {
-                    "文件内容，自动保存已暂停"
+                    text::content_autosave_paused()
                 } else {
-                    "文件内容，编辑后自动保存"
+                    text::content_autosave()
                 })
                 .h_full()
                 .w_full()
@@ -451,7 +452,7 @@ impl FileView {
                             .with_fallback(move || {
                                 div()
                                     .text_color(danger)
-                                    .child("无法解码这张图片")
+                                    .child(text::image_decode_failed())
                                     .into_any_element()
                             }),
                     )
@@ -464,7 +465,7 @@ impl FileView {
                 .p_3()
                 .text_color(cx.theme().muted_foreground)
                 .child(Spinner::new().small())
-                .child("正在读取文件…")
+                .child(text::reading_file())
                 .into_any_element(),
             FileLoadState::Failed(error) => {
                 let mut actions = div().flex().gap_2();
@@ -472,7 +473,7 @@ impl FileView {
                     actions = actions.child(
                         Button::new("file-view-open-external")
                             .small()
-                            .label("用默认应用打开")
+                            .label(text::open_external())
                             .on_click(cx.listener(|this, _, _, cx| this.open_externally(cx))),
                     );
                 }
@@ -480,7 +481,7 @@ impl FileView {
                     actions = actions.child(
                         Button::new("file-view-retry")
                             .small()
-                            .label("重新读取")
+                            .label(text::reload())
                             .on_click(cx.listener(|this, _, window, cx| this.reload(window, cx))),
                     );
                 }
@@ -496,7 +497,7 @@ impl FileView {
             FileLoadState::Idle => div()
                 .p_3()
                 .text_color(cx.theme().muted_foreground)
-                .child("从文件树选择文件以编辑内容")
+                .child(text::choose_file())
                 .into_any_element(),
         }
     }

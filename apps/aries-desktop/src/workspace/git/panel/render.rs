@@ -18,7 +18,7 @@ impl GitPanel {
         let summary = self
             .read_error
             .as_ref()
-            .map(|error| format!("无法读取 Git：{error}"))
+            .map(text::git_read_failed)
             .unwrap_or_else(|| self.info.as_ref().map(GitInfo::summary).unwrap_or_default());
         let summary_opacity = self.motion.summary().sample(now);
         let mut panel = div()
@@ -38,7 +38,12 @@ impl GitPanel {
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child("Git 变更"))
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(text::git_changes()),
+                    )
                     .child(
                         div()
                             .flex()
@@ -51,8 +56,8 @@ impl GitPanel {
                                     .icon(IconName::RefreshCw)
                                     .loading(self.loading)
                                     .disabled(self.index_busy)
-                                    .accessibility_label("刷新 Git 变更")
-                                    .tooltip("刷新 Git 变更")
+                                    .accessibility_label(text::refresh_changes())
+                                    .tooltip(text::refresh_changes())
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.with_git_panel(|panel| panel.watch_info(cx));
                                     })),
@@ -63,8 +68,8 @@ impl GitPanel {
                                     .small()
                                     .icon(IconName::Undo)
                                     .disabled(self.index_busy)
-                                    .accessibility_label("恢复丢弃的变更")
-                                    .tooltip("恢复丢弃的变更…")
+                                    .accessibility_label(text::restore_changes())
+                                    .tooltip(text::restore_prompt())
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.with_git_panel(|panel| {
                                             panel.open_discard_backups(window, cx)
@@ -100,7 +105,7 @@ impl GitPanel {
                     .text_xs()
                     .text_color(cx.theme().warning)
                     .whitespace_normal()
-                    .child(format!("自动刷新不可用：{error}。请手动刷新重试。")),
+                    .child(text::auto_refresh_failed(error)),
             );
         }
         if self.info.is_none() && self.read_error.is_none() {
@@ -110,7 +115,7 @@ impl GitPanel {
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
                         .whitespace_normal()
-                        .child("当前目录不在 Git 仓库中"),
+                        .child(text::not_repo()),
                 )
                 .into_any_element();
         }
@@ -121,7 +126,7 @@ impl GitPanel {
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
                         .whitespace_normal()
-                        .child("没有未提交的变更"),
+                        .child(text::no_changes()),
                 )
                 .into_any_element();
         }
@@ -143,7 +148,7 @@ impl GitPanel {
                         let messages: Vec<_> = errors
                             .iter()
                             .map(|error| {
-                                log("无法读取备份记录", error);
+                                log(text::read_backup_record_failed(), error);
                                 details(error)
                             })
                             .collect();
@@ -156,10 +161,12 @@ impl GitPanel {
                 Ok(result) => result,
                 Err(error) => {
                     if view
-                        .update_in(cx, |_, window, cx| report("无法读取备份", &error, window, cx))
+                        .update_in(cx, |_, window, cx| {
+                            report(text::read_backup_failed(), &error, window, cx)
+                        })
                         .is_err()
                     {
-                        log("无法读取备份", &error);
+                        log(text::read_backup_failed(), &error);
                     }
                     return;
                 },
@@ -169,7 +176,7 @@ impl GitPanel {
                     return;
                 }
                 if let Some(error) = &error {
-                    report("部分备份无法读取", error, window, cx);
+                    report(text::some_backups_failed(), error, window, cx);
                 }
                 let error = error.as_ref().map(|error| details(error));
                 let owner = cx.weak_entity();
@@ -178,7 +185,7 @@ impl GitPanel {
                     let error = error.clone();
                     let owner = owner.clone();
                     let directory = directory.clone();
-                    dialog.title("恢复丢弃").content(move |content, _, cx| {
+                    dialog.title(text::restore_discarded()).content(move |content, _, cx| {
                         let mut list = div()
                             .id("discard-backup-list")
                             .flex()
@@ -197,9 +204,9 @@ impl GitPanel {
                         }
                         if backups.is_empty() {
                             list = list.child(if error.is_some() {
-                                "当前仓库没有可读取的恢复记录；部分备份无法读取，不能确认没有丢弃记录。"
+                                text::no_readable_backups()
                             } else {
-                                "没有可恢复的丢弃记录"
+                                text::no_backups()
                             });
                         }
                         for backup in backups.iter().rev() {
@@ -215,36 +222,37 @@ impl GitPanel {
                                     .unwrap_or_default()
                                     .to_string_lossy()
                             ));
-                            list = list.child(
-                                Button::new(label.clone())
-                                    .label(label)
-                                    .on_click(move |_, window, cx| {
-                                        let backup = backup.clone();
-                                        let owner = owner.clone();
-                                        let directory = directory.clone();
-                                        window.close_dialog(cx);
-                                        window.defer(cx, move |window, cx| {
-                                            let _ = owner.update(cx, |session, cx| {
-                                                session.with_git_panel(|panel| {
-                                                    if panel.directory() == directory {
-                                                        panel.restore_diff(backup, window, cx);
-                                                    }
-                                                });
+                            list = list.child(Button::new(label.clone()).label(label).on_click(
+                                move |_, window, cx| {
+                                    let backup = backup.clone();
+                                    let owner = owner.clone();
+                                    let directory = directory.clone();
+                                    window.close_dialog(cx);
+                                    window.defer(cx, move |window, cx| {
+                                        let _ = owner.update(cx, |session, cx| {
+                                            session.with_git_panel(|panel| {
+                                                if panel.directory() == directory {
+                                                    panel.restore_diff(backup, window, cx);
+                                                }
                                             });
                                         });
-                                    }),
-                            );
+                                    });
+                                },
+                            ));
                         }
                         content.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_3()
-                            .child(div().text_sm().text_color(cx.theme().muted_foreground).child(
-                                "选择要恢复的记录。文件已变化时会拒绝覆盖；操作期间请暂停编辑。",
-                            ))
-                            .child(list),
-                    )
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_3()
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(text::restore_instructions()),
+                                )
+                                .child(list),
+                        )
                     })
                 });
             });

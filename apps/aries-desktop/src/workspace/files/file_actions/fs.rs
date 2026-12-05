@@ -13,6 +13,7 @@ use std::path::{Component, Path, PathBuf};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use rustix::fs::{self as fd_fs, AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, Stat};
 
+use crate::i18n::tools as text;
 use crate::workspace::files::file_actions::FileActionError;
 
 pub fn require_absolute(path: &Path) -> Result<(), FileActionError> {
@@ -27,7 +28,7 @@ pub fn require_absolute(path: &Path) -> Result<(), FileActionError> {
                 .is_some_and(|name| name == b"." || name == b".."))
         || path.components().any(|component| matches!(component, Component::ParentDir))
     {
-        return Err(FileActionError::refused("请传入不包含 .. 的绝对路径。"));
+        return Err(FileActionError::refused(text::absolute_path_required()));
     }
     Ok(())
 }
@@ -36,14 +37,14 @@ pub fn reject_git(path: &Path) -> Result<(), FileActionError> {
     if path.components().any(|component| {
         matches!(component, Component::Normal(name) if name.to_string_lossy().eq_ignore_ascii_case(".git"))
     }) {
-        return Err(FileActionError::refused("不能修改 .git 或其内部条目。"));
+        return Err(FileActionError::refused(text::protected_git()));
     }
     Ok(())
 }
 
 pub fn check_containment(root: &Path, parent: &Path) -> Result<(), FileActionError> {
     if !parent.starts_with(root) {
-        return Err(FileActionError::refused("父目录不在授权范围内。"));
+        return Err(FileActionError::refused(text::parent_outside_root()));
     }
     reject_git(parent)
 }
@@ -55,17 +56,14 @@ pub fn entry_metadata(path: &Path) -> Result<Metadata, FileActionError> {
 pub fn canonical_directory(path: &Path) -> Result<PathBuf, FileActionError> {
     let canonical = fs::canonicalize(path).map_err(|error| FileActionError::io(path, error))?;
     if !entry_metadata(&canonical)?.is_dir() {
-        return Err(FileActionError::refused(format!("{} 不是目录。", path.display())));
+        return Err(FileActionError::refused(text::not_directory(path.display())));
     }
     Ok(canonical)
 }
 
 pub fn check_identity(path: &Path, expected: &Metadata) -> Result<(), FileActionError> {
     if !same_entry(&entry_metadata(path)?, expected) {
-        return Err(FileActionError::refused(format!(
-            "{} 已改变，请取消后重新选择。",
-            path.display()
-        )));
+        return Err(FileActionError::refused(text::entry_changed(path.display())));
     }
     Ok(())
 }
@@ -147,7 +145,7 @@ fn same_stat(left: &Stat, right: &Stat) -> bool {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn changed_entry(path: &Path) -> FileActionError {
-    FileActionError::refused(format!("{} 已改变，请取消后重新选择。", path.display()))
+    FileActionError::refused(text::entry_changed(path.display()))
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -157,12 +155,14 @@ pub fn rename_without_replacement(
     to: &Path,
     expected: &Metadata,
 ) -> Result<(), FileActionError> {
-    let parent = from.parent().ok_or_else(|| FileActionError::refused("路径没有父目录。"))?;
+    let parent = from.parent().ok_or_else(|| FileActionError::refused(text::no_parent()))?;
     if to.parent() != Some(parent) {
-        return Err(FileActionError::refused("重命名只能在原父目录中进行。"));
+        return Err(FileActionError::refused(text::rename_in_place()));
     }
-    let from_name = from.file_name().ok_or_else(|| FileActionError::refused("原名称无效。"))?;
-    let to_name = to.file_name().ok_or_else(|| FileActionError::refused("新名称无效。"))?;
+    let from_name =
+        from.file_name().ok_or_else(|| FileActionError::refused(text::invalid_old_name()))?;
+    let to_name =
+        to.file_name().ok_or_else(|| FileActionError::refused(text::invalid_new_name()))?;
     if !stat_matches_metadata(&stat_at(parent_file, from_name, from)?, expected) {
         return Err(changed_entry(from));
     }
@@ -182,13 +182,10 @@ fn directory_names(file: &File, path: &Path) -> Result<Vec<OsString>, FileAction
             continue;
         }
         if bytes.eq_ignore_ascii_case(b".git") {
-            return Err(FileActionError::refused(format!(
-                "{} 含有 .git，不能永久删除此目录。",
-                path.display()
-            )));
+            return Err(FileActionError::refused(text::contains_git(path.display())));
         }
         if bytes.is_empty() || bytes.contains(&b'/') {
-            return Err(FileActionError::refused("目录条目名称无效。"));
+            return Err(FileActionError::refused(text::invalid_entry_name()));
         }
         names.push(OsStr::from_bytes(bytes).to_owned());
     }
@@ -214,7 +211,7 @@ impl DeleteEntry {
     ) -> Result<Self, FileActionError> {
         reject_git(path)?;
         if stat_matches_metadata(&stat, root) {
-            return Err(FileActionError::refused("不能永久删除项目根目录。"));
+            return Err(FileActionError::refused(text::cannot_delete_root()));
         }
         let directory = if FileType::from_raw_mode(stat.st_mode) == FileType::Directory {
             let file = open_directory_at(parent, &name, path)?;
@@ -315,7 +312,8 @@ pub fn delete_at(
     expected: &Metadata,
     root: &Metadata,
 ) -> Result<(), FileActionError> {
-    let name = path.file_name().ok_or_else(|| FileActionError::refused("原名称无效。"))?;
+    let name =
+        path.file_name().ok_or_else(|| FileActionError::refused(text::invalid_old_name()))?;
     let stat = stat_at(parent, name, path)?;
     if !stat_matches_metadata(&stat, expected) {
         return Err(changed_entry(path));

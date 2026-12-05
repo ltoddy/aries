@@ -6,6 +6,7 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::workspace as text;
 use crate::workspace::SessionView;
 use crate::workspace::files::{FileView, OpenFile};
 use crate::workspace::git::diff_view::GitDiffView;
@@ -94,7 +95,7 @@ impl FileTab {
         let target = view.target();
         let title = target
             .map(|target| owner.file_tab_title(self.id(), target, cx))
-            .unwrap_or_else(|| "文件".into());
+            .unwrap_or_else(|| text::file().into());
         let tooltip = target
             .map(|target| target.path().display().to_string())
             .unwrap_or_else(|| title.clone());
@@ -117,15 +118,15 @@ impl FileTab {
                 .into_any_element()
         };
         let status = if loading {
-            "读取中"
+            text::reading()
         } else if view.save_error().is_some() {
-            "自动保存失败"
+            text::autosave_failed()
         } else if failed {
-            "读取失败"
+            text::read_failed()
         } else if image {
-            "图片"
+            text::image()
         } else {
-            "文件"
+            text::file()
         };
         let meta = TabMeta::new(title, tooltip, status, tab_indicator(indicator));
         if view.save_error().is_some() { meta.notice(status) } else { meta }
@@ -160,11 +161,11 @@ impl DiffTab {
         let title = target
             .and_then(|target| target.path().file_name())
             .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "变更".into());
+            .unwrap_or_else(|| text::changes().into());
         let tooltip = target
             .map(|target| format!("{} · {}", target.group().title(), target.path().display()))
             .unwrap_or_else(|| title.clone());
-        let status = target.map(|target| target.group().title()).unwrap_or("变更");
+        let status = target.map(|target| target.group().title()).unwrap_or_else(text::changes);
         let indicator = tab_indicator(
             Icon::new(IconName::FileDiff).size_3().text_color(p.muted()).into_any_element(),
         );

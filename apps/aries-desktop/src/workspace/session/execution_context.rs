@@ -7,6 +7,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::session as text;
 use crate::workspace::settings::palette::Palette;
 use crate::workspace::{SessionView, number};
 
@@ -69,19 +70,19 @@ impl ExecutionState {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Disconnected => "连接已断开，请新建会话",
-            Self::Deleting => "删除会话中",
-            Self::Updating => "更新会话中",
-            Self::Stopping => "正在停止",
-            Self::Permission => "等待授权",
-            Self::Connecting => "连接中",
-            Self::ChoosingProject => "选择项目中",
-            Self::Loading => "加载会话中",
-            Self::Creating => "创建会话中",
-            Self::Configuring => "更新配置中",
-            Self::Running => "执行中",
-            Self::Failed => "执行失败",
-            Self::Idle => "空闲",
+            Self::Disconnected => text::disconnected(),
+            Self::Deleting => text::deleting(),
+            Self::Updating => text::updating(),
+            Self::Stopping => text::stopping(),
+            Self::Permission => text::waiting(),
+            Self::Connecting => text::connecting(),
+            Self::ChoosingProject => text::choosing_project(),
+            Self::Loading => text::loading(),
+            Self::Creating => text::creating(),
+            Self::Configuring => text::configuring(),
+            Self::Running => text::running(),
+            Self::Failed => text::failed(),
+            Self::Idle => text::idle(),
         }
     }
 }
@@ -101,19 +102,23 @@ pub fn render_execution_context(
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| owner.execution().directory().display().to_string())
     } else {
-        "新建会话时选择项目目录".into()
+        text::choose_project().into()
     };
     let mut directory = if selected {
-        format!("执行目录：{}", owner.execution().directory().display())
+        text::working_directory(owner.execution().directory().display())
+    } else if cfg!(target_os = "macos") {
+        text::new_session_shortcut_hint("⌘N")
     } else {
-        "通过左侧“新建会话…”按钮选择项目目录，或按 ⌘N 使用当前目录新建会话".into()
+        text::new_session_hint().to_owned()
     };
     let branch = selected.then_some(owner.git_panel().info()).flatten().map(|info| info.branch());
     if let Some(branch) = branch {
-        directory.push_str(&format!("\nGit：{branch}"));
+        directory.push('\n');
+        directory.push_str(&text::git_branch(branch));
     }
     if let Some(id) = owner.execution().session_id() {
-        directory.push_str(&format!("\nSession ID: {id}"));
+        directory.push('\n');
+        directory.push_str(&text::session_id(id));
     }
     div()
         .flex()
@@ -162,7 +167,7 @@ pub fn render_execution_context(
                             .font_family(cx.theme().mono_font_family.clone())
                             .child(SelectableText::new(
                                 "execution-session-text",
-                                format!("· Session ID: {id}"),
+                                format!("· {}", text::session_id(id)),
                             )),
                     )
                 }),
@@ -173,11 +178,11 @@ pub fn render_execution_context(
                 Button::new(("open-system-prompt", cx.entity_id()))
                     .icon(Icon::new(IconName::FileText).size(rems(0.875)))
                     .tooltip(if loading {
-                        "正在读取系统提示词"
+                        text::loading_system_prompt()
                     } else {
-                        "查看系统提示词"
+                        text::view_system_prompt()
                     })
-                    .accessibility_label("查看系统提示词")
+                    .accessibility_label(text::view_system_prompt())
                     .ghost()
                     .small()
                     .text_color(p.muted())
@@ -210,6 +215,7 @@ struct TokenUsage {
 impl RenderOnce for TokenUsage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let digits = number::compact(self.tokens);
+        let unit = text::tokens_unit(self.tokens);
         let duration = cx.theme().motion_tokens().duration_normal;
         let mut number = div().flex().font_family(cx.theme().mono_font_family.clone());
         for (ix, digit) in digits.bytes().enumerate() {
@@ -257,8 +263,8 @@ impl RenderOnce for TokenUsage {
             .flex()
             .items_center()
             .gap_1()
-            .aria_label(format!("{} tokens", digits))
+            .aria_label(text::token_count(digits, unit))
             .child(number)
-            .child("tokens")
+            .child(unit)
     }
 }

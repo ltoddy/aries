@@ -1,5 +1,7 @@
 use agent_client_protocol::v1::schema::{MessageId, SessionId, StateUpdate, SubagentUpdate};
 
+use crate::i18n::conversation as text;
+
 #[derive(Clone, Debug)]
 pub struct SubagentMessage {
     message_id: MessageId,
@@ -80,10 +82,10 @@ impl SubagentState {
 
 fn state_text(state: &StateUpdate) -> &'static str {
     match state {
-        StateUpdate::Running(_) => "运行中",
-        StateUpdate::Idle(_) => "空闲",
-        StateUpdate::RequiresAction(_) => "等待操作",
-        StateUpdate::Unknown(_) | StateUpdate::Other(_) => "未知",
-        _ => "未知",
+        StateUpdate::Running(_) => text::running(),
+        StateUpdate::Idle(_) => text::idle(),
+        StateUpdate::RequiresAction(_) => text::requires_action(),
+        StateUpdate::Unknown(_) | StateUpdate::Other(_) => text::unknown(),
+        _ => text::unknown(),
     }
 }

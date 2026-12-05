@@ -7,6 +7,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use thiserror::Error;
 
+use crate::i18n::tools as text;
+
 mod form;
 mod fs;
 mod prepare;
@@ -40,18 +42,18 @@ impl FileCommand {
 
     fn title(&self) -> String {
         match self {
-            Self::CreateFile { .. } => "新建文件".into(),
-            Self::CreateDirectory { .. } => "新建文件夹".into(),
-            Self::Rename { path, .. } => format!("重命名“{}”", display_name(path)),
-            Self::Delete { path, .. } => format!("永久删除“{}”？", display_name(path)),
+            Self::CreateFile { .. } => text::new_file().into(),
+            Self::CreateDirectory { .. } => text::new_folder().into(),
+            Self::Rename { path, .. } => text::rename_item(display_name(path)),
+            Self::Delete { path, .. } => text::delete_item(display_name(path)),
         }
     }
 
     fn label(&self) -> &'static str {
         match self {
-            Self::Rename { .. } => "重命名",
-            Self::Delete { .. } => "永久删除",
-            Self::CreateFile { .. } | Self::CreateDirectory { .. } => "创建",
+            Self::Rename { .. } => text::rename(),
+            Self::Delete { .. } => text::permanent_delete(),
+            Self::CreateFile { .. } | Self::CreateDirectory { .. } => text::create(),
         }
     }
 
@@ -95,17 +97,17 @@ impl FileActionEvent {
 
 #[derive(Debug, Error)]
 enum FileActionError {
-    #[error("无法操作 {path}：{source}。请检查路径和权限后重试。")]
+    #[error("{}", text::file_operation_failed(path.display(), source))]
     Io { path: PathBuf, source: io::Error },
-    #[error("名称无效：{0}")]
+    #[error("{}", text::invalid_name(.0))]
     InvalidName(&'static str),
-    #[error("拒绝操作：{0}")]
+    #[error("{}", text::operation_refused(.0))]
     Refused(String),
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    #[error("此平台无法完成操作：{0}")]
+    #[error("{}", text::unsupported_operation(.0))]
     Unsupported(&'static str),
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    #[error("删除 {path} 未完成，部分内容可能已永久删除。请刷新并检查后再操作：{source}。")]
+    #[error("{}", text::partial_deletion(path.display(), source))]
     PartialDelete { path: PathBuf, source: io::Error },
 }
 
@@ -424,17 +426,17 @@ fn display_name(path: &Path) -> String {
 
 fn validate_basename(name: &str) -> Result<(), FileActionError> {
     if name.trim().is_empty() || matches!(name, "." | "..") {
-        return Err(FileActionError::invalid_name("不能为空、. 或 ..。"));
+        return Err(FileActionError::invalid_name(text::name_required()));
     }
     if name.contains(['/', '\\', '\0']) {
-        return Err(FileActionError::invalid_name("不能包含路径分隔符或空字符。"));
+        return Err(FileActionError::invalid_name(text::name_separator()));
     }
     if name.eq_ignore_ascii_case(".git") {
-        return Err(FileActionError::invalid_name("不能创建或替换 .git。"));
+        return Err(FileActionError::invalid_name(text::name_git()));
     }
     #[cfg(target_os = "macos")]
     if name.contains(':') {
-        return Err(FileActionError::invalid_name("不能包含冒号。"));
+        return Err(FileActionError::invalid_name(text::name_colon()));
     }
     #[cfg(windows)]
     {
@@ -442,9 +444,7 @@ fn validate_basename(name: &str) -> Result<(), FileActionError> {
             || name.chars().any(|ch| ch < ' ')
             || name.ends_with(['.', ' '])
         {
-            return Err(FileActionError::invalid_name(
-                "包含 Windows 不允许的字符，或以点、空格结尾。",
-            ));
+            return Err(FileActionError::invalid_name(text::name_windows_invalid()));
         }
         let stem = name.split('.').next().unwrap_or_default().trim_end().to_uppercase();
         let device = stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT"));
@@ -456,7 +456,7 @@ fn validate_basename(name: &str) -> Result<(), FileActionError> {
                 )
             })
         {
-            return Err(FileActionError::invalid_name("不能使用 Windows 保留的设备名称。"));
+            return Err(FileActionError::invalid_name(text::name_windows_reserved()));
         }
     }
     Ok(())

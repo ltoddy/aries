@@ -7,17 +7,17 @@ impl SessionView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((name, image)) = self.with_composer(|composer| {
+        let Some((attachment, image)) = self.with_composer(|composer| {
             let attachment =
                 composer.attachments.iter().find(|attachment| attachment.id() == id)?;
-            Some((attachment.name().to_owned(), attachment.image()?))
+            Some((attachment.clone(), attachment.image()?))
         }) else {
             return;
         };
         window.open_dialog(cx, move |dialog, _, cx| {
             let image = image.clone();
             dialog
-                .title(div().min_w_0().pr_6().truncate().child(name.clone()))
+                .title(div().min_w_0().pr_6().truncate().child(attachment.display_name()))
                 .centered()
                 .width(cx.theme().font_size * 44.)
                 .content(move |content, window, cx| {
@@ -34,7 +34,7 @@ impl SessionView {
                                         .flex()
                                         .items_center()
                                         .justify_center()
-                                        .child("无法加载图片")
+                                        .child(text::image_load_failed())
                                         .into_any_element()
                                 }),
                         )
@@ -50,7 +50,7 @@ impl SessionView {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some("添加图片、音频、PDF 或文本".into()),
+            prompt: Some(text::attachment_picker().into()),
         });
         self.load_attachments(
             async move {
@@ -77,8 +77,7 @@ impl SessionView {
             return;
         }
         if !self.attachments_available() || self.composer_loading() {
-            window
-                .push_notification(Notification::warning("当前无法添加附件，请等待操作结束。"), cx);
+            window.push_notification(Notification::warning(text::attachment_busy()), cx);
             return;
         }
         let sources = paths.map(AttachmentSource::from_path).collect();
@@ -98,8 +97,7 @@ impl SessionView {
             return false;
         }
         if !self.attachments_available() || self.composer_loading() {
-            window
-                .push_notification(Notification::warning("当前无法添加附件，请等待操作结束。"), cx);
+            window.push_notification(Notification::warning(text::attachment_busy()), cx);
             return true;
         }
         let paths: Vec<_> = item
@@ -141,7 +139,7 @@ impl SessionView {
                 )
                 || image.bytes().is_empty()
             {
-                let name = format!("粘贴图片.{}", image.format().extension());
+                let name = text::pasted_image(image.format().extension());
                 let error = if !capabilities.image {
                     AttachmentError::image_unsupported(name)
                 } else if image.bytes().is_empty() {
@@ -241,11 +239,11 @@ impl SessionView {
                     for result in batch.attachments {
                         match result {
                             Ok(attachment) => composer.attachments.push(attachment),
-                            Err(error) => report("无法添加附件", &error, window, cx),
+                            Err(error) => report(text::add_attachment_failed(), &error, window, cx),
                         }
                     }
                 },
-                Err(error) => report("无法添加附件", &error, window, cx),
+                Err(error) => report(text::add_attachment_failed(), &error, window, cx),
             }
         });
         cx.notify();
@@ -254,9 +252,9 @@ impl SessionView {
 
 #[derive(Debug, Error)]
 enum LoadAttachmentsError {
-    #[error("等待文件选择失败")]
+    #[error("{}", text::selection_wait_failed())]
     SelectionWait { source: Box<dyn std::error::Error + Send + Sync> },
-    #[error("打开文件选择窗口失败")]
+    #[error("{}", text::selection_open_failed())]
     SelectionOpen { source: Box<dyn std::error::Error + Send + Sync> },
 }
 
@@ -272,9 +270,9 @@ impl LoadAttachmentsError {
 
 #[derive(Debug, Error)]
 enum LoadAttachmentError {
-    #[error("无法添加 {}", path.display())]
+    #[error("{}", text::add_file_failed(path.display()))]
     Path { path: PathBuf, source: AttachmentError },
-    #[error("无法添加粘贴图片")]
+    #[error("{}", text::add_pasted_image_failed())]
     Image { source: AttachmentError },
 }
 
@@ -315,21 +313,18 @@ impl AttachmentSource {
             Self::Error(error) => Err(error),
             Self::Path(path) => PromptAttachment::from_path(&path, capabilities)
                 .map_err(|source| LoadAttachmentError::path(path, source)),
-            Self::Image(image) => {
-                let name = format!("粘贴图片.{}", image.format().extension());
-                PromptAttachment::from_image(name, image, None, capabilities)
-                    .map_err(LoadAttachmentError::image)
-            },
+            Self::Image(image) => PromptAttachment::from_pasted_image(image, capabilities)
+                .map_err(LoadAttachmentError::image),
         }
     }
 }
 
 fn attachment_count_warning() -> String {
-    format!("每条消息最多 {MAX_ATTACHMENTS} 个附件，超出部分未添加。")
+    text::attachment_count_limit(MAX_ATTACHMENTS)
 }
 
 fn attachment_size_warning() -> String {
-    format!("每条消息的附件总大小不能超过 {} MiB。", MAX_ATTACHMENT_BYTES / (1024 * 1024))
+    text::attachment_size_limit(MAX_ATTACHMENT_BYTES / (1024 * 1024))
 }
 
 struct AttachmentBatch {

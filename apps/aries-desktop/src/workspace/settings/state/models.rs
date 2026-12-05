@@ -10,16 +10,19 @@ use gpui_kit::*;
 use tokio::runtime::Handle;
 use tokio::sync::Mutex;
 
+use crate::i18n::settings as text;
 use crate::model_form::ModelForm;
 use crate::workspace::settings::load_shared_setting;
+
+type ModelFeedback = Result<text::Message, text::Message>;
 
 pub struct ModelSettings {
     loader: Arc<Mutex<SettingLoader>>,
     runtime: Handle,
     setting: Option<Setting>,
     draft: Option<ModelDraft>,
-    progress: Option<&'static str>,
-    feedback: Option<Result<&'static str, SharedString>>,
+    progress: Option<text::Message>,
+    feedback: Option<ModelFeedback>,
     focus: Option<PageFocus>,
 }
 
@@ -82,7 +85,7 @@ impl ModelChange {
         Self::Delete { expected, warned_last }
     }
 
-    fn apply(self, setting: &mut Setting) -> Result<&'static str, &'static str> {
+    fn apply(self, setting: &mut Setting) -> ModelFeedback {
         match self {
             Self::Save { original, config } => {
                 let original_key = original.as_deref().map(ModelConfig::key);
@@ -90,7 +93,7 @@ impl ModelChange {
                 if original_key != Some((provider, model))
                     && setting.model(provider, model).is_some()
                 {
-                    return Err("此提供商已配置同名模型，请更换模型名称或编辑已有配置。");
+                    return Err(text::duplicate_model);
                 }
                 if let Some(expected) = original.as_deref() {
                     ensure_unchanged(setting, expected)?;
@@ -105,58 +108,54 @@ impl ModelChange {
                 if let Some((provider, model)) = default {
                     setting
                         .activate(&provider, &model)
-                        .map_err(|_| "无法保留默认模型，未保存更改。")?;
+                        .map_err(|_| text::default_not_preserved as text::Message)?;
                 }
-                Ok("模型已保存。")
+                Ok(text::model_saved)
             },
             Self::SetDefault(provider, model) => {
-                setting.activate(&provider, &model).map_err(|_| "此模型已不存在，请重新选择。")?;
-                Ok("已设为默认模型。")
+                setting
+                    .activate(&provider, &model)
+                    .map_err(|_| text::model_gone as text::Message)?;
+                Ok(text::default_changed)
             },
             Self::Delete { expected, warned_last } => {
                 ensure_unchanged(setting, &expected)?;
                 if setting.models().len() == 1 && !warned_last {
-                    return Err("此模型现在是最后一个模型，请重新确认删除。");
+                    return Err(text::confirm_last_again);
                 }
                 setting.remove_model(&expected.provider, &expected.model);
-                Ok("模型已删除。")
+                Ok(text::model_deleted)
             },
         }
     }
 }
 
-fn ensure_unchanged(setting: &Setting, expected: &ModelConfig) -> Result<(), &'static str> {
+fn ensure_unchanged(setting: &Setting, expected: &ModelConfig) -> Result<(), text::Message> {
     let current = setting
         .model(&expected.provider, &expected.model)
-        .ok_or("此模型已不存在，请返回列表后重新选择。")?;
+        .ok_or(text::model_removed as text::Message)?;
     if current.api_key != expected.api_key || current.base_url != expected.base_url {
-        return Err("此模型已在其他地方修改，请返回列表后重新操作。");
+        return Err(text::model_modified);
     }
     Ok(())
 }
 
-async fn load_setting(loader: &SettingLoader) -> Result<Setting, String> {
-    load_shared_setting(loader).await.map_err(|error| {
-        match error {
-            SettingError::JsonParse { .. } => "模型配置文件格式无效。请修复文件后重试。",
-            _ => "无法读取模型配置。请检查配置文件是否可读后重试。",
-        }
-        .to_owned()
+async fn load_setting(loader: &SettingLoader) -> Result<Setting, text::Message> {
+    load_shared_setting(loader).await.map_err(|error| match error {
+        SettingError::JsonParse { .. } => text::invalid_model_file as text::Message,
+        _ => text::model_read_failed as text::Message,
     })
 }
 
 async fn persist_model_change(
     loader: &Mutex<SettingLoader>,
     change: ModelChange,
-) -> Result<(Setting, Result<&'static str, &'static str>), String> {
+) -> Result<(Setting, ModelFeedback), text::Message> {
     let loader = loader.lock().await;
     let mut setting = load_setting(&loader).await?;
     let feedback = change.apply(&mut setting);
     if feedback.is_ok() {
-        loader
-            .save(&setting)
-            .await
-            .map_err(|_| "无法保存模型配置。请检查配置文件是否可写后重试。".to_owned())?;
+        loader.save(&setting).await.map_err(|_| text::model_write_failed as text::Message)?;
     }
     Ok((setting, feedback))
 }
@@ -179,7 +178,7 @@ impl ModelSettings {
             return;
         }
         self.focus.get_or_insert_with(|| PageFocus::new(cx));
-        self.progress = Some("正在读取模型配置…");
+        self.progress = Some(text::loading_models);
         self.feedback = None;
         cx.notify();
         let loader = self.loader.clone();
@@ -188,14 +187,14 @@ impl ModelSettings {
             load_setting(&loader).await
         });
         cx.spawn(async move |view, cx| {
-            let result = load.await.unwrap_or_else(|_| Err("无法完成读取，请重试。".to_owned()));
+            let result = load.await.unwrap_or(Err(text::load_interrupted));
             let _ = view.update(cx, |this, cx| {
                 this.progress = None;
                 match result {
                     Ok(setting) => this.setting = Some(setting),
                     Err(message) => {
                         this.setting = None;
-                        this.feedback = Some(Err(SharedString::from(message)));
+                        this.feedback = Some(Err(message));
                     },
                 }
                 cx.notify();
@@ -267,7 +266,7 @@ impl ModelSettings {
                 self.persist(ModelChange::save(draft.original.clone(), config), window, cx);
             },
             Err(message) => {
-                self.feedback = Some(Err(message.into()));
+                self.feedback = Some(Err(message));
                 cx.notify();
             },
         }
@@ -303,19 +302,19 @@ impl ModelSettings {
         };
         let last = setting.models().len() == 1;
         let detail = if last {
-            "这是最后一个模型。删除后，需要添加新模型才能开始对话。"
+            text::delete_last_warning()
         } else if setting.active_key() == Some(expected.key()) {
-            "删除后，剩余模型中的第一项将成为默认模型。"
+            text::delete_default_warning()
         } else {
-            "此操作无法撤销。"
+            text::cannot_undo()
         };
-        self.progress = Some("等待确认删除…");
+        self.progress = Some(text::awaiting_deletion);
         cx.notify();
         let choice = window.prompt(
             PromptLevel::Warning,
-            &format!("删除模型「{}」？", expected.unique_key()),
+            &text::delete_model_prompt(expected.unique_key()),
             Some(detail),
-            &[PromptButton::cancel("取消"), PromptButton::new("删除")],
+            &[PromptButton::cancel(text::cancel()), PromptButton::new(text::delete())],
             cx,
         );
         cx.spawn_in(window, async move |view, cx| {
@@ -333,13 +332,13 @@ impl ModelSettings {
     }
 
     fn persist(&mut self, change: ModelChange, window: &Window, cx: &mut Context<Self>) {
-        self.progress = Some("正在保存模型配置…");
+        self.progress = Some(text::saving_models);
         self.feedback = None;
         cx.notify();
         let loader = self.loader.clone();
         let save = self.runtime.spawn(async move { persist_model_change(&loader, change).await });
         cx.spawn_in(window, async move |view, cx| {
-            let result = save.await.unwrap_or_else(|_| Err("无法完成保存，请重试。".to_owned()));
+            let result = save.await.unwrap_or(Err(text::save_interrupted));
             let _ = view.update_in(cx, |this, window, cx| {
                 this.progress = None;
                 this.feedback = Some(match result {
@@ -355,9 +354,9 @@ impl ModelSettings {
                             }
                             this.draft = None;
                         }
-                        feedback.map_err(SharedString::from)
+                        feedback
                     },
-                    Err(message) => Err(SharedString::from(message)),
+                    Err(message) => Err(message),
                 });
                 cx.notify();
             });
@@ -369,7 +368,7 @@ impl ModelSettings {
         let theme = cx.theme();
         let disabled = !self.list_enabled();
         let add = Button::new("add-model")
-            .label("添加模型…")
+            .label(text::add_model_action())
             .small()
             .disabled(disabled)
             .when_some(self.focus.as_ref(), |button, focus| button.track_focus(&focus.add))
@@ -384,21 +383,16 @@ impl ModelSettings {
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child("模型"))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(text::models()))
                     .child(add),
             )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child("与 CLI 共用配置。修改对之后打开的会话生效。"),
-            )
+            .child(div().text_xs().text_color(theme.muted_foreground).child(text::models_hint()))
             .children(self.render_feedback(cx))
             .when(matches!(self.feedback, Some(Err(_))), |list| {
                 list.child(
                     div().child(
                         Button::new("reload-models")
-                            .label("重新读取")
+                            .label(text::reload())
                             .small()
                             .disabled(self.progress.is_some())
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -418,7 +412,7 @@ impl ModelSettings {
                                 div()
                                     .p_3()
                                     .text_color(theme.muted_foreground)
-                                    .child("还没有配置模型。添加模型后即可开始对话。"),
+                                    .child(text::no_models()),
                             )
                         })
                         .children(setting.models().enumerate().map(|(ix, config)| {
@@ -483,7 +477,7 @@ impl ModelSettings {
                                         .flex_shrink_0()
                                         .text_xs()
                                         .text_color(theme.muted_foreground)
-                                        .child("默认"),
+                                        .child(text::default_model_badge()),
                                 )
                             }),
                     )
@@ -504,8 +498,8 @@ impl ModelSettings {
                         Button::new("set-default")
                             .ghost()
                             .small()
-                            .label("设为默认")
-                            .accessibility_label(format!("将 {label} 设为默认模型"))
+                            .label(text::set_default())
+                            .accessibility_label(text::set_default_model(&label))
                             .disabled(disabled || is_default)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.set_default(&default_provider, &default_model, window, cx);
@@ -515,8 +509,8 @@ impl ModelSettings {
                         Button::new("edit")
                             .ghost()
                             .small()
-                            .label("编辑…")
-                            .accessibility_label(format!("编辑模型 {label}"))
+                            .label(text::edit_action())
+                            .accessibility_label(text::edit_model(&label))
                             .disabled(disabled)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.open_draft(Some((&edit_provider, &edit_model)), window, cx);
@@ -526,8 +520,8 @@ impl ModelSettings {
                         Button::new("delete")
                             .ghost()
                             .small()
-                            .label("删除…")
-                            .accessibility_label(format!("删除模型 {label}"))
+                            .label(text::delete_action())
+                            .accessibility_label(text::delete_model(label))
                             .disabled(disabled)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.confirm_delete(&delete_provider, &delete_model, window, cx);
@@ -541,8 +535,8 @@ impl ModelSettings {
         let theme = cx.theme();
         let disabled = self.progress.is_some();
         let heading = match &draft.original {
-            Some(original) => format!("编辑模型「{}」", original.unique_key()),
-            None => "添加模型".to_owned(),
+            Some(original) => text::edit_model_title(original.unique_key()),
+            None => text::add_model().to_owned(),
         };
         let form = draft.form.render(
             disabled,
@@ -578,7 +572,7 @@ impl ModelSettings {
                             .gap_2()
                             .child(
                                 Button::new("cancel-model-draft")
-                                    .label("取消")
+                                    .label(text::cancel())
                                     .disabled(disabled)
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.cancel_draft(window, cx);
@@ -587,7 +581,7 @@ impl ModelSettings {
                             .child(
                                 Button::new("save-model-draft")
                                     .primary()
-                                    .label("保存")
+                                    .label(text::save())
                                     .disabled(disabled)
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.save_draft(window, cx);
@@ -607,12 +601,12 @@ impl ModelSettings {
                     .gap_2()
                     .text_color(theme.muted_foreground)
                     .child(Spinner::new().small())
-                    .child(progress),
+                    .child(progress()),
             );
         }
         Some(match self.feedback.as_ref()? {
-            Ok(message) => div().text_color(theme.muted_foreground).child(*message),
-            Err(message) => div().text_color(theme.danger).child(message.clone()),
+            Ok(message) => div().text_color(theme.muted_foreground).child(message()),
+            Err(message) => div().text_color(theme.danger).child(message()),
         })
     }
 }

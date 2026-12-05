@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use agent_client_protocol::v1::schema::SessionId;
 
 use crate::acp::{Bridge, Command};
+use crate::i18n::session as text;
 
 #[derive(Debug, Default)]
 enum DeletionState {
@@ -63,7 +64,7 @@ impl SessionDeletion {
             return false;
         };
         if !bridge.is_some_and(|bridge| bridge.send(Command::DeleteSessions(ids)).is_ok()) {
-            self.fail_deletion("无法发送删除请求，请重新连接后重试。".into());
+            self.fail_deletion(text::delete_unavailable().into());
         }
         true
     }
@@ -128,7 +129,7 @@ impl SessionDeletion {
 
     pub fn disconnect(&mut self) {
         if self.is_deleting() {
-            self.fail_deletion("删除期间连接中断，请重新获取列表确认结果。".into());
+            self.fail_deletion(text::delete_interrupted().into());
         } else {
             self.cancel_deletion();
         }

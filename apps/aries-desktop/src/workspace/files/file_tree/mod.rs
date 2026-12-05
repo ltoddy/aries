@@ -21,6 +21,7 @@ use gpui_kit::*;
 use ignore::WalkBuilder;
 use thiserror::Error;
 
+use crate::i18n::{Language, tools as text};
 use crate::workspace::files::OpenFile;
 use crate::workspace::files::file_actions::{FileActionEvent, FileActions, FileCommand};
 use crate::workspace::files::git_status::TreeGitStatus;
@@ -80,17 +81,17 @@ impl ConfirmEntry {
 
 #[derive(Debug, Error)]
 enum FileTreeError {
-    #[error("无法读取 {path}：{source}。请检查权限后刷新。")]
+    #[error("{}", text::tree_read(path.display(), source))]
     Read { path: PathBuf, source: io::Error },
-    #[error("无法遍历 {path}：{source}。请检查目录权限和忽略规则后刷新。")]
+    #[error("{}", text::tree_walk(path.display(), source))]
     Walk { path: PathBuf, source: ignore::Error },
-    #[error("无法展开 {0}：不是目录或是符号链接目录。")]
+    #[error("{}", text::tree_not_directory(.0.display()))]
     NotDirectory(PathBuf),
-    #[error("无法定位 {0}：路径不在当前项目内。")]
+    #[error("{}", text::tree_outside_project(.0.display()))]
     OutsideRoot(PathBuf),
-    #[error("无法定位 {0}：文件不存在或已被忽略规则隐藏。")]
+    #[error("{}", text::tree_missing(.0.display()))]
     Missing(PathBuf),
-    #[error("无法定位：目录 {0} 读取失败，请刷新后重试。")]
+    #[error("{}", text::tree_reveal_blocked(.0.display()))]
     RevealBlocked(PathBuf),
 }
 
@@ -134,11 +135,11 @@ impl DiskEntry {
 
     fn kind(&self) -> &'static str {
         if self.symlink {
-            "符号链接（不展开）"
+            text::symlink()
         } else if self.directory {
-            "文件夹"
+            text::folder()
         } else {
-            "文件"
+            text::file()
         }
     }
 
@@ -427,6 +428,7 @@ impl TreeCommand {
 }
 
 pub struct FileTree {
+    language: Language,
     directory: PathBuf,
     root: PathBuf,
     state: Entity<TreeState>,

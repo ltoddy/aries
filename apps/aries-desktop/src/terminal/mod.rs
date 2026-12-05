@@ -21,6 +21,7 @@ gpui_kit::actions!(terminal, [ClearTerminal, CopyTerminal, PasteTerminal]);
 
 pub use self::session::Status;
 use self::session::{Dimensions, GridSize, Session, StartError, WriteError};
+use crate::i18n::tools as text;
 use crate::workspace::settings::typography;
 
 #[derive(Clone, Copy)]
@@ -160,7 +161,7 @@ impl TerminalView {
         self.scroll_remainder = 0.;
         self.selecting = false;
         if let Err(error) = self.start() {
-            crate::error::report("重启 shell 失败", &error, window, cx);
+            crate::error::report(text::restart_failed(), &error, window, cx);
         }
         window.focus(&self.focus_handle, cx);
         window.notify_text_input_changed(&self.focus_handle);
@@ -174,7 +175,7 @@ impl TerminalView {
         let mut screen = match session.screen() {
             Ok(screen) => screen,
             Err(error) => {
-                crate::error::report("清理终端显示失败", &error, window, cx);
+                crate::error::report(text::clear_failed(), &error, window, cx);
                 return;
             },
         };
@@ -200,7 +201,7 @@ impl TerminalView {
 
     pub fn paste(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Err(error) = self.paste_text(text, cx) {
-            crate::error::report("粘贴到终端失败", &error, window, cx);
+            crate::error::report(text::paste_failed(), &error, window, cx);
         }
     }
 

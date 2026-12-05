@@ -9,6 +9,7 @@ use gpui_kit::BackgroundExecutor;
 use notify::event::{CreateKind, RemoveKind};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
+use crate::i18n::tools as text;
 use crate::workspace::git::error::WatchError;
 
 pub const WATCH_DELAY: Duration = Duration::from_millis(500);
@@ -280,6 +281,6 @@ fn existing_watch_root(path: &Path) -> Result<PathBuf, WatchError> {
     }
     Err(WatchError::resolve(
         path,
-        std::io::Error::new(std::io::ErrorKind::NotFound, "监听目录不存在"),
+        std::io::Error::new(std::io::ErrorKind::NotFound, text::watch_dir_missing()),
     ))
 }

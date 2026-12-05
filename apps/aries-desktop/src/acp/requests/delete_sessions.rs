@@ -6,6 +6,7 @@ use agent_client_protocol::v1::schema::{DeleteSessionRequest, SessionId};
 use agent_client_protocol::{Agent, Error};
 
 use crate::acp::requests::RequestError;
+use crate::i18n::session as text;
 
 #[derive(Debug, Default)]
 pub struct DeletionReport {
@@ -39,10 +40,7 @@ pub async fn request(
             connection.send_request(DeleteSessionRequest::new(id.clone())).block_task(),
         )
         .await
-        .map_err(|source| RequestError::Timeout {
-            message: "删除会话超时，刷新列表以确认结果",
-            source,
-        })
+        .map_err(|source| RequestError::timeout(text::deletion_timeout(), source))
         .and_then(|response| response.map_err(RequestError::from));
         match response {
             Ok(_) => result.deleted.push(id),

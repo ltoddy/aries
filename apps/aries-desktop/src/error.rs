@@ -7,6 +7,8 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::{Anchor, App, ClipboardItem, SharedString, Window};
 
+use crate::i18n::app as text;
+
 pub fn init() {
     let _ = tracing_subscriber::fmt().with_target(false).with_writer(std::io::stderr).try_init();
 }
@@ -37,7 +39,7 @@ pub fn report(
 ) {
     let title = title.into();
     log(title.as_ref(), error);
-    let details = format!("{title}：{}", details(error));
+    let details = text::error_details(&title, details(error));
     let key = SharedString::from(details.clone());
     window.push_notification(
         Notification::error(error.to_string())
@@ -55,7 +57,7 @@ pub fn report(
                 let button = Button::new("copy-error-details")
                     .ghost()
                     .icon(if copied_now { IconName::Check } else { IconName::Copy })
-                    .label("复制详情");
+                    .label(text::copy_details());
                 if copied_now {
                     button
                 } else {

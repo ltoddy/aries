@@ -5,6 +5,7 @@ use agent_client_protocol::v1::schema::{
 use gpui_kit::*;
 
 use crate::acp::Command;
+use crate::i18n::session as text;
 use crate::workspace::SessionView;
 use crate::workspace::session::execution::Execution;
 use crate::workspace::session::model::config;
@@ -27,7 +28,7 @@ impl Configuration {
     }
     pub fn disconnect(&mut self) {
         if self.pending.take().is_some() {
-            self.error = Some("连接已断开，无法确认配置是否更新。".into());
+            self.error = Some(text::config_disconnected().into());
         }
     }
     pub fn set_session_config(
@@ -53,7 +54,7 @@ impl Configuration {
         }) {
             self.pending = Some(config_id);
         } else {
-            self.error = Some("无法更新会话配置，请重新连接后重试。".into());
+            self.error = Some(text::config_unavailable().into());
         }
         cx.notify();
     }
@@ -75,7 +76,7 @@ impl Configuration {
                 execution.set_config_options(options);
                 self.error = None;
             },
-            Err(error) => self.error = Some(format!("无法更新会话配置：{error}")),
+            Err(error) => self.error = Some(text::config_failed(error)),
         }
         cx.notify();
     }

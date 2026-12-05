@@ -5,6 +5,8 @@ use agent_client_protocol::v1::schema::{
     SessionConfigSelectOptions,
 };
 
+use crate::i18n::session as text;
+
 pub fn select_options(
     options: &SessionConfigSelectOptions,
 ) -> impl Iterator<Item = &SessionConfigSelectOption> {
@@ -24,10 +26,9 @@ pub fn value_name(option: &SessionConfigOption) -> Cow<'_, str> {
                 .map(|choice| choice.name.as_str())
                 .unwrap_or(&select.current_value.0),
         ),
-        SessionConfigKind::Boolean(value) => Cow::Owned(format!(
-            "{}：{}",
-            option.name,
-            if value.current_value { "开启" } else { "关闭" }
+        SessionConfigKind::Boolean(value) => Cow::Owned(text::config_value(
+            &option.name,
+            if value.current_value { text::on() } else { text::off() },
         )),
         _ => Cow::Borrowed(&option.name),
     }

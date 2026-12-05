@@ -34,11 +34,11 @@ impl Worker {
         let Ok(grid_size) = self.resize_requests.try_recv() else {
             return Ok(());
         };
-        let mut screen = lock(&self.screen, "screen").map_err(WorkerError::from)?;
+        let mut screen = lock(&self.screen, text::screen_lock).map_err(WorkerError::from)?;
         if screen.grid_size() == grid_size {
             return Ok(());
         }
-        let mut size = lock(&self.listener.size, "size").map_err(WorkerError::from)?;
+        let mut size = lock(&self.listener.size, text::size_lock).map_err(WorkerError::from)?;
         resize_pty(grid_size)?;
         screen.resize(grid_size);
         *size = grid_size.window_size();
@@ -59,7 +59,7 @@ pub fn run(directory: PathBuf, initial_size: GridSize, worker: Worker) -> Result
     let Worker { screen, status, input, cancelled, listener, notifications, .. } = &worker;
     let Listener { responses, overflow, poisoned, .. } = listener;
     if cancelled.load(Ordering::Acquire) {
-        *lock(status, "status")? = Status::exited(0, None);
+        *lock(status, text::status_lock)? = Status::exited(0, None);
         return Ok(());
     }
     let directory = std::fs::canonicalize(&directory)
@@ -91,7 +91,7 @@ pub fn run(directory: PathBuf, initial_size: GridSize, worker: Worker) -> Result
     command.env("TERM", "xterm-256color");
     command.env("COLORTERM", "truecolor");
     if cancelled.load(Ordering::Acquire) {
-        *lock(status, "status")? = Status::exited(0, None);
+        *lock(status, text::status_lock)? = Status::exited(0, None);
         return Ok(());
     }
     let mut child = pair
@@ -106,7 +106,7 @@ pub fn run(directory: PathBuf, initial_size: GridSize, worker: Worker) -> Result
     };
     let mut failure = None;
     let loop_result = (|| -> Result<(), WorkerError> {
-        *lock(status, "status")? = Status::running();
+        *lock(status, text::status_lock)? = Status::running();
         let _ = notifications.try_send(());
         let mut parser: Processor = Processor::new();
         let mut buffer = [0u8; 16384];
@@ -118,10 +118,10 @@ pub fn run(directory: PathBuf, initial_size: GridSize, worker: Worker) -> Result
                 break;
             }
             if screen.is_poisoned() {
-                return Err(LockError::new("screen").into());
+                return Err(LockError::new(text::screen_lock).into());
             }
             if status.is_poisoned() {
-                return Err(LockError::new("status").into());
+                return Err(LockError::new(text::status_lock).into());
             }
             if poisoned.load(Ordering::Acquire) {
                 failure = Some(WorkerError::listener_lock_poisoned());
@@ -143,7 +143,7 @@ pub fn run(directory: PathBuf, initial_size: GridSize, worker: Worker) -> Result
                     .map_err(|source| WorkerError::resize_pty(source.into()))
             })?;
             {
-                let mut queue = lock(responses, "response")?;
+                let mut queue = lock(responses, text::response_lock)?;
                 while pending.len() < 128 {
                     let Some(bytes) = queue.pop_front() else {
                         break;
@@ -189,7 +189,8 @@ pub fn run(directory: PathBuf, initial_size: GridSize, worker: Worker) -> Result
                         break;
                     },
                     Ok(count) => {
-                        let mut screen = lock(screen, "screen").map_err(WorkerError::from)?;
+                        let mut screen =
+                            lock(screen, text::screen_lock).map_err(WorkerError::from)?;
                         parser.advance(screen.terminal_mut(), &buffer[..count]);
                         let _ = notifications.try_send(());
                     },
@@ -219,7 +220,7 @@ pub fn run(directory: PathBuf, initial_size: GridSize, worker: Worker) -> Result
                 .sync_timeout()
                 .is_some_and(|deadline| Instant::now() >= deadline)
             {
-                let mut screen = lock(screen, "screen").map_err(WorkerError::from)?;
+                let mut screen = lock(screen, text::screen_lock).map_err(WorkerError::from)?;
                 parser.stop_sync(screen.terminal_mut());
                 let _ = notifications.try_send(());
             }
@@ -280,6 +281,7 @@ pub fn run(directory: PathBuf, initial_size: GridSize, worker: Worker) -> Result
     if let Some(error) = failure {
         return Err(error);
     }
-    *lock(status, "status")? = Status::exited(exit.exit_code(), exit.signal().map(str::to_owned));
+    *lock(status, text::status_lock)? =
+        Status::exited(exit.exit_code(), exit.signal().map(str::to_owned));
     Ok(())
 }

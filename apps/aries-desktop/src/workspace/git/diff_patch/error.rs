@@ -1,90 +1,92 @@
 use thiserror::Error;
 
+use crate::i18n::tools as text;
+
 pub type Result<T> = std::result::Result<T, PatchError>;
 
 #[derive(Debug, Error)]
 pub enum PatchError {
-    #[error("line numbers are one-based")]
+    #[error("{}", text::patch_line_number())]
     InvalidLineNumber,
-    #[error("patch is empty")]
+    #[error("{}", text::patch_empty())]
     PatchIsEmpty,
-    #[error("expected exactly one file patch")]
+    #[error("{}", text::single_file_patch())]
     MultipleFiles,
-    #[error("duplicate EOF marker")]
+    #[error("{}", text::duplicate_eof())]
     DuplicateEofMarker,
-    #[error("unsupported patch body")]
+    #[error("{}", text::unsupported_patch_body())]
     UnsupportedPatchBody,
-    #[error("patch body line is not terminated")]
+    #[error("{}", text::unterminated_patch_line())]
     PatchBodyLineIsNotTerminated,
-    #[error("hunk counts do not match body")]
+    #[error("{}", text::hunk_count_mismatch())]
     HunkCountMismatch,
-    #[error("empty selection")]
+    #[error("{}", text::empty_selection())]
     EmptySelection,
-    #[error("selection is outside the patch")]
+    #[error("{}", text::selection_outside())]
     SelectionIsOutsideThePatch,
-    #[error("binary patches cannot be reversed")]
+    #[error("{}", text::binary_reverse())]
     BinaryReverseUnsupported,
-    #[error("metadata-only patches cannot be reversed")]
+    #[error("{}", text::metadata_reverse())]
     MetadataReverseUnsupported,
-    #[error("only regular empty files can be reversed")]
+    #[error("{}", text::empty_file_reverse())]
     EmptyFileModeUnsupported,
-    #[error("selection contains no changed lines")]
+    #[error("{}", text::no_changed_lines())]
     NoChangedLines,
-    #[error("selection creates content after original EOF without a newline")]
+    #[error("{}", text::original_eof_conflict())]
     OriginalEofConflict,
-    #[error("selection creates content after modified EOF without a newline")]
+    #[error("{}", text::modified_eof_conflict())]
     ModifiedEofConflict,
-    #[error("invalid partial hunk coordinates")]
+    #[error("{}", text::partial_hunk_coordinates())]
     InvalidPartialHunkCoordinates,
-    #[error("unsupported Git path quoting")]
+    #[error("{}", text::path_quoting())]
     UnsupportedPathQuoting,
-    #[error("selection anchor is outside the patch")]
+    #[error("{}", text::selection_anchor())]
     SelectionAnchorIsOutsideThePatch,
-    #[error("selection head is outside the patch")]
+    #[error("{}", text::selection_head())]
     SelectionHeadIsOutsideThePatch,
-    #[error("orphan EOF marker")]
+    #[error("{}", text::orphan_eof())]
     OrphanEofMarker,
-    #[error("empty patch line")]
+    #[error("{}", text::empty_patch_line())]
     EmptyPatchLine,
-    #[error("original coordinate overflow")]
+    #[error("{}", text::original_overflow())]
     OriginalCoordinateOverflow,
-    #[error("modified coordinate overflow")]
+    #[error("{}", text::modified_overflow())]
     ModifiedCoordinateOverflow,
-    #[error("missing hunk")]
+    #[error("{}", text::missing_hunk())]
     MissingHunk,
-    #[error("patch has no source lines")]
+    #[error("{}", text::no_source_lines())]
     PatchHasNoSourceLines,
-    #[error("missing empty file delta")]
+    #[error("{}", text::missing_empty_delta())]
     MissingEmptyFileDelta,
-    #[error("missing Git header")]
+    #[error("{}", text::missing_git_header())]
     MissingGitHeader,
-    #[error("missing empty file mode")]
+    #[error("{}", text::missing_empty_mode())]
     MissingEmptyFileMode,
-    #[error("missing empty file index")]
+    #[error("{}", text::missing_empty_index())]
     MissingEmptyFileIndex,
-    #[error("invalid empty file index")]
+    #[error("{}", text::invalid_empty_index())]
     InvalidEmptyFileIndex,
-    #[error("missing empty original path")]
+    #[error("{}", text::missing_empty_original_path())]
     MissingEmptyOriginalPath,
-    #[error("missing empty modified path")]
+    #[error("{}", text::missing_empty_modified_path())]
     MissingEmptyModifiedPath,
-    #[error("missing original path")]
+    #[error("{}", text::missing_original_path())]
     MissingOriginalPath,
-    #[error("missing modified path")]
+    #[error("{}", text::missing_modified_path())]
     MissingModifiedPath,
-    #[error("invalid original path")]
+    #[error("{}", text::invalid_original_path())]
     InvalidOriginalPath,
-    #[error("invalid modified path")]
+    #[error("{}", text::invalid_modified_path())]
     InvalidModifiedPath,
-    #[error("invalid hunk header")]
+    #[error("{}", text::invalid_hunk_header())]
     InvalidHunkHeader,
-    #[error("invalid hunk coordinates")]
+    #[error("{}", text::invalid_hunk_coordinates())]
     InvalidHunkCoordinates,
-    #[error("invalid hunk label")]
+    #[error("{}", text::invalid_hunk_label())]
     InvalidHunkLabel,
     #[error("{operation}")]
     Git { operation: &'static str, source: git2::Error },
-    #[error("invalid patch coordinate {value}")]
+    #[error("{}", text::invalid_coordinate(value))]
     Coordinate { value: String, source: std::num::ParseIntError },
     #[error(transparent)]
     Partial { source: PartialPatchError },
@@ -220,16 +222,12 @@ impl PatchError {
 }
 
 #[derive(Clone, Debug, Error)]
+#[error("{}", self.label())]
 pub enum PartialPatchError {
-    #[error("binary patches do not support partial operations")]
     Binary,
-    #[error("rename and type changes do not support partial operations")]
     Delta,
-    #[error("symlinks and submodules do not support partial operations")]
     FileMode,
-    #[error("metadata and binary changes do not support partial operations")]
     Metadata,
-    #[error("patch has no text hunks")]
     NoTextHunks,
 }
 impl PartialPatchError {
@@ -250,11 +248,11 @@ impl PartialPatchError {
     }
     pub fn label(&self) -> &'static str {
         match self {
-            Self::Binary => "binary patches do not support partial operations",
-            Self::Delta => "rename and type changes do not support partial operations",
-            Self::FileMode => "symlinks and submodules do not support partial operations",
-            Self::Metadata => "metadata and binary changes do not support partial operations",
-            Self::NoTextHunks => "patch has no text hunks",
+            Self::Binary => text::partial_binary(),
+            Self::Delta => text::partial_delta(),
+            Self::FileMode => text::partial_file_mode(),
+            Self::Metadata => text::partial_metadata(),
+            Self::NoTextHunks => text::no_text_hunks(),
         }
     }
 }

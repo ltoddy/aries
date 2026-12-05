@@ -4,6 +4,7 @@ use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::conversation as text;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::ClickHandler;
 use crate::workspace::conversation::model::subagent::SubagentState;
@@ -27,7 +28,7 @@ impl SubagentMessage {
         collapsed: bool,
         on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        let title = subagent.title().unwrap_or("子 Agent").to_owned();
+        let title = subagent.title().unwrap_or_else(|| text::subagent()).to_owned();
         let description = subagent.description().map(str::to_owned);
         let state = subagent.state().map(str::to_owned);
         let entries = if collapsed {
@@ -90,7 +91,8 @@ impl RenderOnce for SubagentMessage {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { toggle_id, collapsed, summary, entries, palette: p, on_toggle } = self;
         let SubagentSummary { title, description, state } = summary;
-        let toggle_label = if collapsed { "展开子 Agent" } else { "折叠子 Agent" };
+        let toggle_label =
+            if collapsed { text::expand_subagent() } else { text::collapse_subagent() };
         div()
             .w_full()
             .min_w_0()
@@ -166,7 +168,7 @@ impl RenderOnce for SubagentMessage {
                     ),
             )
             .when(!collapsed && entries.is_empty(), |this| {
-                this.child(div().text_xs().text_color(p.muted()).child("等待子 Agent 输出…"))
+                this.child(div().text_xs().text_color(p.muted()).child(text::waiting_subagent()))
             })
             .when(!collapsed, |this| this.children(entries))
             .into_any_element()

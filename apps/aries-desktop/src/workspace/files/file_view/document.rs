@@ -10,6 +10,7 @@ use gpui_kit::{Image, ImageFormat, *};
 use image::ImageReader;
 use thiserror::Error;
 
+use crate::i18n::tools as text;
 use crate::workspace::files::file_view::{MAX_FILE_BYTES, UTF8_BOM};
 use crate::workspace::git::GitWatch;
 
@@ -17,15 +18,15 @@ static TEMPORARY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Error)]
 pub enum ReadFileError {
-    #[error("无法读取文件：{0}")]
+    #[error("{}", text::file_read_failed(.0))]
     Io(#[source] io::Error),
-    #[error("仅支持普通文件，不能查看目录、FIFO、设备或套接字")]
+    #[error("{}", text::file_not_regular())]
     NotRegular,
-    #[error("文件超过 2 MiB 的查看限制")]
+    #[error("{}", text::file_too_large())]
     TooLarge,
-    #[error("这是二进制文件，无法作为文本查看")]
+    #[error("{}", text::binary_file())]
     Binary,
-    #[error("文件不是有效的 UTF-8 文本：{0}")]
+    #[error("{}", text::invalid_utf8(.0))]
     InvalidUtf8(#[source] Utf8Error),
 }
 
@@ -239,7 +240,7 @@ impl FileDocument {
 
     pub fn ending_label(&self) -> &'static str {
         if self.endings.iter().any(|ending| *ending != self.line_ending) {
-            "混合换行"
+            text::mixed_endings()
         } else {
             self.line_ending.label()
         }
@@ -372,13 +373,13 @@ fn read_resolved_file(path: &Path, location: &Path) -> Result<FileContent, ReadF
 
 #[derive(Debug, Error)]
 pub enum SaveFileError {
-    #[error("保存失败，草稿仍保留：{}：{source}", path.display())]
+    #[error("{}", text::save_failed(path.display(), source))]
     Io { path: PathBuf, source: io::Error },
-    #[error("磁盘文件已更改或无法确认。草稿仍保留，自动保存已暂停，未覆盖磁盘文件。")]
+    #[error("{}", text::save_conflict())]
     Conflict,
-    #[error("文件为只读，未保存。草稿仍保留，请检查文件权限。")]
+    #[error("{}", text::save_readonly())]
     Readonly,
-    #[error("无法检查磁盘文件，未保存。草稿仍保留：{0}")]
+    #[error("{}", text::save_check_failed(.0))]
     Read(#[source] ReadFileError),
 }
 
@@ -480,7 +481,7 @@ fn create_temporary(location: &Path) -> Result<(PathBuf, fs::File), SaveFileErro
     }
     Err(SaveFileError::io(
         location,
-        io::Error::new(io::ErrorKind::AlreadyExists, "无法创建唯一的保存临时文件"),
+        io::Error::new(io::ErrorKind::AlreadyExists, text::temp_file_failed()),
     ))
 }
 

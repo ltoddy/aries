@@ -9,6 +9,8 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tokio::sync::watch;
 
+use crate::i18n::session as text;
+
 const FILE_NAME: &str = "SenseVoiceSmall-Q8_0.gguf";
 const REVISION: &str = "4a08b8e900b38a977e32eb08d5d0697d6e72ba04";
 const SHA256: &str = "6c759ee4c9748c9b3f7a5a60ca74f0f7e685fb9d45d1378fce7cfd62f59adf29";
@@ -17,13 +19,13 @@ const BUFFER_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Error)]
 pub enum ModelError {
-    #[error("无法访问 SenseVoice 模型文件 {}：{source}", path.display())]
+    #[error("{}", text::model_access_failed(path.display(), source))]
     Io { path: PathBuf, source: io::Error },
-    #[error("SenseVoice 模型下载失败：{source}")]
+    #[error("{}", text::model_download_failed(source))]
     Hub { source: Box<HFError> },
-    #[error("SenseVoice 模型大小或 SHA-256 校验失败，请重新下载")]
+    #[error("{}", text::model_integrity_failed())]
     Integrity,
-    #[error("无法完成模型校验：{0}")]
+    #[error("{}", text::model_check_failed(.0))]
     Worker(tokio::task::JoinError),
 }
 

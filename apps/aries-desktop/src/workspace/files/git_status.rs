@@ -7,6 +7,8 @@ use gpui_kit::component::ActiveTheme;
 use gpui_kit::{App, Hsla};
 use thiserror::Error;
 
+use crate::i18n::tools as text;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EntryGitStatus {
     Conflicted,
@@ -54,14 +56,14 @@ impl EntryGitStatus {
 
     pub fn label(&self) -> &'static str {
         match self {
-            Self::Conflicted => "冲突",
-            Self::Renamed => "重命名",
-            Self::Deleted => "删除",
-            Self::TypeChanged => "类型变更",
-            Self::Modified => "修改",
-            Self::Added => "新增",
-            Self::Untracked => "未跟踪",
-            Self::Ignored => "已忽略",
+            Self::Conflicted => text::conflicted(),
+            Self::Renamed => text::renamed(),
+            Self::Deleted => text::deleted(),
+            Self::TypeChanged => text::type_changed(),
+            Self::Modified => text::modified(),
+            Self::Added => text::added(),
+            Self::Untracked => text::untracked(),
+            Self::Ignored => text::ignored(),
         }
     }
 
@@ -125,9 +127,9 @@ impl EntryGitStatus {
 
 #[derive(Debug, Error)]
 pub enum ReadTreeGitStatusError {
-    #[error("resolving Git status path {}: {source}", path.display())]
+    #[error("{}", text::resolve_git_status(path.display(), source))]
     Resolve { path: PathBuf, source: io::Error },
-    #[error("{operation} at {}: {source}", path.display())]
+    #[error("{}", text::git_path_error(operation, path.display(), source))]
     Git { operation: &'static str, path: PathBuf, source: git2::Error },
 }
 
@@ -176,7 +178,7 @@ impl TreeGitStatus {
             Ok(repository) => repository,
             Err(error) if error.code() == ErrorCode::NotFound => return Ok(Self::new()),
             Err(error) => {
-                return Err(ReadTreeGitStatusError::git("discovering Git repository", root, error));
+                return Err(ReadTreeGitStatusError::git(text::discover_repo(), root, error));
             },
         };
         let Some(workdir) = repository.workdir() else {
@@ -194,7 +196,7 @@ impl TreeGitStatus {
             .map_err(|source| ReadTreeGitStatusError::resolve(root, source))?;
         let index = repository
             .index()
-            .map_err(|source| ReadTreeGitStatusError::git("reading Git index", root, source))?;
+            .map_err(|source| ReadTreeGitStatusError::git(text::read_index(), root, source))?;
         let mut tracked_paths = HashSet::new();
         let mut tracked_directories = HashSet::new();
         let mut directories: HashSet<PathBuf> =
@@ -231,7 +233,7 @@ impl TreeGitStatus {
             directory.as_mut_os_string().push("/");
             let repository_path = workdir.join(&directory);
             if !repository.status_should_ignore(&directory).map_err(|source| {
-                ReadTreeGitStatusError::git("checking Git ignore rules", &repository_path, source)
+                ReadTreeGitStatusError::git(text::check_ignore(), &repository_path, source)
             })? {
                 continue;
             }
@@ -257,7 +259,7 @@ impl TreeGitStatus {
             .renames_index_to_workdir(true);
         let statuses = repository
             .statuses(Some(&mut options))
-            .map_err(|source| ReadTreeGitStatusError::git("reading Git status", root, source))?;
+            .map_err(|source| ReadTreeGitStatusError::git(text::read_git_status(), root, source))?;
         for entry in statuses.iter() {
             let Some(status) = EntryGitStatus::from_status(entry.status()) else {
                 continue;

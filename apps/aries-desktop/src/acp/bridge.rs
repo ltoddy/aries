@@ -3,6 +3,7 @@ use async_channel::{Receiver, Sender};
 use tokio::sync::oneshot;
 
 use crate::acp::{Command, Event, connection};
+use crate::i18n::session as text;
 
 #[derive(Debug)]
 pub struct Bridge {
@@ -25,7 +26,7 @@ impl Bridge {
                         _ = shutdown => {}
                         result = connection::connect(config, command_rx, events_tx.clone()) => {
                             let message = result.err().map(|e| e.to_string())
-                                .unwrap_or_else(|| "Agent 连接已关闭".into());
+                                .unwrap_or_else(|| text::agent_closed().into());
                             let _ = events_tx.send(Event::Disconnected(message)).await;
                         }
                     }

@@ -11,6 +11,7 @@ use agent_client_protocol::v1::schema::{
 };
 
 use crate::acp::requests::RequestError;
+use crate::i18n::session as text;
 
 pub async fn request(connection: &ConnectionTo<Agent>) -> Result<AgentCapabilities, RequestError> {
     let response = tokio::time::timeout(
@@ -41,7 +42,7 @@ pub async fn request(connection: &ConnectionTo<Agent>) -> Result<AgentCapabiliti
             .block_task(),
     )
     .await
-    .map_err(|source| RequestError::Timeout { message: "初始化 Agent 超时", source })??;
+    .map_err(|source| RequestError::timeout(text::agent_timeout(), source))??;
     if response.protocol_version != ProtocolVersion::V1 {
         return Err(RequestError::UnsupportedVersion);
     }

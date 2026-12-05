@@ -8,6 +8,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::error::{details, log, report};
+use crate::i18n::tools as text;
 use crate::workspace::SessionView;
 use crate::workspace::git::diff_operations::{
     DiffAction, DiffRequest, DiscardBackup, DiscardBackupEntry, GitOperationError, with_git_write,
@@ -143,7 +144,7 @@ impl GitPanel {
                 Err(error) => {
                     let _ = view.update(cx, |this, cx| {
                         this.with_git_panel(|panel| {
-                            log("Git 自动刷新不可用", &error);
+                            log(text::git_watch_unavailable(), &error);
                             panel.watch_error = Some(details(&error));
                             panel.refresh_info(true, cx);
                         });
@@ -172,7 +173,7 @@ impl GitPanel {
                             if let Some(error) = error {
                                 let message = details(&error);
                                 if panel.watch_error.as_ref() != Some(&message) {
-                                    log("Git 自动刷新不可用", &error);
+                                    log(text::git_watch_unavailable(), &error);
                                     panel.watch_error = Some(message);
                                 }
                             }

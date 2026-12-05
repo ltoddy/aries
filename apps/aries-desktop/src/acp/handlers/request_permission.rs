@@ -17,11 +17,7 @@ pub async fn handle(
     mut cancelled: watch::Receiver<bool>,
 ) -> Result<(), Error> {
     let (response, answer) = oneshot::channel();
-    let permission = Permission::new(
-        request.tool_call.fields.title.unwrap_or_else(|| "Agent 请求授权".into()),
-        request.options,
-        response,
-    );
+    let permission = Permission::new(request.tool_call.fields.title, request.options, response);
     let already_cancelled = *cancelled.borrow_and_update();
     if already_cancelled || events.send(Event::Permission(permission)).await.is_err() {
         return responder

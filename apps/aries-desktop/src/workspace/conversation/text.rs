@@ -10,6 +10,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::copy::{copy_button, copy_id};
+use crate::i18n::conversation as text;
 use crate::workspace::SessionView;
 use crate::workspace::files::OpenFile;
 use crate::workspace::settings::typography;
@@ -30,7 +31,7 @@ pub fn file_button(
         .max_w_full()
         .min_w_0()
         .icon(IconName::FileText)
-        .accessibility_label(format!("打开文件：{label}"))
+        .accessibility_label(text::open_file(&label))
         .label(label)
         .on_click(move |_, window, cx| {
             let _ = session.update(cx, |this, cx| this.open_file(target.clone(), window, cx));
@@ -100,7 +101,7 @@ fn code_block_actions(
         .items_center()
         .gap_1()
         .children(lang)
-        .child(copy_button(id, code, "复制代码"))
+        .child(copy_button(id, code, text::copy_code()))
         .into_any_element()
 }
 

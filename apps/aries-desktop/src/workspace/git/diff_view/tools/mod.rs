@@ -12,6 +12,7 @@ use gpui_kit::*;
 use thiserror::Error;
 
 use crate::error::{details, log, report};
+use crate::i18n::tools as text;
 use crate::workspace::git::diff_operations::{DiffAction, DiffRequest, DiscardBackup};
 use crate::workspace::git::diff_patch::{
     ChangeBlock, DiffPatch, LineEndpoint, LineSelection, PatchError, PatchScope, SourceSide,
@@ -44,9 +45,9 @@ impl ToolScope {
     }
     fn label(self) -> &'static str {
         match self {
-            Self::File => "整个文件",
-            Self::Block => "当前块",
-            Self::Lines => "选中行",
+            Self::File => text::entire_file(),
+            Self::Block => text::current_block(),
+            Self::Lines => text::selected_lines(),
         }
     }
 }
@@ -187,30 +188,24 @@ impl GitDiffView {
                     Ok((backups, errors)) => {
                         this.backups = backups;
                         if !errors.is_empty() {
-                            this.tool_error = Some(format!(
-                                "部分备份无法读取：{}",
+                            this.tool_error = Some(text::backup_read_errors(
                                 errors
                                     .iter()
                                     .map(|error| details(error))
                                     .collect::<Vec<_>>()
-                                    .join("；")
+                                    .join("\n"),
                             ));
                             if let Some(error) = errors.first() {
-                                report(
-                                    format!("{} 条备份无法读取，请检查备份文件", errors.len()),
-                                    error,
-                                    window,
-                                    cx,
-                                );
+                                report(text::unreadable_backups(errors.len()), error, window, cx);
                             }
                             for error in errors.iter().skip(1) {
-                                log("部分备份无法读取", error);
+                                log(text::some_backups_failed(), error);
                             }
                         }
                     },
                     Err(error) => {
-                        this.tool_error = Some(format!("无法加载丢弃备份：{}", details(&error)));
-                        report("无法加载丢弃备份", &error, window, cx);
+                        this.tool_error = Some(text::load_backups_error(details(&error)));
+                        report(text::load_backups_failed(), &error, window, cx);
                     },
                 }
                 cx.notify();
@@ -231,9 +226,9 @@ fn endpoint(side: DiffSide, line: usize) -> Result<LineEndpoint> {
 
 fn action_label(action: DiffAction) -> &'static str {
     match action {
-        DiffAction::Stage => "暂存这个变更块",
-        DiffAction::Unstage => "取消暂存这个变更块",
-        DiffAction::Discard => "丢弃这个变更块",
+        DiffAction::Stage => text::stage_block(),
+        DiffAction::Unstage => text::unstage_block(),
+        DiffAction::Discard => text::discard_block(),
     }
 }
 
@@ -283,7 +278,7 @@ fn dispatch_change(
 enum ToolError {
     #[error(transparent)]
     Patch { source: PatchError },
-    #[error("line number {line} exceeds supported patch coordinates")]
+    #[error("{}", text::line_out_of_range(line))]
     LineNumber { line: usize, source: std::num::TryFromIntError },
 }
 

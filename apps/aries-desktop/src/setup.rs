@@ -6,6 +6,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use tokio::runtime::Handle;
 
+use crate::i18n::settings as text;
 use crate::model_form::ModelForm;
 use crate::workspace::settings::load_shared_setting;
 use crate::{Quit, error};
@@ -44,7 +45,7 @@ fn window_options(cx: &mut App) -> WindowOptions {
         ))),
         window_min_size: Some(size(px(420.), px(400.))),
         titlebar: Some(TitlebarOptions {
-            title: Some("配置 Aries Desktop".into()),
+            title: Some(text::setup_title().into()),
             ..Default::default()
         }),
         ..Default::default()
@@ -109,9 +110,9 @@ impl SetupView {
         let nickname = self.nickname.read(cx).value();
         let nickname = nickname.trim();
         if nickname.is_empty() {
-            return Err("请输入昵称。");
+            return Err(text::nickname_required());
         }
-        let config = self.model_form.draft(cx)?;
+        let config = self.model_form.draft(cx).map_err(|message| message())?;
         let mut setting = Setting::new(Some(nickname.to_owned()));
         setting.add_model(config);
         Ok(setting)
@@ -151,7 +152,7 @@ impl SetupView {
                 },
                 Err(message) => {
                     view.saving = false;
-                    view.error = Some(format!("无法保存配置：{message}").into());
+                    view.error = Some(text::setup_save_failed(message).into());
                     cx.notify();
                 },
             });
@@ -163,12 +164,10 @@ impl SetupView {
 impl Render for SetupView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        let nickname = div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(div().text_sm().child("昵称"))
-            .child(Input::new(&self.nickname).aria_label("昵称").disabled(self.saving));
+        let nickname =
+            div().flex().flex_col().gap_1().child(div().text_sm().child(text::nickname())).child(
+                Input::new(&self.nickname).aria_label(text::nickname()).disabled(self.saving),
+            );
         let model_form = self.model_form.render(
             self.saving,
             cx,
@@ -202,13 +201,13 @@ impl Render for SetupView {
                         div()
                             .text_xl()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("欢迎使用 Aries Desktop"),
+                            .child(text::setup_welcome()),
                     )
                     .child(
                         div()
                             .text_sm()
                             .text_color(theme.muted_foreground)
-                            .child("设置昵称并添加一个模型，即可开始对话。"),
+                            .child(text::setup_hint()),
                     )
                     .child(nickname)
                     .child(model_form)
@@ -219,7 +218,11 @@ impl Render for SetupView {
                         div().flex().justify_end().child(
                             Button::new("save-first-model")
                                 .primary()
-                                .label(if self.saving { "正在保存" } else { "保存并继续" })
+                                .label(if self.saving {
+                                    text::saving()
+                                } else {
+                                    text::save_continue()
+                                })
                                 .loading(self.saving)
                                 .disabled(self.saving)
                                 .on_click(cx.listener(|view, _, window, cx| view.save(window, cx))),

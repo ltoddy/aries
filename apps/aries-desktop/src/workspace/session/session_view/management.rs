@@ -9,6 +9,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::acp::{Command, Event};
+use crate::i18n::session as text;
 use crate::workspace::session::session_view::SessionView;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -109,7 +110,7 @@ impl SessionView {
         }
         self.management.pending = None;
         self.release_management(id, cx);
-        self.management.error = Some("连接已断开，会话操作结果未确认。".into());
+        self.management.error = Some(text::management_disconnected().into());
         if let Some(rename) = &mut self.management.rename {
             rename.error = self.management.error.clone();
         }
@@ -143,7 +144,7 @@ impl SessionView {
         cx: &mut Context<Self>,
     ) -> bool {
         if !self.management_available(&session.session_id, cx) {
-            self.management.error = Some("会话正在处理中，请稍后重试。".into());
+            self.management.error = Some(text::session_busy().into());
             cx.notify();
             return false;
         }
@@ -161,7 +162,7 @@ impl SessionView {
             self.execution.bridge().is_some_and(|bridge| bridge.send(command).is_ok())
         };
         if !sent {
-            self.management.error = Some("无法发送会话操作，请重新连接后重试。".into());
+            self.management.error = Some(text::management_unavailable().into());
             cx.notify();
             return false;
         }
@@ -239,7 +240,7 @@ impl SessionView {
             let close = owner.clone();
             let ok = owner.clone();
             dialog
-                .title("重命名会话")
+                .title(text::rename())
                 .w(cx.theme().font_size * 28.)
                 .overlay_closable(false)
                 .close_button(!pending)
@@ -259,7 +260,7 @@ impl SessionView {
                         .flex()
                         .flex_col()
                         .gap_2()
-                        .child("会话名称")
+                        .child(text::session_name())
                         .child(Input::new(&rename.input).disabled(pending))
                         .when_some(rename.error.clone(), |form, error| {
                             form.child(div().text_sm().text_color(cx.theme().danger).child(error))
@@ -272,7 +273,7 @@ impl SessionView {
                         .gap_2()
                         .child(
                             Button::new("cancel-session-rename")
-                                .label("取消")
+                                .label(text::cancel())
                                 .disabled(pending)
                                 .on_click({
                                     let cancel = owner.clone();
@@ -286,7 +287,7 @@ impl SessionView {
                         .child(
                             Button::new("confirm-session-rename")
                                 .primary()
-                                .label(if pending { "保存中" } else { "保存" })
+                                .label(if pending { text::saving() } else { text::save() })
                                 .disabled(
                                     pending || rename.input.read(cx).value().trim().is_empty(),
                                 )
@@ -309,9 +310,9 @@ impl SessionView {
         let Some(rename) = &mut self.management.rename else {
             return;
         };
-        let title = rename.input.read(cx).value().trim().to_owned();
-        if title.is_empty() {
-            rename.error = Some("会话名称不能为空".into());
+        let title = rename.input.read(cx).value();
+        if title.trim().is_empty() {
+            rename.error = Some(text::empty_name().into());
             cx.notify();
             return;
         }
@@ -319,7 +320,7 @@ impl SessionView {
         if self.session_management_capabilities(&session.session_id, cx).title.is_none() {
             return;
         }
-        let request = SetSessionTitleRequest::new(session.session_id.clone(), title);
+        let request = SetSessionTitleRequest::new(session.session_id.clone(), title.to_string());
         if !self.begin_management(
             session,
             SessionOperation::title(),
@@ -327,12 +328,8 @@ impl SessionView {
             cx,
         ) && let Some(rename) = &mut self.management.rename
         {
-            rename.error = Some(
-                self.management
-                    .error
-                    .clone()
-                    .unwrap_or_else(|| "会话正在处理中，请稍后重试。".into()),
-            );
+            rename.error =
+                Some(self.management.error.clone().unwrap_or_else(|| text::session_busy().into()));
             cx.notify();
         }
     }
@@ -358,7 +355,7 @@ impl SessionView {
             self.management.locked = false;
             if let Some((session, _)) = self.management.pending.take() {
                 self.release_management(&session.session_id, cx);
-                self.management.error = Some("连接已断开，会话操作结果未确认。".into());
+                self.management.error = Some(text::management_disconnected().into());
                 if let Some(rename) = &mut self.management.rename {
                     rename.error = self.management.error.clone();
                 }
@@ -448,10 +445,7 @@ impl SessionView {
                         }
                     } else {
                         window.push_notification(
-                            Notification::info(format!(
-                                "已复制会话 {}，Agent 不支持自动加载。",
-                                response.session_id
-                            )),
+                            Notification::info(text::fork_no_load(&response.session_id)),
                             cx,
                         );
                     }
@@ -466,7 +460,7 @@ impl SessionView {
             if let Some(rename) = &mut self.management.rename {
                 rename.error = Some(error.clone());
             }
-            window.push_notification(Notification::error(format!("会话操作未完成：{error}")), cx);
+            window.push_notification(Notification::error(text::management_failed(error)), cx);
         }
         self.refresh_sessions(cx);
         self.sync_sidebar_rows(cx);

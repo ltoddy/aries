@@ -1,3 +1,4 @@
+use crate::i18n::tools as text;
 use crate::workspace::git::diff_patch::error::{PatchError, Result};
 use crate::workspace::git::diff_patch::parse::change_prefix;
 use crate::workspace::git::diff_patch::{
@@ -62,7 +63,7 @@ impl DiffPatch {
         }
         if matches!(scope, PatchScope::File) && self.hunks.is_empty() {
             let diff = git2::Diff::from_buffer(self.raw.as_bytes())
-                .map_err(|source| PatchError::git("reading reverse patch", source))?;
+                .map_err(|source| PatchError::git(text::reading_reverse_patch(), source))?;
             let delta = diff.get_delta(0).ok_or_else(PatchError::missing_empty_file_delta)?;
             if delta.flags().is_binary() {
                 return Err(PatchError::binary_reverse_unsupported());
@@ -120,7 +121,7 @@ impl DiffPatch {
                 "{header}{operation} file mode {mode}index {new}..{old}\n--- {source}\n+++ {target}\n"
             );
             git2::Diff::from_buffer(output.as_bytes())
-                .map_err(|source| PatchError::git("invalid empty file reverse patch", source))?;
+                .map_err(|source| PatchError::git(text::invalid_reverse_patch(), source))?;
             return Ok(output);
         }
         if let Some(error) = &self.partial_error {
@@ -269,7 +270,7 @@ impl DiffPatch {
             delta += i64::from(new_count) - i64::from(old_count);
         }
         git2::Diff::from_buffer(output.as_bytes())
-            .map_err(|source| PatchError::git("generated partial patch is invalid", source))?;
+            .map_err(|source| PatchError::git(text::invalid_partial_patch(), source))?;
         Ok(output)
     }
 }

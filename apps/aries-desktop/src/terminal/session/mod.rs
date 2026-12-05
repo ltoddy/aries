@@ -16,6 +16,8 @@ use alacritty_terminal::vte::ansi::Processor;
 use portable_pty::{CommandBuilder, native_pty_system};
 use thiserror::Error;
 
+use crate::i18n::tools as text;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
     Starting,
@@ -64,11 +66,7 @@ impl GridDimensions for Dimensions {
 }
 
 #[derive(Debug, Error)]
-#[error(
-    "终端尺寸超出允许范围：{columns} 列、{lines} 行（列数须为 2–1000，行数须为 1–1000）",
-    columns = .dimensions.columns,
-    lines = .dimensions.lines
-)]
+#[error("{}", text::invalid_dimensions(.dimensions.columns, .dimensions.lines))]
 pub struct InvalidDimensions {
     pub dimensions: Dimensions,
 }
@@ -80,22 +78,22 @@ impl InvalidDimensions {
 }
 
 #[derive(Debug, Error)]
-#[error("terminal {resource} lock poisoned")]
+#[error("{}", message())]
 pub struct LockError {
-    resource: &'static str,
+    message: fn() -> &'static str,
 }
 
 impl LockError {
-    pub fn new(resource: &'static str) -> Self {
-        Self { resource }
+    pub fn new(message: fn() -> &'static str) -> Self {
+        Self { message }
     }
 }
 
 fn lock<'a, T>(
     mutex: &'a Mutex<T>,
-    resource: &'static str,
+    message: fn() -> &'static str,
 ) -> Result<MutexGuard<'a, T>, LockError> {
-    mutex.lock().map_err(|_| LockError::new(resource))
+    mutex.lock().map_err(|_| LockError::new(message))
 }
 
 mod error;

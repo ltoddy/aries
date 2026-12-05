@@ -19,6 +19,7 @@ use crate::acp::requests::{
 };
 use crate::acp::terminal::Terminals;
 use crate::acp::{Command, DeletionReport, Event};
+use crate::i18n::session as text;
 
 pub struct AgentConnection {
     client: ConnectionTo<Agent>,
@@ -66,11 +67,11 @@ impl AgentConnection {
     pub async fn request_sessions(&self, archived: Option<SessionArchiveFilter>) {
         let result =
             if archived.is_some() && self.capabilities.session_capabilities.archive.is_none() {
-                Err(Error::internal_error().data("Agent 不支持会话归档筛选"))
+                Err(Error::internal_error().data(text::unsupported_archive_filter()))
             } else if self.capabilities.session_capabilities.list.is_some() {
                 list_sessions::request(&self.client, &self.events, archived)
             } else {
-                Err(Error::internal_error().data("Agent 不支持会话列表"))
+                Err(Error::internal_error().data(text::unsupported_list()))
             };
         if let Err(error) = result {
             let _ = self.events.send(Event::Sessions(Err(error))).await;
@@ -85,7 +86,7 @@ impl AgentConnection {
                     .events
                     .send(Event::SessionsDeleted(DeletionReport::rejected(
                         ids,
-                        "请等待当前回复结束后再删除会话",
+                        text::wait_to_delete(),
                     )))
                     .await;
             },
@@ -94,7 +95,7 @@ impl AgentConnection {
                     .events
                     .send(Event::SessionLoaded {
                         session_id: request.session_id,
-                        result: Err(Error::internal_error().data("请等待当前回复结束后再加载会话")),
+                        result: Err(Error::internal_error().data(text::wait_to_load())),
                     })
                     .await;
             },
@@ -102,14 +103,14 @@ impl AgentConnection {
                 self.emit(Event::SessionConfigSet {
                     session_id: request.session_id,
                     config_id: request.config_id,
-                    result: Err(Error::internal_error().data("请等待当前操作结束后再修改配置")),
+                    result: Err(Error::internal_error().data(text::wait_to_configure())),
                 })
                 .await;
             },
             Command::SetSessionTitle(request) => {
                 self.emit(Event::session_title_set(
                     request.session_id,
-                    Err(Error::internal_error().data("请等待当前操作结束后再重命名会话")),
+                    Err(Error::internal_error().data(text::wait_to_rename())),
                 ))
                 .await;
             },
@@ -117,7 +118,7 @@ impl AgentConnection {
                 self.emit(Event::session_archived(
                     session_id,
                     true,
-                    Err(Error::internal_error().data("请等待当前操作结束后再归档会话")),
+                    Err(Error::internal_error().data(text::wait_to_archive())),
                 ))
                 .await;
             },
@@ -125,14 +126,14 @@ impl AgentConnection {
                 self.emit(Event::session_archived(
                     session_id,
                     false,
-                    Err(Error::internal_error().data("请等待当前操作结束后再恢复会话")),
+                    Err(Error::internal_error().data(text::wait_to_restore())),
                 ))
                 .await;
             },
             Command::ForkSession(request) => {
                 self.emit(Event::session_forked(
                     request.session_id,
-                    Err(Error::internal_error().data("请等待当前操作结束后再复制会话")),
+                    Err(Error::internal_error().data(text::wait_to_fork())),
                 ))
                 .await;
             },
@@ -175,7 +176,7 @@ impl AgentConnection {
                     let result = if self.capabilities.load_session {
                         load_session::request(&self.client, *request).await.map_err(Error::from)
                     } else {
-                        Err(Error::internal_error().data("Agent 不支持加载会话"))
+                        Err(Error::internal_error().data(text::unsupported_load()))
                     };
                     let _ = self.events.send(Event::SessionLoaded { session_id, result }).await;
                 },
@@ -207,7 +208,7 @@ impl AgentConnection {
                             .await
                             .map_err(Error::from)
                     } else {
-                        Err(Error::internal_error().data("Agent 不支持重命名会话"))
+                        Err(Error::internal_error().data(text::unsupported_rename()))
                     };
                     self.emit(Event::session_title_set(session_id, result)).await;
                 },
@@ -217,7 +218,7 @@ impl AgentConnection {
                             .await
                             .map_err(Error::from)
                     } else {
-                        Err(Error::internal_error().data("Agent 不支持归档会话"))
+                        Err(Error::internal_error().data(text::unsupported_archive()))
                     };
                     self.emit(Event::session_archived(session_id, true, result)).await;
                 },
@@ -227,7 +228,7 @@ impl AgentConnection {
                             .await
                             .map_err(Error::from)
                     } else {
-                        Err(Error::internal_error().data("Agent 不支持恢复会话"))
+                        Err(Error::internal_error().data(text::unsupported_restore()))
                     };
                     self.emit(Event::session_archived(session_id, false, result)).await;
                 },
@@ -236,7 +237,7 @@ impl AgentConnection {
                     let result = if self.capabilities.session_capabilities.fork.is_some() {
                         session_management::fork(&self.client, *request).await.map_err(Error::from)
                     } else {
-                        Err(Error::internal_error().data("Agent 不支持复制会话"))
+                        Err(Error::internal_error().data(text::unsupported_fork()))
                     };
                     self.emit(Event::session_forked(session_id, result)).await;
                 },
@@ -248,7 +249,7 @@ impl AgentConnection {
 }
 
 pub fn closed() -> Error {
-    Error::internal_error().data("Agent 已关闭连接")
+    Error::internal_error().data(text::agent_closed())
 }
 
 pub async fn connect(
@@ -318,7 +319,7 @@ pub async fn connect(
                     tokio::select! {
                         biased;
                         command = commands.recv() => match command {
-                            Ok(Command::Cancel) => return Err(Error::internal_error().data("已停止连接 Aries")),
+                            Ok(Command::Cancel) => return Err(Error::internal_error().data(text::connect_cancelled())),
                             Ok(command) => pending.push_back(command),
                             Err(_) => return Ok(()),
                         },

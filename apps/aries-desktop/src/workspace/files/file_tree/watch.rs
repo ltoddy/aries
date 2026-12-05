@@ -1,6 +1,7 @@
 use gpui_kit::{AppContext, Context};
 
 use crate::error;
+use crate::i18n::tools as text;
 use crate::workspace::files::file_tree::{FileTree, TREE_WATCH_DELAY};
 use crate::workspace::git::{GitWatch, WatchError};
 
@@ -70,9 +71,9 @@ impl FileTree {
     }
 
     fn report_watch_error(&mut self, source: WatchError, cx: &mut Context<Self>) {
-        let message = format!("文件树自动刷新不可用：{}。刷新可重试。", error::details(&source));
+        let message = text::tree_watch_failed(error::details(&source));
         if self.watch_error.as_ref() != Some(&message) {
-            error::log("文件树自动刷新不可用", &source);
+            error::log(text::tree_watch_unavailable(), &source);
             self.watch_error = Some(message);
             cx.notify();
         }

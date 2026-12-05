@@ -1,5 +1,6 @@
 use gpui_kit::IntoElement;
 
+use crate::i18n::conversation as text;
 use crate::workspace::conversation::timeline::turn_summary::TurnSummary;
 use crate::workspace::conversation::timeline::turns::{Slot, TurnLayout};
 use crate::workspace::conversation::timeline::*;
@@ -14,6 +15,12 @@ impl Timeline {
     ) -> AnyElement {
         if conversation.messages().is_empty() && conversation.error().is_none() && !loading {
             return EmptyTimeline { palette: p }.into_any_element();
+        }
+        let language = Language::current();
+        if self.language != language {
+            self.language = language;
+            self.event_displays.clear();
+            self.list.remeasure_items(0..self.list.item_count());
         }
         self.sync_timeline_items(conversation);
         let layout = TurnLayout::new(conversation);
@@ -120,7 +127,7 @@ impl Timeline {
                             .rounded(cx.theme().radius_full())
                             .bg(p.input())
                             .text_color(p.muted())
-                            .accessibility_label("回到最新消息并恢复自动跟随")
+                            .accessibility_label(text::latest_message())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.with_timeline(|timeline, _, _| {
                                     timeline.list().set_follow_mode(FollowMode::Tail);
@@ -157,8 +164,8 @@ impl Timeline {
                             .small()
                             .bg(p.input())
                             .icon(IconName::ArrowUpToLine)
-                            .accessibility_label("回到顶部")
-                            .tooltip("回到顶部")
+                            .accessibility_label(text::back_to_top())
+                            .tooltip(text::back_to_top())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.with_timeline(|timeline, _, _| {
                                     timeline.list().scroll_to(ListOffset::default());
@@ -172,8 +179,12 @@ impl Timeline {
                             .small()
                             .bg(p.input())
                             .icon(IconName::ArrowUp)
-                            .accessibility_label("上一条用户消息")
-                            .tooltip_with_action("上一条用户消息", &PreviousUserMessage, None)
+                            .accessibility_label(text::previous_user_message())
+                            .tooltip_with_action(
+                                text::previous_user_message(),
+                                &PreviousUserMessage,
+                                None,
+                            )
                             .disabled(self.user_message_target(conversation, false).is_none())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.jump_user_message(false, cx);
@@ -185,8 +196,8 @@ impl Timeline {
                             .small()
                             .bg(p.input())
                             .icon(IconName::ArrowDown)
-                            .accessibility_label("下一条用户消息")
-                            .tooltip_with_action("下一条用户消息", &NextUserMessage, None)
+                            .accessibility_label(text::next_user_message())
+                            .tooltip_with_action(text::next_user_message(), &NextUserMessage, None)
                             .disabled(self.user_message_target(conversation, true).is_none())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.jump_user_message(true, cx);
@@ -241,11 +252,11 @@ impl Timeline {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .accessibility_label(format!("跳转到第 {} 条用户消息", anchor_index + 1))
+                    .accessibility_label(text::jump_to_message(anchor_index + 1))
                     .tooltip_show_delay(Duration::from_millis(250))
-                    .tooltip(format!(
-                        "{preview}\n{} + Alt + ↑ / ↓ 跳转用户消息",
-                        if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" }
+                    .tooltip(text::jump_shortcut(
+                        preview,
+                        if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" },
                     ))
                     .on_click(move |_, _, cx| {
                         timeline.scroll_to(ListOffset { item_ix: index, offset_in_item: px(0.) });
@@ -294,14 +305,14 @@ impl RenderOnce for EmptyTimeline {
                         .mt_1()
                         .text_lg()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child("开始与 Aries 对话"),
+                        .child(text::start_conversation()),
                 )
                 .child(
                     div()
                         .text_sm()
                         .line_height(rems(1.5))
                         .text_color(p.muted())
-                        .child("聊聊你的想法，或让 Aries 帮你完成项目中的任务。"),
+                        .child(text::start_conversation_hint()),
                 ),
         )
     }

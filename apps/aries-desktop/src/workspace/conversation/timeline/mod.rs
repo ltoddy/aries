@@ -2,7 +2,6 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::time::Duration;
 
-use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{CompactionStatus, SessionId, SessionUpdate};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectableText;
@@ -12,6 +11,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::Language;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::attachment::{Attachment, resource_uri};
 use crate::workspace::conversation::media::MessageImages;
@@ -44,6 +44,8 @@ fn user_message_target(
 pub struct Timeline {
     list: ListState,
     markdown: HashMap<usize, Entity<TextViewState>>,
+    event_displays: HashMap<usize, (String, String)>,
+    language: Language,
     expanded_thoughts: HashSet<usize>,
     collapsed_streaming_thoughts: HashSet<usize>,
     expanded_turns: HashSet<usize>,
@@ -66,6 +68,8 @@ impl Timeline {
         Self {
             list,
             markdown: HashMap::new(),
+            event_displays: HashMap::new(),
+            language: Language::current(),
             expanded_thoughts: HashSet::new(),
             collapsed_streaming_thoughts: HashSet::new(),
             expanded_turns: HashSet::new(),
@@ -82,6 +86,7 @@ impl Timeline {
     }
     pub fn reset(&mut self) {
         self.markdown.clear();
+        self.event_displays.clear();
         self.expanded_thoughts.clear();
         self.collapsed_streaming_thoughts.clear();
         self.expanded_turns.clear();

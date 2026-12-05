@@ -1,165 +1,48 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use aries_extension::AgentExtensions;
 use gpui_kit::assets::IconName;
 use gpui_kit::*;
 use thiserror::Error;
 
+use self::entry::ExtensionEntry;
+use crate::i18n::workspace as text;
 use crate::workspace::skill_editor::{SkillEditor, SkillEditorEvent};
 
+mod entry;
+mod render;
+
 const ENTRY_HEIGHT: f32 = 6.5;
-const CATEGORIES: [&str; 4] = ["Skills", "Commands", "Hooks", "Agents"];
+type Label = fn() -> &'static str;
+const CATEGORIES: [Label; 4] = [text::skills, text::commands, text::hooks, text::agents];
 const CATEGORY_ICONS: [IconName; 4] =
     [IconName::BookOpen, IconName::Terminal, IconName::Zap, IconName::Bot];
-const CATEGORY_DESCRIPTIONS: [&str; 4] = [
-    "可按需加载的知识与工作流程",
-    "可在会话中调用的自定义命令",
-    "响应 Agent 事件的自动化配置",
-    "具有独立指令与工具配置的子智能体",
+const CATEGORY_DESCRIPTIONS: [Label; 4] = [
+    text::skills_description,
+    text::commands_description,
+    text::hooks_description,
+    text::agents_description,
 ];
 
-struct ExtensionEntry {
-    name: SharedString,
-    description: SharedString,
-    metadata: SharedString,
-    location: SharedString,
-    details: SharedString,
-    is_skill: bool,
-    path: PathBuf,
-}
-
-impl ExtensionEntry {
-    fn new(
-        name: impl AsRef<str>,
-        description: impl AsRef<str>,
-        metadata: impl Into<SharedString>,
-        location: impl AsRef<Path>,
-    ) -> Self {
-        let name = name.as_ref();
-        let description = description.as_ref();
-        let location = location.as_ref();
-        let metadata = metadata.into();
-        let path = location.to_owned();
-        let location = location.display().to_string();
-        let details = SharedString::from(format!("{name}\n{description}\n{metadata}\n{location}"));
-        Self {
-            name: SharedString::from(name.to_owned()),
-            description: SharedString::from(description.to_owned()),
-            metadata,
-            location: SharedString::from(location),
-            details,
-            is_skill: false,
-            path,
-        }
-    }
-}
-
 struct ExtensionData {
-    groups: [Vec<ExtensionEntry>; 4],
+    groups: [Vec<Arc<ExtensionEntry>>; 4],
 }
 
 impl ExtensionData {
     fn new(extensions: AgentExtensions) -> Result<Self, LoadExtensionsError> {
-        let skills = extensions
-            .skills
-            .iter()
-            .map(|skill| {
-                let mut entry = ExtensionEntry::new(
-                    &skill.frontmatter.name,
-                    &skill.frontmatter.description,
-                    if skill.frontmatter.allowed_tools.is_empty() {
-                        "允许工具：未指定".to_owned()
-                    } else {
-                        format!(
-                            "允许工具：{}",
-                            skill.frontmatter.allowed_tools.as_slice().join(", ")
-                        )
-                    },
-                    &skill.location,
-                );
-                entry.is_skill = true;
-                entry
-            })
-            .collect();
-        let commands = extensions
-            .commands
-            .iter()
-            .map(|command| {
-                ExtensionEntry::new(
-                    &command.frontmatter.name,
-                    &command.frontmatter.description,
-                    command
-                        .frontmatter
-                        .argument_hint
-                        .as_ref()
-                        .map(|hint| format!("参数：{hint}"))
-                        .unwrap_or_default(),
-                    command.location(),
-                )
-            })
-            .collect();
+        let skills =
+            extensions.skills.into_iter().map(ExtensionEntry::skill).map(Arc::new).collect();
+        let commands =
+            extensions.commands.into_iter().map(ExtensionEntry::command).map(Arc::new).collect();
         let hooks = extensions
             .hooks
-            .iter()
-            .map(|definition| {
-                let mut events: Vec<_> = definition
-                    .hooks
-                    .0
-                    .iter()
-                    .map(|(event, matchers)| {
-                        let matchers = matchers
-                            .iter()
-                            .map(|matcher| {
-                                format!(
-                                    "{}（{} 条）",
-                                    matcher
-                                        .matcher
-                                        .as_deref()
-                                        .filter(|matcher| !matcher.is_empty() && *matcher != "*")
-                                        .unwrap_or("全部"),
-                                    matcher.hooks.len()
-                                )
-                            })
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        format!("{event:?}：{matchers}")
-                    })
-                    .collect();
-                events.sort();
-                let name = definition
-                    .location
-                    .file_name()
-                    .unwrap_or(definition.location.as_os_str())
-                    .to_string_lossy();
-                let mut entry = ExtensionEntry::new(
-                    &name,
-                    definition.description.as_deref().unwrap_or("Hook 配置"),
-                    events.join(" · "),
-                    &definition.location,
-                );
-                let config = serde_json::to_string_pretty(&definition.hooks)
-                    .map_err(LoadExtensionsError::serialize)?;
-                entry.details = SharedString::from(format!("{}\n\n{config}", entry.details));
-                Ok(entry)
-            })
-            .collect::<Result<Vec<_>, LoadExtensionsError>>()?;
-        let agents = extensions
-            .agents
-            .iter()
-            .map(|agent| {
-                ExtensionEntry::new(
-                    &agent.frontmatter.name,
-                    &agent.frontmatter.description,
-                    format!(
-                        "模型：{} · 工具：{}",
-                        agent.frontmatter.model.as_deref().unwrap_or("继承"),
-                        agent.frontmatter.tools_description()
-                    ),
-                    &agent.location,
-                )
-            })
-            .collect();
-        let mut groups: [Vec<ExtensionEntry>; 4] = [skills, commands, hooks, agents];
+            .into_iter()
+            .map(|definition| ExtensionEntry::hook(definition).map(Arc::new))
+            .collect::<Result<Vec<_>, _>>()?;
+        let agents =
+            extensions.agents.into_iter().map(ExtensionEntry::agent).map(Arc::new).collect();
+        let mut groups: [Vec<Arc<ExtensionEntry>>; 4] = [skills, commands, hooks, agents];
         for entries in &mut groups {
             entries.sort_by(|left, right| {
                 left.name.cmp(&right.name).then_with(|| left.location.cmp(&right.location))
@@ -169,15 +52,13 @@ impl ExtensionData {
     }
 }
 
-mod render;
-
 pub struct ExtensionsView {
     directory: Option<PathBuf>,
     agent_root: PathBuf,
     data: Option<ExtensionData>,
     category: usize,
     loading: bool,
-    error: Option<String>,
+    error: Option<LoadExtensionsError>,
     list_focus: FocusHandle,
     scroll: [UniformListScrollHandle; 4],
     _task: Option<Task<()>>,
@@ -239,7 +120,7 @@ impl ExtensionsView {
                     Ok(data) => this.data = Some(data),
                     Err(error) => {
                         crate::error::log("无法读取 Agent 扩展", &error);
-                        this.error = Some(crate::error::details(&error));
+                        this.error = Some(error);
                     },
                 }
                 cx.notify();
@@ -279,9 +160,9 @@ impl ExtensionsView {
 
 #[derive(Debug, Error)]
 enum LoadExtensionsError {
-    #[error("无法启动扩展加载运行时")]
+    #[error("{}", text::extension_runtime_error())]
     Runtime { source: std::io::Error },
-    #[error("无法读取 Hook 配置")]
+    #[error("{}", text::hook_config_error())]
     Serialize { source: serde_json::Error },
 }
 

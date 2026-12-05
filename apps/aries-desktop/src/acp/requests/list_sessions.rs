@@ -8,6 +8,7 @@ use async_channel::Sender;
 
 use crate::acp::Event;
 use crate::acp::requests::RequestError;
+use crate::i18n::session as text;
 
 pub fn request(
     connection: &ConnectionTo<Agent>,
@@ -38,7 +39,7 @@ async fn fetch(
                 .block_task(),
         )
         .await
-        .map_err(|source| RequestError::timeout("获取会话列表超时", source))??;
+        .map_err(|source| RequestError::timeout(text::list_timeout(), source))??;
         sessions.extend(response.sessions);
         let Some(next) = response.next_cursor else {
             return Ok(sessions);

@@ -1,5 +1,7 @@
 use agent_client_protocol::v1::schema::{ToolCall, ToolCallStatus, ToolCallUpdateFields};
 
+use crate::i18n::conversation as text;
+
 #[derive(Clone, Debug)]
 pub struct ToolCallState {
     call: ToolCall,
@@ -35,7 +37,11 @@ impl ToolCallState {
         if !self.call.title.trim().is_empty() {
             &self.call.title
         } else {
-            self.call.name.as_deref().filter(|name| !name.trim().is_empty()).unwrap_or("工具调用")
+            self.call
+                .name
+                .as_deref()
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or_else(|| text::tool_call())
         }
     }
 

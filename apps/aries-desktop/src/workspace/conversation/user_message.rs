@@ -4,6 +4,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::copy::copy_button;
+use crate::i18n::conversation as text;
 use crate::workspace::conversation::attachment::Attachment;
 use crate::workspace::conversation::media::MessageImages;
 use crate::workspace::conversation::model::Message;
@@ -60,7 +61,7 @@ impl RenderOnce for UserMessage {
         let Self { index, text, attachments, palette: p } = self;
         div()
             .id(("message", index))
-            .aria_label("用户消息")
+            .aria_label(text::user_message())
             .aria_value(text.clone())
             .group("user-message")
             .w_full()
@@ -78,7 +79,11 @@ impl RenderOnce for UserMessage {
                         .items_center()
                         .opacity(0.45)
                         .group_hover("user-message", |this| this.opacity(1.))
-                        .child(copy_button(("copy-message", index), text.clone(), "复制用户消息")),
+                        .child(copy_button(
+                            ("copy-message", index),
+                            text.clone(),
+                            text::copy_user_message(),
+                        )),
                 )
             })
             .child(

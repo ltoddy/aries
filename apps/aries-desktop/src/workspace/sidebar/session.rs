@@ -6,6 +6,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Selectable, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::workspace as text;
 use crate::workspace::SessionView;
 use crate::workspace::session::{ExecutionState, SessionOperation};
 use crate::workspace::settings::palette::Palette;
@@ -48,21 +49,27 @@ impl<'a> SessionRowView<'a> {
             .as_ref()
             .filter(|title| !title.trim().is_empty())
             .cloned()
-            .unwrap_or_else(|| if current { execution.conversation().title() } else { id.clone() });
+            .or_else(|| {
+                if !self.owner.uses_sidebar_tab_host() {
+                    return None;
+                }
+                let host = self.owner.tab_host()?.upgrade()?;
+                let source = host.read(cx).session_management_source(&session.session_id, cx)?;
+                let execution = source.read(cx).execution();
+                (execution.session_id() == Some(&session.session_id))
+                    .then(|| execution.conversation().display_title())
+            })
+            .unwrap_or_else(|| {
+                if current { execution.conversation().display_title() } else { id.clone() }
+            });
         let display_title = crate::workspace::conversation::single_line(&title);
-        let details = format!(
-            "{}\n状态：{status_label}\n{}\n{}{}",
-            title,
-            session.cwd.display(),
-            id,
-            session
-                .updated_at
-                .as_ref()
-                .map(|time| format!("\n更新时间：{time}"))
-                .unwrap_or_default()
-        );
+        let mut details = text::session_details(&title, status_label, session.cwd.display(), &id);
+        if let Some(time) = &session.updated_at {
+            details.push('\n');
+            details.push_str(&text::updated_at(time));
+        }
         let delete_id = session.session_id.clone();
-        let action_label = format!("会话 {title} 的更多操作");
+        let action_label = text::more_session_actions(&title);
         let delete_anchor = format!("session:{delete_id}");
         let load_id = session.session_id.clone();
         let can_open_session = !archived
@@ -108,7 +115,7 @@ impl<'a> SessionRowView<'a> {
                                 .flex_1()
                                 .min_w_0()
                                 .disabled(!enabled || !can_open_session)
-                                .accessibility_label(format!("打开会话 {title}，状态：{status_label}"))
+                                .accessibility_label(text::open_session(title, status_label))
                                 .child(
                                     div()
                                         .w_full()
@@ -151,7 +158,7 @@ impl<'a> SessionRowView<'a> {
                                 .when(has_actions, |actions| actions.child(
                                     sidebar_menu_trigger(
                                         SharedString::from(format!("session-menu:{id}")),
-                                        "会话操作",
+                                        text::session_actions(),
                                         action_label,
                                         |button| button.text_color(p.muted())
                                             .disabled(!enabled || !self.owner.can_manage_sessions()),
@@ -164,9 +171,9 @@ impl<'a> SessionRowView<'a> {
                                                 let caps = owner.session_management_capabilities(&menu_id, cx);
                                                 let available = enabled && owner.management_available(&menu_id, cx);
                                                 for (label, operation, supported) in [
-                                                    ("重命名…", SessionOperation::title(), caps.title.is_some()),
-                                                    ("复制会话", SessionOperation::fork(), caps.fork.is_some()),
-                                                    (if archived { "恢复会话" } else { "归档会话" }, SessionOperation::archive(!archived), caps.archive.is_some()),
+                                                    (text::rename(), SessionOperation::title(), caps.title.is_some()),
+                                                    (text::duplicate_session(), SessionOperation::fork(), caps.fork.is_some()),
+                                                    (if archived { text::restore_session() } else { text::archive_session() }, SessionOperation::archive(!archived), caps.archive.is_some()),
                                                 ] {
                                                     if !supported { continue; }
                                                     let view = view.clone();
@@ -193,7 +200,7 @@ impl<'a> SessionRowView<'a> {
                                                     let view = view.clone();
                                                     let delete_id = delete_id.clone();
                                                     let delete_anchor = delete_anchor.clone();
-                                                    menu = menu.item(PopupMenuItem::new("删除会话").icon(IconName::Trash).disabled(!available).on_click(move |_, _, cx| {
+                                                    menu = menu.item(PopupMenuItem::new(text::delete_session()).icon(IconName::Trash).disabled(!available).on_click(move |_, _, cx| {
                                                         let _ = view.update(cx, |this, cx| this.prepare_session_deletion(vec![delete_id.clone()], delete_anchor.clone(), cx));
                                                     }));
                                                 }
@@ -228,11 +235,11 @@ fn session_status(
     p: Palette,
 ) -> (&'static str, AnyElement) {
     let (label, name) = if archived {
-        ("已归档", IconName::Archive)
+        (text::archived(), IconName::Archive)
     } else if let Some(state) = state {
         return (state.label(), state.render_indicator(p));
     } else {
-        ("历史会话", IconName::FileText)
+        (text::historical_session(), IconName::FileText)
     };
     (
         label,

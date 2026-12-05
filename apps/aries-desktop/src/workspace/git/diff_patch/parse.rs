@@ -1,3 +1,4 @@
+use crate::i18n::tools as text;
 use crate::workspace::git::diff_patch::block::build_blocks;
 use crate::workspace::git::diff_patch::error::{PartialPatchError, PatchError, Result};
 use crate::workspace::git::diff_patch::{DiffPatch, PatchHunk, SourceLine};
@@ -8,7 +9,7 @@ impl DiffPatch {
             return Err(PatchError::patch_is_empty());
         }
         let validated = git2::Diff::from_buffer(raw.as_bytes())
-            .map_err(|source| PatchError::git("invalid Git patch", source))?;
+            .map_err(|source| PatchError::git(text::invalid_patch(), source))?;
         if validated.deltas().len() != 1 {
             return Err(PatchError::multiple_files());
         }

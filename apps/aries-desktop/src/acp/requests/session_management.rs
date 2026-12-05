@@ -8,6 +8,7 @@ use agent_client_protocol::v1::schema::{
 };
 
 use crate::acp::requests::RequestError;
+use crate::i18n::session as text;
 
 pub async fn set_title(
     connection: &ConnectionTo<Agent>,
@@ -15,7 +16,7 @@ pub async fn set_title(
 ) -> Result<String, RequestError> {
     tokio::time::timeout(Duration::from_secs(30), connection.send_request(request).block_task())
         .await
-        .map_err(|source| RequestError::timeout("重命名会话超时", source))?
+        .map_err(|source| RequestError::timeout(text::rename_timeout(), source))?
         .map(|response| response.title)
         .map_err(RequestError::from)
 }
@@ -29,7 +30,7 @@ pub async fn archive(
         connection.send_request(ArchiveSessionRequest::new(session_id)).block_task(),
     )
     .await
-    .map_err(|source| RequestError::timeout("归档会话超时", source))?
+    .map_err(|source| RequestError::timeout(text::archive_timeout(), source))?
     .map(|_| ())
     .map_err(RequestError::from)
 }
@@ -43,7 +44,7 @@ pub async fn unarchive(
         connection.send_request(UnarchiveSessionRequest::new(session_id)).block_task(),
     )
     .await
-    .map_err(|source| RequestError::timeout("恢复会话超时", source))?
+    .map_err(|source| RequestError::timeout(text::restore_timeout(), source))?
     .map(|_| ())
     .map_err(RequestError::from)
 }
@@ -54,6 +55,6 @@ pub async fn fork(
 ) -> Result<ForkSessionResponse, RequestError> {
     tokio::time::timeout(Duration::from_secs(30), connection.send_request(request).block_task())
         .await
-        .map_err(|source| RequestError::timeout("复制会话超时", source))?
+        .map_err(|source| RequestError::timeout(text::fork_timeout(), source))?
         .map_err(RequestError::from)
 }

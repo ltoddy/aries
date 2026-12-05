@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use git2::Repository;
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::tools as text;
 use crate::workspace::git::diff_operations::error::{GitOperationError, Result};
 use crate::workspace::git::diff_operations::run_apply;
 use crate::workspace::git::diff_operations::validate::{
@@ -35,15 +36,17 @@ impl FileSnapshot {
                     return Err(GitOperationError::non_regular_target());
                 }
                 Ok(Self::new(
-                    Some(fs::read(path).map_err(|source| {
-                        GitIoError::new("reading file snapshot", path, source)
-                    })?),
+                    Some(
+                        fs::read(path).map_err(|source| {
+                            GitIoError::new(text::read_snapshot(), path, source)
+                        })?,
+                    ),
                     file_mode(&metadata),
                 ))
             },
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::new(None, 0)),
             Err(error) => Err(error)
-                .map_err(|source| GitIoError::new("reading snapshot metadata", path, source))
+                .map_err(|source| GitIoError::new(text::snapshot_metadata(), path, source))
                 .map_err(GitOperationError::from),
         }
     }
@@ -98,7 +101,7 @@ impl DiscardBackupEntry {
             Err(error) if error.kind() == ErrorKind::NotADirectory => return Ok(None),
             Err(source) => {
                 return Err(GitOperationError::from(GitIoError::new(
-                    "checking backup manifest",
+                    text::check_manifest(),
                     &manifest,
                     source,
                 )));
@@ -111,7 +114,7 @@ impl DiscardBackupEntry {
         }
         validate_relative_path(&summary.path)?;
         let directory = fs::canonicalize(directory)
-            .map_err(|source| GitIoError::new("resolving backup directory", directory, source))
+            .map_err(|source| GitIoError::new(text::resolve_backup_dir(), directory, source))
             .map_err(GitOperationError::from)?;
         Ok(Some(Self::new(directory, summary.root, summary.path)))
     }
@@ -160,7 +163,7 @@ impl DiscardBackup {
         let mut backup: Self = serde_json::from_reader(BufReader::new(backup_manifest(directory)?))
             .map_err(|source| GitOperationError::read_backup(directory, source))?;
         backup.directory = fs::canonicalize(directory)
-            .map_err(|source| GitIoError::new("resolving backup directory", directory, source))?;
+            .map_err(|source| GitIoError::new(text::resolve_backup_dir(), directory, source))?;
         if !backup.root.is_absolute() {
             return Err(GitOperationError::relative_backup_root());
         }
@@ -175,9 +178,7 @@ impl DiscardBackup {
         let base = base.as_ref();
         let directory = directory.as_ref();
         let repository = Repository::discover(directory)
-            .map_err(|source| {
-                RepositoryError::git("discovering backup repository", directory, source)
-            })
+            .map_err(|source| RepositoryError::git(text::discover_backup_repo(), directory, source))
             .map_err(GitOperationError::from)?;
         let root = repository_root(&repository)?;
         let entries = match fs::read_dir(base) {
@@ -187,7 +188,7 @@ impl DiscardBackup {
             },
             Err(source) => {
                 return Err(GitOperationError::from(GitIoError::new(
-                    "listing discard backups",
+                    text::list_backups(),
                     base,
                     source,
                 )));
@@ -199,7 +200,7 @@ impl DiscardBackup {
             match entry {
                 Ok(entry) => directories.push(entry.path()),
                 Err(source) => errors.push(GitOperationError::from(GitIoError::new(
-                    "reading discard backup entries",
+                    text::read_backup_entries(),
                     base,
                     source,
                 ))),
@@ -239,17 +240,17 @@ impl DiscardBackup {
                 let parent =
                     target.parent().ok_or_else(GitOperationError::missing_target_parent)?;
                 fs::create_dir_all(parent).map_err(|source| {
-                    GitIoError::new("creating restore directory", parent, source)
+                    GitIoError::new(text::create_restore_dir(), parent, source)
                 })?;
                 validate_target(&repository, &root, &self.path)?;
                 let temporary = parent.join(format!(".aries-restore-{}", unique_name()?));
                 let mut file = private_file(&temporary)?;
                 let installation: Result<()> = (|| {
                     file.write_all(bytes).map_err(|source| {
-                        GitIoError::new("writing restore content", &temporary, source)
+                        GitIoError::new(text::write_restore(), &temporary, source)
                     })?;
                     file.sync_all().map_err(|source| {
-                        GitIoError::new("syncing restore content", &temporary, source)
+                        GitIoError::new(text::sync_restore(), &temporary, source)
                     })?;
                     validate_target(&repository, &root, &self.path)?;
                     if FileSnapshot::read(&target)? != self.resulting {
@@ -310,7 +311,7 @@ impl DiscardBackup {
         create_private_directory(&preview)?;
         let target = preview.join(path);
         fs::create_dir_all(target.parent().ok_or_else(GitOperationError::missing_preview_parent)?)
-            .map_err(|source| GitIoError::new("creating preview directory", &target, source))?;
+            .map_err(|source| GitIoError::new(text::create_preview(), &target, source))?;
         if let Some(bytes) = &original.bytes {
             write_private(&target, bytes)?;
             set_mode(&target, original.mode)?;
@@ -333,18 +334,18 @@ impl DiscardBackup {
 fn backup_manifest(directory: impl AsRef<Path>) -> Result<File> {
     let directory = directory.as_ref();
     let metadata = fs::symlink_metadata(directory)
-        .map_err(|source| GitIoError::new("reading backup directory", directory, source))?;
+        .map_err(|source| GitIoError::new(text::read_backup_dir(), directory, source))?;
     if !metadata.is_dir() || metadata.file_type().is_symlink() {
         return Err(GitOperationError::invalid_backup_directory());
     }
     let manifest = directory.join("backup.json");
     let metadata = fs::symlink_metadata(&manifest)
-        .map_err(|source| GitIoError::new("reading backup manifest metadata", &manifest, source))?;
+        .map_err(|source| GitIoError::new(text::manifest_metadata(), &manifest, source))?;
     if !metadata.is_file() || metadata.file_type().is_symlink() {
         return Err(GitOperationError::non_regular_manifest());
     }
     File::open(&manifest)
-        .map_err(|source| GitIoError::new("opening backup manifest", &manifest, source))
+        .map_err(|source| GitIoError::new(text::open_manifest(), &manifest, source))
         .map_err(GitOperationError::from)
 }
 
@@ -360,9 +361,9 @@ fn unique_name() -> Result<String> {
 fn create_private_directory(path: impl AsRef<Path>) -> Result<()> {
     let path = path.as_ref();
     fs::create_dir_all(path)
-        .map_err(|source| GitIoError::new("creating private directory", path, source))?;
+        .map_err(|source| GitIoError::new(text::create_private_dir(), path, source))?;
     let metadata = fs::symlink_metadata(path)
-        .map_err(|source| GitIoError::new("reading private directory metadata", path, source))?;
+        .map_err(|source| GitIoError::new(text::private_dir_metadata(), path, source))?;
     if !metadata.is_dir() || metadata.file_type().is_symlink() {
         return Err(GitOperationError::non_directory_backup());
     }
@@ -373,8 +374,8 @@ fn write_private(path: impl AsRef<Path>, bytes: &[u8]) -> Result<()> {
     let path = path.as_ref();
     let mut file = private_file(path)?;
     file.write_all(bytes)
-        .map_err(|source| GitIoError::new("writing snapshot content", path, source))?;
-    file.sync_all().map_err(|source| GitIoError::new("syncing private file", path, source))?;
+        .map_err(|source| GitIoError::new(text::write_snapshot(), path, source))?;
+    file.sync_all().map_err(|source| GitIoError::new(text::sync_private_file(), path, source))?;
     Ok(())
 }
 
@@ -389,7 +390,7 @@ fn private_file(path: impl AsRef<Path>) -> Result<File> {
     }
     options
         .open(path)
-        .map_err(|source| GitIoError::new("creating private backup file", path, source))
+        .map_err(|source| GitIoError::new(text::create_private_file(), path, source))
         .map_err(GitOperationError::from)
 }
 
@@ -411,16 +412,16 @@ fn set_mode(path: impl AsRef<Path>, mode: u32) -> Result<()> {
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(path, fs::Permissions::from_mode(mode))
-            .map_err(|source| GitIoError::new("setting permissions", path, source))?;
+            .map_err(|source| GitIoError::new(text::set_permissions(), path, source))?;
     }
     #[cfg(not(unix))]
     {
         let mut permissions = fs::metadata(path)
-            .map_err(|source| GitIoError::new("reading permissions", path, source))?
+            .map_err(|source| GitIoError::new(text::read_permissions(), path, source))?
             .permissions();
         permissions.set_readonly(mode != 0);
         fs::set_permissions(path, permissions)
-            .map_err(|source| GitIoError::new("setting permissions", path, source))?;
+            .map_err(|source| GitIoError::new(text::set_permissions(), path, source))?;
     }
     Ok(())
 }
@@ -430,7 +431,7 @@ fn sync_directory(path: impl AsRef<Path>) -> Result<()> {
     #[cfg(unix)]
     File::open(path)
         .and_then(|file| file.sync_all())
-        .map_err(|source| GitIoError::new("syncing directory", path, source))?;
+        .map_err(|source| GitIoError::new(text::sync_directory(), path, source))?;
     Ok(())
 }
 
@@ -444,7 +445,7 @@ pub fn verify_discard(root: &Path, path: &Path, backup: &DiscardBackup) -> Resul
         set_mode(&target, backup.resulting.mode).map_err(GitOperationError::discard_permissions)?;
         File::open(&target)
             .and_then(|file| file.sync_all())
-            .map_err(|source| GitIoError::new("syncing discarded file", &target, source))?;
+            .map_err(|source| GitIoError::new(text::sync_discard(), &target, source))?;
     }
     if FileSnapshot::read(&target)? != backup.resulting {
         return Err(GitOperationError::discard_result_mismatch());

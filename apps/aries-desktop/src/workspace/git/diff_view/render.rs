@@ -26,7 +26,7 @@ impl GitDiffView {
                         self.controls_busy(cx)
                             || group.is_none_or(|group| self.group_targets(group).next().is_none()),
                     )
-                    .accessibility_label(format!("切换 diff 文件：{path}"))
+                    .accessibility_label(text::select_diff_file(path))
                     .tooltip(path.to_owned())
                     .child(
                         div()
@@ -107,10 +107,7 @@ impl GitDiffView {
                     .id("diff-file-position")
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .aria_label(format!(
-                        "{}：当前第 {position} 个文件，共 {count} 个",
-                        target.group.title()
-                    ))
+                    .aria_label(text::diff_position(target.group.title(), &position, count))
                     .child(format!("{position}/{count}")),
             )
             .child(
@@ -119,8 +116,8 @@ impl GitDiffView {
                     .ghost()
                     .compact()
                     .icon(IconName::ChevronLeft)
-                    .accessibility_label("上一个 diff 文件")
-                    .tooltip("上一个文件")
+                    .accessibility_label(text::previous_file())
+                    .tooltip(text::previous_file())
                     .disabled(busy || self.adjacent_target(-1).is_none())
                     .on_click(cx.listener(|this, _, window, cx| this.move_file(-1, window, cx))),
             )
@@ -130,8 +127,8 @@ impl GitDiffView {
                     .ghost()
                     .compact()
                     .icon(IconName::ChevronRight)
-                    .accessibility_label("下一个 diff 文件")
-                    .tooltip("下一个文件")
+                    .accessibility_label(text::next_file())
+                    .tooltip(text::next_file())
                     .disabled(busy || self.adjacent_target(1).is_none())
                     .on_click(cx.listener(|this, _, window, cx| this.move_file(1, window, cx))),
             )
@@ -148,7 +145,7 @@ impl GitDiffView {
             DiffFileStatus::Added => Some(EntryGitStatus::added().label()),
             DiffFileStatus::Deleted => Some(EntryGitStatus::deleted().label()),
             DiffFileStatus::Renamed => Some(EntryGitStatus::renamed().label()),
-            DiffFileStatus::Copied => Some("复制"),
+            DiffFileStatus::Copied => Some(text::copied()),
             DiffFileStatus::Conflicted => Some(EntryGitStatus::conflicted().label()),
             _ => None,
         };
@@ -180,8 +177,8 @@ impl GitDiffView {
         let path = file.path().clone();
         let discardable = target.group == ChangeGroup::Unstaged && model.is_discardable();
         let apply_label = match target.group {
-            ChangeGroup::Unstaged => "暂存这个变更块",
-            ChangeGroup::Staged => "取消暂存这个变更块",
+            ChangeGroup::Unstaged => text::stage_block(),
+            ChangeGroup::Staged => text::unstage_block(),
         };
         let mut markers = Vec::new();
         for block in model.blocks() {
@@ -198,7 +195,7 @@ impl GitDiffView {
                     DiffLinePosition::new(path.clone(), DiffSide::Original, line as usize);
                 markers.push(
                     DiffGutterMarker::new(("diff-discard", block.index()), position)
-                        .with_label("丢弃这个变更块"),
+                        .with_label(text::discard_block()),
                 );
             }
         }
@@ -207,7 +204,7 @@ impl GitDiffView {
 }
 
 impl Render for GitDiffView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(target) = self.target.as_ref() else {
             return div().into_any_element();
         };
@@ -229,7 +226,7 @@ impl Render for GitDiffView {
                 .text_sm()
                 .text_color(cx.theme().danger)
                 .whitespace_normal()
-                .child(format!("无法读取 diff：{error}"))
+                .child(text::diff_read_failed(error))
                 .into_any_element()
         } else if self.state.read(cx).files().is_empty() {
             div()
@@ -239,11 +236,7 @@ impl Render for GitDiffView {
                 .justify_center()
                 .text_sm()
                 .text_color(cx.theme().muted_foreground)
-                .child(if self.spinner {
-                    "正在读取 diff"
-                } else {
-                    "当前比较范围内无变更"
-                })
+                .child(if self.spinner { text::reading_diff() } else { text::empty_diff() })
                 .into_any_element()
         } else {
             let view = cx.weak_entity();
@@ -275,9 +268,9 @@ impl Render for GitDiffView {
                         (this.marker_actions(&marker_snapshot, &position), this.writes_busy(cx))
                     };
                     let label = match actions.len() {
-                        0 => "这个变更块",
+                        0 => text::this_block(),
                         1 => actions[0].2,
-                        _ => "变更块操作",
+                        _ => text::block_actions(),
                     };
                     let view = click_view.clone();
                     let button = Button::new(marker.id().clone())
@@ -389,7 +382,7 @@ impl Render for GitDiffView {
             ))
             .child(self.render_header(path, &title, cx))
             .child(self.render_toolbar(cx))
-            .when(self.search_open, |view| view.child(self.render_search(cx)))
+            .when(self.search_open, |view| view.child(self.render_search(window, cx)))
             .when_some(self.tool_error.clone(), |view, error| {
                 view.child(div().px_3().py_1().text_sm().text_color(cx.theme().danger).child(error))
             })
@@ -416,7 +409,7 @@ impl GitDiffView {
                             copy_button(
                                 SharedString::from(format!("copy-diff-path:{path}")),
                                 path,
-                                "复制文件路径",
+                                text::copy_file_path(),
                             )
                             .small(),
                         ),
@@ -428,7 +421,7 @@ impl GitDiffView {
                 Button::new("open-diff-source")
                     .small()
                     .ghost()
-                    .label("查看完整文件")
+                    .label(text::view_full_file())
                     .on_click(cx.listener(|this, _, window, cx| this.open_source(window, cx))),
             )
             .when(self.spinner, |toolbar| toolbar.child(Spinner::new().small()))
@@ -439,7 +432,7 @@ impl GitDiffView {
                     .compact()
                     .icon(IconName::RefreshCw)
                     .disabled(self.controls_busy(cx))
-                    .accessibility_label("刷新 diff")
+                    .accessibility_label(text::refresh_diff())
                     .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
             )
             .child(
@@ -448,8 +441,8 @@ impl GitDiffView {
                     .ghost()
                     .compact()
                     .icon(IconName::X)
-                    .accessibility_label("收起 diff")
-                    .tooltip("收起 diff · Esc")
+                    .accessibility_label(text::close_diff())
+                    .tooltip(text::close_diff_tip())
                     .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
             )
     }
@@ -471,8 +464,8 @@ impl GitDiffView {
                     .ghost()
                     .compact()
                     .icon(IconName::Square)
-                    .accessibility_label("单栏")
-                    .tooltip("单栏")
+                    .accessibility_label(text::unified_diff())
+                    .tooltip(text::unified_diff())
                     .selected(mode == DiffMode::Unified)
                     .when(mode == DiffMode::Unified, |button| {
                         button
@@ -487,12 +480,8 @@ impl GitDiffView {
                     .ghost()
                     .compact()
                     .icon(IconName::Columns2)
-                    .accessibility_label("左右对照")
-                    .tooltip(if added_file {
-                        "新增文件仅支持单栏"
-                    } else {
-                        "左右对照"
-                    })
+                    .accessibility_label(text::split_diff())
+                    .tooltip(if added_file { text::unified_only() } else { text::split_diff() })
                     .disabled(added_file)
                     .selected(mode == DiffMode::Split)
                     .when(mode == DiffMode::Split, |button| {

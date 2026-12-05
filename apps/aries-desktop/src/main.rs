@@ -1,6 +1,7 @@
 mod acp;
 mod copy;
 mod error;
+mod i18n;
 mod ipc;
 mod keymap;
 mod model_form;

@@ -11,8 +11,17 @@ use jiff::civil::Date;
 use jiff::{Span, Zoned};
 use thiserror::Error;
 
+use crate::i18n::workspace as text;
 use crate::ipc::{Client, Ipc, IpcError};
 use crate::workspace::number;
+
+fn exact_tokens(count: u64) -> String {
+    if count == 1 { text::one_token().into() } else { text::tokens(count) }
+}
+
+fn compact_tokens(count: u64) -> String {
+    if count == 1 { text::one_token().into() } else { text::tokens(number::compact(count)) }
+}
 
 struct UsageData {
     days: BTreeMap<Date, u64>,
@@ -45,7 +54,7 @@ enum LoadState {
     Idle,
     Loading,
     Ready,
-    Failed(String),
+    Failed(LoadUsageError),
 }
 
 impl LoadState {
@@ -61,7 +70,7 @@ impl LoadState {
         Self::Ready
     }
 
-    fn failed(error: String) -> Self {
+    fn failed(error: LoadUsageError) -> Self {
         Self::Failed(error)
     }
 }
@@ -83,12 +92,13 @@ impl HeatmapWeek {
         Self { start: first.saturating_add(Span::new().days(start)), days }
     }
 
-    fn month_label(&self, first: Date) -> String {
+    fn month_label(&self, first: Date) -> &'static str {
         self.days
             .iter()
             .flatten()
             .find(|date| date.day() == 1 || **date == first)
-            .map(|date| format!("{}月", date.month()))
+            .copied()
+            .map(text::month)
             .unwrap_or_default()
     }
 }
@@ -152,7 +162,7 @@ impl UsageView {
                     },
                     Err(error) => {
                         crate::error::log("无法读取用量", &error);
-                        this.state = LoadState::failed(crate::error::details(&error));
+                        this.state = LoadState::failed(error);
                     },
                 }
                 cx.notify();
@@ -234,18 +244,14 @@ impl UsageView {
                     .border_color(cx.theme().background)
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .children(
-                        ["日", "一", "二", "三", "四", "五", "六"]
-                            .into_iter()
-                            .map(|label| div().h_4().child(label)),
-                    ),
+                    .children(text::weekdays().into_iter().map(|label| div().h_4().child(label))),
             )
             .child(
                 div()
                     .id("usage-heatmap")
                     .role(Role::Grid)
-                    .aria_label(format!("过去一年 token 用量热力图：{first} 至 {last}"))
-                    .aria_description("左右移动七天，上下移动一天，Home 和 End 跳转首尾日期。")
+                    .aria_label(text::usage_heatmap(first, last))
+                    .aria_description(text::heatmap_navigation())
                     .flex_1()
                     .min_w_0()
                     .overflow_x_scroll()
@@ -316,9 +322,10 @@ impl UsageView {
                 })
             })
             .unwrap_or(theme.muted);
-        let label = usage
-            .map(|usage| format!("{date}：{} tokens", number::compact(usage)))
-            .unwrap_or_else(|| format!("{date}：无记录"));
+        let label = text::day_usage(
+            date,
+            usage.map(compact_tokens).unwrap_or_else(|| text::no_record().into()),
+        );
         let selected = self.selected == date;
         div()
             .id(SharedString::from(format!("usage-day-{date}")))
@@ -345,22 +352,19 @@ impl UsageView {
         let total = self
             .days()
             .map(|days| days.values().fold(0u64, |total, tokens| total.saturating_add(*tokens)));
-        let value = total
-            .map(|total| format!("{} tokens", number::compact(total)))
-            .unwrap_or_else(|| "—".into());
-        let exact =
-            total.map(|total| format!("{total} tokens")).unwrap_or_else(|| "尚未读取".into());
+        let value = total.map(compact_tokens).unwrap_or_else(|| "—".into());
+        let exact = total.map(exact_tokens).unwrap_or_else(|| text::not_loaded().into());
         div()
             .flex()
             .flex_col()
             .gap_2()
             .child(
-                div().text_xs().text_color(cx.theme().muted_foreground).child("过去一年累计用量"),
+                div().text_xs().text_color(cx.theme().muted_foreground).child(text::yearly_total()),
             )
             .child(
                 div()
                     .id("usage-total")
-                    .aria_label(format!("过去一年累计用量：{exact}"))
+                    .aria_label(text::yearly_total_value(&exact))
                     .tooltip(move |window, cx| Tooltip::new(exact.clone()).build(window, cx))
                     .text_lg()
                     .font_weight(FontWeight::MEDIUM)
@@ -382,21 +386,21 @@ impl UsageView {
                 div()
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
-                    .child(format!("{} · 日明细", self.selected)),
+                    .child(text::daily_detail(self.selected)),
             )
             .child(match usage {
                 Some(tokens) => {
-                    let exact = format!("{tokens} tokens");
+                    let exact = exact_tokens(*tokens);
                     div()
                         .id("usage-day-total")
-                        .aria_label(format!("{}：{exact}", self.selected))
+                        .aria_label(text::day_usage(self.selected, &exact))
                         .tooltip(move |window, cx| Tooltip::new(exact.clone()).build(window, cx))
-                        .child(format!("{} tokens", number::compact(*tokens)))
+                        .child(compact_tokens(*tokens))
                         .into_any_element()
                 },
                 None => div()
                     .text_color(cx.theme().muted_foreground)
-                    .child(if self.data.is_some() { "无记录" } else { "尚未读取" })
+                    .child(if self.data.is_some() { text::no_record() } else { text::not_loaded() })
                     .into_any_element(),
             })
             .into_any_element()
@@ -408,42 +412,132 @@ impl Render for UsageView {
         let loading = matches!(self.state, LoadState::Loading);
         let first = self.first_day();
         let last = self.last_day();
-        div().id("usage-page").size_full().min_h_0().overflow_y_scroll()
-            .bg(cx.theme().background).text_color(cx.theme().foreground)
-            .child(div().w_full().max_w(rems(72.)).mx_auto().min_w_0().p_6().flex().flex_col().gap_6()
-                .child(div().flex().items_center().gap_3()
-                    .child(div().flex_1().min_w_0().text_sm().text_color(cx.theme().muted_foreground)
-                        .child(format!("过去一年 · {first} 至 {last}")))
-                    .child(Button::new("refresh-usage").ghost().small().label(if loading { "加载中…" } else { "刷新" })
-                        .icon(Icon::new(IconName::RefreshCw)).disabled(loading)
-                        .on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx)))))
-                .child(self.render_summary(cx))
-                .when(loading, |view| view.child(div().text_color(cx.theme().muted_foreground).child("正在读取本地用量记录…")))
-                .when_some(match &self.state { LoadState::Failed(error) => Some(error.clone()), _ => None }, |view, error| {
-                    view.child(div().flex().flex_col().gap_2()
-                        .child(div().text_color(cx.theme().danger).child(format!("无法读取用量：{error}")))
-                        .child(Button::new("retry-usage").small().outline().label("重试")
-                            .on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx)))))
-                })
-                .when(matches!(self.state, LoadState::Ready) && self.days().is_none_or(BTreeMap::is_empty), |view| {
-                    view.child(div().text_color(cx.theme().muted_foreground).child("过去一年暂无用量记录"))
-                })
-                .child(self.render_heatmap(cx))
-                .child(div().flex().flex_wrap().items_center().gap_2().text_xs().text_color(cx.theme().muted_foreground)
-                    .child("少").children([0.25, 0.45, 0.7, 1.].into_iter().map(|opacity| div().size_3().rounded_sm().bg(cx.theme().primary.opacity(opacity))))
-                    .child("多 · 按每日 token 用量分级；浅色格为无记录或零用量"))
-                .child(div().text_xs().text_color(cx.theme().muted_foreground).child("方向键：左右移动一周，上下移动一天；Home / End：首日 / 今日；Tab：切换按钮与热力图。"))
-                .child(self.render_detail(cx))
-                .child(div().text_xs().text_color(cx.theme().muted_foreground)
-                    .child("按本地时区汇总已记录用量；缺失记录不代表零用量。")))
+        div()
+            .id("usage-page")
+            .size_full()
+            .min_h_0()
+            .overflow_y_scroll()
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
+            .child(
+                div()
+                    .w_full()
+                    .max_w(rems(72.))
+                    .mx_auto()
+                    .min_w_0()
+                    .p_6()
+                    .flex()
+                    .flex_col()
+                    .gap_6()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_sm()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(text::past_year(first, last)),
+                            )
+                            .child(
+                                Button::new("refresh-usage")
+                                    .ghost()
+                                    .small()
+                                    .label(if loading { text::loading() } else { text::refresh() })
+                                    .icon(Icon::new(IconName::RefreshCw))
+                                    .disabled(loading)
+                                    .on_click(
+                                        cx.listener(|this, _, window, cx| this.refresh(window, cx)),
+                                    ),
+                            ),
+                    )
+                    .child(self.render_summary(cx))
+                    .when(loading, |view| {
+                        view.child(
+                            div()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(text::loading_usage()),
+                        )
+                    })
+                    .when_some(
+                        match &self.state {
+                            LoadState::Failed(error) => Some(error),
+                            _ => None,
+                        },
+                        |view, error| {
+                            view.child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .text_color(cx.theme().danger)
+                                            .child(text::usage_error(crate::error::details(error))),
+                                    )
+                                    .child(
+                                        Button::new("retry-usage")
+                                            .small()
+                                            .outline()
+                                            .label(text::retry())
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.refresh(window, cx)
+                                            })),
+                                    ),
+                            )
+                        },
+                    )
+                    .when(
+                        matches!(self.state, LoadState::Ready)
+                            && self.days().is_none_or(BTreeMap::is_empty),
+                        |view| {
+                            view.child(
+                                div()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(text::no_usage()),
+                            )
+                        },
+                    )
+                    .child(self.render_heatmap(cx))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(text::less())
+                            .children([0.25, 0.45, 0.7, 1.].into_iter().map(|opacity| {
+                                div().size_3().rounded_sm().bg(cx.theme().primary.opacity(opacity))
+                            }))
+                            .child(text::usage_scale()),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(text::usage_keyboard()),
+                    )
+                    .child(self.render_detail(cx))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(text::usage_timezone()),
+                    ),
+            )
     }
 }
 
 #[derive(Debug, Error)]
 enum LoadUsageError {
-    #[error("无法查询本地用量")]
+    #[error("{}", text::query_usage_failed())]
     Query { source: IpcError },
-    #[error("本地用量服务返回了无效日期")]
+    #[error("{}", text::invalid_usage_date())]
     InvalidDate { source: jiff::Error },
 }
 

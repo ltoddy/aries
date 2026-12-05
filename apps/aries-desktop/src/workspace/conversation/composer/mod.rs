@@ -10,6 +10,7 @@ use gpui_kit::*;
 use thiserror::Error;
 
 use crate::error::report;
+use crate::i18n::conversation as text;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::draft::{
     AttachmentError, Draft, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, PromptAttachment,
@@ -35,8 +36,9 @@ pub struct Composer {
 
 impl Composer {
     pub fn new(window: &mut Window, cx: &mut Context<SessionView>) -> Self {
-        let input =
-            cx.new(|cx| TextareaState::new(window, cx).placeholder("发送消息…").auto_grow(2, 6));
+        let input = cx.new(|cx| {
+            TextareaState::new(window, cx).placeholder(text::message_placeholder()).auto_grow(2, 6)
+        });
         Self {
             input,
             command_menu: SlashMenu::default(),

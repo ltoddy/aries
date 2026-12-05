@@ -6,6 +6,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::copy::copy_button;
+use crate::i18n::session as text;
 use crate::ipc::Ipc;
 use crate::workspace::SessionView;
 
@@ -126,10 +127,10 @@ impl SessionView {
         window.open_dialog(cx, move |dialog, _, cx| {
             let prompt = prompt.clone();
             dialog
-                .title("系统提示词")
+                .title(text::system_prompt())
                 .centered()
                 .width(cx.theme().font_size * 68.)
-                .button_props(DialogButtonProps::default().ok_text("关闭"))
+                .button_props(DialogButtonProps::default().ok_text(text::close()))
                 .content(move |content, window, cx| {
                     content.child(
                         div()
@@ -141,7 +142,7 @@ impl SessionView {
                             .child(div().flex().items_center().justify_end().child(copy_button(
                                 "system-prompt:copy",
                                 prompt.clone(),
-                                "复制系统提示词",
+                                text::copy_system_prompt(),
                             )))
                             .child(
                                 div()

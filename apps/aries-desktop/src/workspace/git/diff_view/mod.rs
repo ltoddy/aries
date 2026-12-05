@@ -16,6 +16,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::error::details;
+use crate::i18n::tools as text;
 use crate::workspace::SessionView;
 use crate::workspace::files::OpenFile;
 use crate::workspace::git::diff_operations::DiscardBackupEntry;
@@ -345,7 +346,7 @@ impl GitDiffView {
                                     this.model = None;
                                     this.current_block = None;
                                     this.tool_error =
-                                        Some(format!("部分操作不可用：{}", details(&error)));
+                                        Some(text::partial_unavailable(details(&error)));
                                 },
                             }
                             this.location = None;
@@ -486,7 +487,7 @@ impl GitDiffView {
         let task = cx.background_spawn(async move {
             let repository = git2::Repository::discover(&directory).map_err(|source| {
                 crate::workspace::git::error::RepositoryError::git(
-                    "discovering Git repository",
+                    text::discover_repo(),
                     &directory,
                     source,
                 )

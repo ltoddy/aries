@@ -1,16 +1,15 @@
 use aries_settings::{ModelConfig, Provider};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::radio::RadioGroup;
+use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use url::Url;
 
-static PROVIDERS: [(Provider, &str); 3] = [
-    (Provider::OpenAI, "OpenAI"),
-    (Provider::DeepSeek, "DeepSeek"),
-    (Provider::OpenAICompatible(String::new()), "OpenAI 兼容"),
-];
+use crate::i18n::settings as text;
+
+static PROVIDERS: [Provider; 3] =
+    [Provider::OpenAI, Provider::DeepSeek, Provider::OpenAICompatible(String::new())];
 
 pub struct ModelForm {
     provider: Provider,
@@ -45,11 +44,11 @@ impl ModelForm {
         [&self.model, &self.provider_name, &self.endpoint, &self.api_key]
     }
 
-    pub fn draft(&self, cx: &App) -> Result<ModelConfig, &'static str> {
+    pub fn draft(&self, cx: &App) -> Result<ModelConfig, text::Message> {
         let model = self.model.read(cx).value();
         let model = model.trim();
         if model.is_empty() {
-            return Err("请输入模型名称。");
+            return Err(text::model_required);
         }
         let provider = match self.provider {
             Provider::OpenAI => Provider::OpenAI,
@@ -58,31 +57,31 @@ impl ModelForm {
                 let name = self.provider_name.read(cx).value();
                 let name = name.trim();
                 if name.is_empty() {
-                    return Err("请输入提供商名称。");
+                    return Err(text::provider_required);
                 }
                 Provider::OpenAICompatible(name.to_owned())
             },
         };
         let endpoint = self.endpoint.read(cx).value();
         let endpoint = match endpoint.trim() {
-            "" => self.default_endpoint().ok_or("请输入提供商的 HTTP 或 HTTPS 服务地址。")?,
+            "" => self.default_endpoint().ok_or(text::endpoint_required as text::Message)?,
             endpoint => endpoint,
         };
         if !Url::parse(endpoint)
             .is_ok_and(|url| matches!(url.scheme(), "https" | "http") && url.has_host())
         {
-            return Err("请输入有效的 HTTP 或 HTTPS 服务地址。");
+            return Err(text::invalid_endpoint);
         }
         let api_key = self.api_key.read(cx).unmask_value();
         let api_key = api_key.trim();
         if api_key.is_empty() {
-            return Err("请输入 API 密钥。");
+            return Err(text::key_required);
         }
         Ok(ModelConfig::new(provider, model, api_key, endpoint))
     }
 
     pub fn set_provider(&mut self, ix: usize, window: &mut Window, cx: &mut App) {
-        let Some((provider, _)) = PROVIDERS.get(ix) else { return };
+        let Some(provider) = PROVIDERS.get(ix) else { return };
         if &self.provider == provider {
             return;
         }
@@ -101,15 +100,21 @@ impl ModelForm {
         cx: &App,
         on_provider: impl Fn(&usize, &mut Window, &mut App) + 'static,
     ) -> Div {
-        let selected = PROVIDERS.iter().position(|(provider, _)| provider == &self.provider);
+        let selected = PROVIDERS.iter().position(|provider| provider == &self.provider);
         let providers = RadioGroup::horizontal(("model-form-providers", self.model.entity_id()))
-            .children(PROVIDERS.iter().map(|(_, label)| *label))
+            .children(PROVIDERS.iter().map(|provider| match provider {
+                Provider::OpenAI => Radio::new("OpenAI").label("OpenAI"),
+                Provider::DeepSeek => Radio::new("DeepSeek").label("DeepSeek"),
+                Provider::OpenAICompatible(_) => {
+                    Radio::new("provider-compatible").label(text::compatible_provider())
+                },
+            }))
             .selected_index(selected)
             .disabled(disabled)
             .on_change(on_provider);
         let endpoint_hint = match self.default_endpoint() {
-            Some(url) => format!("留空时使用 {url}"),
-            None => "请输入该提供商的 HTTP 或 HTTPS 服务地址。".to_owned(),
+            Some(url) => text::default_endpoint(url),
+            None => text::endpoint_required().to_owned(),
         };
         let input = |label: &'static str, state: &Entity<InputState>| {
             Input::new(state).aria_label(label).disabled(disabled)
@@ -118,18 +123,32 @@ impl ModelForm {
             .flex()
             .flex_col()
             .gap_4()
-            .child(Self::field("模型提供商", providers))
-            .child(Self::field("模型名称", input("模型名称", &self.model)))
+            .child(Self::field(text::model_provider(), providers))
+            .child(Self::field(text::model_name(), input(text::model_name(), &self.model)))
             .when(matches!(self.provider, Provider::OpenAICompatible(_)), |form| {
-                form.child(Self::field("提供商名称", input("提供商名称", &self.provider_name)))
+                form.child(Self::field(
+                    text::provider_name(),
+                    input(text::provider_name(), &self.provider_name),
+                ))
             })
             .child(Self::field(
-                "服务地址",
-                div().flex().flex_col().gap_1().child(input("服务地址", &self.endpoint)).child(
-                    div().text_sm().text_color(cx.theme().muted_foreground).child(endpoint_hint),
-                ),
+                text::endpoint(),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(input(text::endpoint(), &self.endpoint))
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(endpoint_hint),
+                    ),
             ))
-            .child(Self::field("API 密钥", input("API 密钥", &self.api_key).mask_toggle()))
+            .child(Self::field(
+                text::api_key(),
+                input(text::api_key(), &self.api_key).mask_toggle(),
+            ))
     }
 
     fn default_endpoint(&self) -> Option<&'static str> {

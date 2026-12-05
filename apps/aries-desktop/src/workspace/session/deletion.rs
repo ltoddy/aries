@@ -3,6 +3,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::session as text;
 use crate::workspace::SessionView;
 use crate::workspace::settings::palette::Palette;
 
@@ -37,7 +38,7 @@ pub fn render_session_delete_popup(
                         Button::new(SharedString::from(format!(
                             "confirm-session-deletion:{anchor}"
                         )))
-                        .label("删除")
+                        .label(text::delete())
                         .danger()
                         .small()
                         .on_click(cx.listener(|this, _, _, cx| this.confirm_session_deletion(cx))),
@@ -46,7 +47,7 @@ pub fn render_session_delete_popup(
                         Button::new(SharedString::from(format!(
                             "cancel-session-deletion:{anchor}"
                         )))
-                        .label("取消")
+                        .label(text::cancel())
                         .small()
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.cancel_session_deletion(cx);

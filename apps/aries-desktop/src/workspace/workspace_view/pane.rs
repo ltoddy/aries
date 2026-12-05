@@ -3,6 +3,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Selectable, Sizable};
 use gpui_kit::*;
 
+use crate::i18n::workspace as text;
 use crate::workspace::workspace_view::WorkspaceView;
 use crate::{ShowFilesSidebar, ShowGitSidebar, ShowSessionsSidebar};
 
@@ -43,9 +44,9 @@ impl Pane {
 
     fn title(self) -> &'static str {
         match self {
-            Self::Sessions => "会话",
-            Self::Files => "文件",
-            Self::Git => "变更",
+            Self::Sessions => text::sessions(),
+            Self::Files => text::files(),
+            Self::Git => text::changes(),
         }
     }
 
@@ -118,9 +119,9 @@ impl Pane {
 
     fn tooltip(self) -> &'static str {
         match self {
-            Self::Sessions => "显示会话列表",
-            Self::Files => "显示文件树",
-            Self::Git => "显示 Git 变更",
+            Self::Sessions => text::show_sessions(),
+            Self::Files => text::show_files(),
+            Self::Git => text::show_changes(),
         }
     }
 }

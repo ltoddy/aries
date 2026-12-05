@@ -7,7 +7,7 @@ use agent_client_protocol::v1::schema::{
     ToolCallId,
 };
 
-use crate::workspace::conversation::model::display::UpdateDisplay;
+use crate::i18n::conversation as text;
 use crate::workspace::conversation::model::subagent::SubagentState;
 use crate::workspace::conversation::model::tool_call::ToolCallState;
 
@@ -22,7 +22,6 @@ pub enum Role {
 #[derive(Clone, Debug)]
 pub struct Message {
     role: Role,
-    title: String,
     text: String,
     updates: Vec<SessionNotification>,
     compaction: Option<CompactionUpdate>,
@@ -50,24 +49,13 @@ impl Message {
                 )
             })
             .collect();
-        Self {
-            role: Role::User,
-            title: "你".into(),
-            text,
-            updates,
-            compaction: None,
-            tool_call: None,
-            subagent: None,
-        }
+        Self { role: Role::User, text, updates, compaction: None, tool_call: None, subagent: None }
     }
     pub fn tool_call(&self) -> Option<&ToolCallState> {
         self.tool_call.as_ref()
     }
     pub fn role(&self) -> Role {
         self.role
-    }
-    pub fn title(&self) -> &str {
-        &self.title
     }
     pub fn text(&self) -> &str {
         &self.text
@@ -235,7 +223,7 @@ impl Conversation {
             return Some(self.receive_compaction(notification));
         }
         let chunk = streamed_content(&notification.update);
-        if let Some((role, title, chunk)) = chunk
+        if let Some((role, chunk)) = chunk
             && (role == Role::User || matches!(chunk.content, ContentBlock::Text(_)))
         {
             let text = match &chunk.content {
@@ -248,7 +236,7 @@ impl Conversation {
                 && self.messages[index].updates.last().is_some_and(|previous| {
                     previous.session_id == notification.session_id
                         && streamed_content(&previous.update)
-                            .is_some_and(|(_, _, previous)| previous.message_id == chunk.message_id)
+                            .is_some_and(|(_, previous)| previous.message_id == chunk.message_id)
                 })
             {
                 self.messages[index].text.push_str(text);
@@ -261,7 +249,6 @@ impl Conversation {
             }
             self.messages.push(Message {
                 role,
-                title: title.into(),
                 text: text.into(),
                 updates: vec![notification],
                 compaction: None,
@@ -270,11 +257,9 @@ impl Conversation {
             });
         } else {
             self.end_segment();
-            let (title, text) = UpdateDisplay::from(&notification.update).into_parts();
             self.messages.push(Message {
                 role: Role::Event,
-                title,
-                text,
+                text: String::new(),
                 updates: vec![notification],
                 compaction: None,
                 tool_call: None,
@@ -292,7 +277,6 @@ impl Conversation {
         let index = self.messages.len();
         self.messages.push(Message {
             role: Role::Event,
-            title: "子 Agent".into(),
             text: String::new(),
             updates: Vec::new(),
             compaction: None,
@@ -376,7 +360,6 @@ impl Conversation {
         let message = &mut self.messages[index];
         let subagent = message.subagent.as_mut()?;
         subagent.update_metadata(update);
-        message.title = subagent.title().unwrap_or("子 Agent").into();
         message.text = subagent.description().unwrap_or_default().into();
         Some(index)
     }
@@ -395,7 +378,6 @@ impl Conversation {
                 let index = self.messages.len();
                 self.messages.push(Message {
                     role: Role::Event,
-                    title: String::new(),
                     text: String::new(),
                     updates: Vec::new(),
                     compaction: None,
@@ -414,7 +396,6 @@ impl Conversation {
             SessionUpdate::ToolCallUpdate(update) => tool.update(update.fields.clone()),
             _ => unreachable!(),
         }
-        message.title = tool.title().into();
         message.updates.clear();
         message.updates.push(notification);
         index
@@ -439,7 +420,6 @@ impl Conversation {
             .unwrap_or_else(|| {
                 self.messages.push(Message {
                     role: Role::Event,
-                    title: String::new(),
                     text: String::new(),
                     updates: Vec::new(),
                     compaction: None,
@@ -474,7 +454,6 @@ impl Conversation {
             },
             _ => unreachable!(),
         }
-        (message.title, message.text) = UpdateDisplay::from(&*state).into_parts();
         message.updates.push(notification);
         index
     }
@@ -502,9 +481,12 @@ impl Conversation {
         self.session_title = title;
     }
 
-    pub fn title(&self) -> String {
-        if let Some(title) = self.session_title.as_deref().filter(|title| !title.trim().is_empty())
-        {
+    pub fn title(&self) -> Option<&str> {
+        self.session_title.as_deref()
+    }
+
+    pub fn display_title(&self) -> String {
+        if let Some(title) = self.title().filter(|title| !title.trim().is_empty()) {
             return title.to_owned();
         }
         self.messages
@@ -518,15 +500,15 @@ impl Conversation {
                 }
                 title
             })
-            .unwrap_or_else(|| "新对话".into())
+            .unwrap_or_else(|| text::new_conversation().into())
     }
 }
 
-fn streamed_content(update: &SessionUpdate) -> Option<(Role, &'static str, &ContentChunk)> {
+fn streamed_content(update: &SessionUpdate) -> Option<(Role, &ContentChunk)> {
     match update {
-        SessionUpdate::AgentMessageChunk(chunk) => Some((Role::Assistant, "", chunk)),
-        SessionUpdate::AgentThoughtChunk(chunk) => Some((Role::Thought, "思考", chunk)),
-        SessionUpdate::UserMessageChunk(chunk) => Some((Role::User, "用户消息", chunk)),
+        SessionUpdate::AgentMessageChunk(chunk) => Some((Role::Assistant, chunk)),
+        SessionUpdate::AgentThoughtChunk(chunk) => Some((Role::Thought, chunk)),
+        SessionUpdate::UserMessageChunk(chunk) => Some((Role::User, chunk)),
         _ => None,
     }
 }

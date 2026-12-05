@@ -295,7 +295,7 @@ impl WorkspaceView {
             .enumerate()
             .map(|(ix, terminal)| self.render_terminal_tab(terminal, ix, cx))
             .collect();
-        let zoom_label = if self.terminal_zoomed { "还原" } else { "满屏" };
+        let zoom_label = if self.terminal_zoomed { text::restore() } else { text::maximize() };
         let tab_bar = cx.theme().tab_bar;
         let border = cx.theme().border;
         let muted = cx.theme().muted_foreground;
@@ -309,7 +309,7 @@ impl WorkspaceView {
             .border_b_1()
             .border_color(border)
             .bg(tab_bar)
-            .child(div().flex_shrink_0().px_1().text_color(muted).child("终端"))
+            .child(div().flex_shrink_0().px_1().text_color(muted).child(text::terminal()))
             .child(
                 div()
                     .id("terminal-tab-scroll")
@@ -328,8 +328,8 @@ impl WorkspaceView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(IconName::Plus))
-                    .accessibility_label("新建终端")
-                    .tooltip_with_action("新建终端", &NewTerminal, None)
+                    .accessibility_label(text::new_terminal())
+                    .tooltip_with_action(text::new_terminal(), &NewTerminal, None)
                     .on_click(cx.listener(|this, _, window, cx| this.new_terminal(window, cx))),
             )
             .child(
@@ -338,9 +338,9 @@ impl WorkspaceView {
                     .ghost()
                     .label(zoom_label)
                     .accessibility_label(if self.terminal_zoomed {
-                        "还原终端面板"
+                        text::restore_terminal()
                     } else {
-                        "终端铺满工作区"
+                        text::maximize_terminal()
                     })
                     .on_click(
                         cx.listener(|this, _, window, cx| this.toggle_terminal_zoom(window, cx)),
@@ -350,8 +350,8 @@ impl WorkspaceView {
                 Button::new("hide-terminal")
                     .small()
                     .ghost()
-                    .label("隐藏")
-                    .tooltip_with_action("隐藏终端", &ToggleTerminal, None)
+                    .label(text::hide())
+                    .tooltip_with_action(text::hide_terminal(), &ToggleTerminal, None)
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_terminal(window, cx))),
             )
             .into_any_element()
@@ -367,8 +367,8 @@ impl WorkspaceView {
         let directory = terminal.read(cx).directory();
         let title = self.terminal_title(directory, ix, cx);
         let directory = directory.display().to_string();
-        let tab_label = format!("切换到终端 {title} · {directory}");
-        let close_label = format!("关闭终端 {title}");
+        let tab_label = text::switch_terminal(&title, &directory);
+        let close_label = text::close_terminal_named(&title);
         ClosableTab::terminal(id, self.active_terminal == Some(id), cx)
             .render(
                 |button, label| {
@@ -382,7 +382,7 @@ impl WorkspaceView {
                 },
                 |button| {
                     button
-                        .tooltip_with_action("关闭终端", &CloseTerminal, None)
+                        .tooltip_with_action(text::close_terminal(), &CloseTerminal, None)
                         .accessibility_label(close_label)
                 },
                 cx.listener(move |this, _, window, cx| this.close_terminal(id, window, cx)),

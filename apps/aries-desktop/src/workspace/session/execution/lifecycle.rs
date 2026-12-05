@@ -58,7 +58,7 @@ impl Execution {
                     let _ = view.update_in(cx, |this, window, cx| {
                         if !this.execution().is_disconnected() {
                             this.apply_event(
-                                Event::Disconnected("Agent 连接已结束，请新建对话".into()),
+                                Event::Disconnected(text::agent_disconnected().into()),
                                 window,
                                 cx,
                             );
@@ -68,13 +68,10 @@ impl Execution {
                 self.bridge = Some(bridge);
             },
             Err(error) => {
-                crate::error::report("无法启动 Agent", &error, window, cx);
+                crate::error::report(text::agent_start_failed(), &error, window, cx);
                 self.apply_event(
                     ui,
-                    Event::Disconnected(format!(
-                        "无法启动 Agent：{}",
-                        crate::error::details(&error)
-                    )),
+                    Event::Disconnected(text::agent_start_error(crate::error::details(&error))),
                     window,
                     cx,
                 );
@@ -105,7 +102,7 @@ impl Execution {
             .as_ref()
             .is_some_and(|bridge| bridge.send(Command::LoadSession(Box::new(request))).is_ok())
         {
-            self.conversation.finish(Some("无法发送加载请求，请重新连接后重试。".into()));
+            self.conversation.finish(Some(text::load_unavailable().into()));
             cx.notify();
             return;
         }
@@ -160,9 +157,8 @@ impl Execution {
                 ui.timeline.list().scroll_to_end();
             },
             Err(error) => {
-                self.conversation
-                    .finish(Some(format!("无法加载会话：{}", crate::error::details(&error))));
-                crate::error::report("无法加载会话", &error, window, cx);
+                self.conversation.finish(Some(text::load_error(crate::error::details(&error))));
+                crate::error::report(text::load_failed(), &error, window, cx);
             },
         }
         if ui.sidebar.list_mut().take_refresh_request() {
@@ -194,7 +190,7 @@ impl Execution {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("选择新会话的项目目录".into()),
+            prompt: Some(text::select_project().into()),
         });
         cx.spawn_in(window, async move |view, cx| {
             let result: Result<Option<PathBuf>, SelectDirectoryError> = async {
@@ -230,7 +226,7 @@ impl Execution {
                     },
                     Ok(None) => {},
                     Err(error) => {
-                        crate::error::report("无法选择项目目录", &error, window, cx);
+                        crate::error::report(text::select_project_failed(), &error, window, cx);
                     },
                 }
                 cx.notify();
@@ -271,7 +267,7 @@ impl Execution {
                         }
                     },
                     Err(error) => {
-                        crate::error::report("无法在项目目录新建会话", &error, window, cx);
+                        crate::error::report(text::create_in_project_failed(), &error, window, cx);
                     },
                 }
                 cx.notify();
@@ -316,7 +312,7 @@ impl Execution {
         {
             self.apply_event(
                 ui,
-                Event::Disconnected("无法创建会话，请重新连接后重试。".into()),
+                Event::Disconnected(text::creation_unavailable().into()),
                 window,
                 cx,
             );
@@ -341,9 +337,7 @@ impl Execution {
         if !self.bridge.as_ref().is_some_and(|bridge| {
             bridge.send(Command::ListSessions(ui.sidebar.list().archive_filter())).is_ok()
         }) {
-            ui.sidebar
-                .list_mut()
-                .fail_refresh("无法获取会话列表，请新建对话重新连接 Aries。".into());
+            ui.sidebar.list_mut().fail_refresh(text::list_unavailable().into());
         }
         cx.notify();
     }

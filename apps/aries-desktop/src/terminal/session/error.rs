@@ -6,7 +6,7 @@ use crate::terminal::session::*;
 pub enum StartError {
     #[error(transparent)]
     InvalidDimensions(#[from] InvalidDimensions),
-    #[error("启动终端工作线程失败：{source}")]
+    #[error("{}", text::worker_spawn(source))]
     WorkerSpawn { source: std::io::Error },
 }
 
@@ -18,13 +18,13 @@ impl StartError {
 
 #[derive(Debug, Error)]
 pub enum WriteError {
-    #[error("终端输入不能超过 64 KiB（当前为 {size} 字节）")]
+    #[error("{}", text::terminal_input_limit(size))]
     TooLarge { size: usize },
-    #[error("终端未运行")]
+    #[error("{}", text::terminal_not_running())]
     NotRunning,
-    #[error("终端输入队列已满，请稍后重试")]
+    #[error("{}", text::input_queue_full())]
     QueueFull,
-    #[error("终端输入队列已关闭，请重启 shell")]
+    #[error("{}", text::input_queue_closed())]
     QueueClosed,
     #[error(transparent)]
     Lock(#[from] LockError),
@@ -49,7 +49,7 @@ impl WriteError {
 pub enum ResizeError {
     #[error(transparent)]
     InvalidDimensions(#[from] InvalidDimensions),
-    #[error("终端尺寸调整队列已关闭，请重启 shell")]
+    #[error("{}", text::resize_queue_closed())]
     QueueClosed,
 }
 
@@ -62,67 +62,67 @@ impl ResizeError {
 #[derive(Debug, Error)]
 pub enum WorkerError {
     #[cfg(not(unix))]
-    #[error("terminal PTY worker currently requires Unix")]
+    #[error("{}", text::unix_required())]
     UnsupportedPlatform,
     #[cfg(unix)]
-    #[error("terminal directory is not a directory: {path}", path = .0.display())]
+    #[error("{}", text::not_directory(.0.display()))]
     NotDirectory(PathBuf),
     #[cfg(unix)]
-    #[error("PTY has no file descriptor")]
+    #[error("{}", text::no_pty_fd())]
     MissingFileDescriptor,
     #[cfg(unix)]
-    #[error("shell has no process identifier")]
+    #[error("{}", text::no_shell_pid())]
     MissingProcessId,
     #[cfg(unix)]
-    #[error("terminal response queue overflow")]
+    #[error("{}", text::response_overflow())]
     ResponseQueueOverflow,
     #[cfg(unix)]
-    #[error("PTY write returned zero")]
+    #[error("{}", text::pty_write_zero())]
     WriteZero,
     #[error(transparent)]
     Lock(#[from] LockError),
     #[cfg(unix)]
-    #[error("terminal listener lock poisoned")]
+    #[error("{}", text::listener_lock())]
     ListenerLockPoisoned,
     #[cfg(unix)]
-    #[error("resolving terminal directory {path}: {source}", path = .path.display())]
+    #[error("{}", text::terminal_directory(path.display(), source))]
     ResolveDirectory { path: PathBuf, source: std::io::Error },
     #[cfg(unix)]
-    #[error("opening PTY: {source}")]
+    #[error("{}", text::open_pty(source))]
     OpenPty { source: Box<dyn std::error::Error + Send + Sync> },
     #[cfg(unix)]
-    #[error("cloning PTY reader: {source}")]
+    #[error("{}", text::clone_pty_reader(source))]
     CloneReader { source: Box<dyn std::error::Error + Send + Sync> },
     #[cfg(unix)]
-    #[error("taking PTY writer: {source}")]
+    #[error("{}", text::take_pty_writer(source))]
     TakeWriter { source: Box<dyn std::error::Error + Send + Sync> },
     #[cfg(unix)]
-    #[error("setting PTY nonblocking mode: {source}")]
+    #[error("{}", text::pty_nonblocking(source))]
     Nonblocking { source: std::io::Error },
     #[cfg(unix)]
-    #[error("starting shell {shell} in {directory}: {source}", shell = .shell.display(), directory = .directory.display())]
+    #[error("{}", text::spawn_shell(shell.display(), directory.display(), source))]
     SpawnShell {
         shell: PathBuf,
         directory: PathBuf,
         source: Box<dyn std::error::Error + Send + Sync>,
     },
     #[cfg(unix)]
-    #[error("waiting for shell without process identifier: {source}")]
+    #[error("{}", text::wait_without_pid(source))]
     WaitWithoutProcessId { source: std::io::Error },
     #[cfg(unix)]
-    #[error("resizing PTY: {source}")]
+    #[error("{}", text::resize_pty(source))]
     ResizePty { source: Box<dyn std::error::Error + Send + Sync> },
     #[cfg(unix)]
-    #[error("writing PTY input: {source}")]
+    #[error("{}", text::pty_input(source))]
     WriteInput { source: std::io::Error },
     #[cfg(unix)]
-    #[error("reading PTY output: {source}")]
+    #[error("{}", text::pty_output(source))]
     ReadOutput { source: std::io::Error },
     #[cfg(unix)]
-    #[error("checking shell exit status: {source}")]
+    #[error("{}", text::shell_exit_status(source))]
     CheckExit { source: std::io::Error },
     #[cfg(unix)]
-    #[error("waiting for shell: {source}")]
+    #[error("{}", text::wait_shell(source))]
     WaitShell { source: std::io::Error },
 }
 

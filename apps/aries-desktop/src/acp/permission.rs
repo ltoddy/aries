@@ -1,16 +1,18 @@
 use agent_client_protocol::v1::schema::{PermissionOption, PermissionOptionId};
 use tokio::sync::oneshot;
 
+use crate::i18n::session as text;
+
 #[derive(Debug)]
 pub struct Permission {
-    title: String,
+    title: Option<String>,
     options: Vec<PermissionOption>,
     response: oneshot::Sender<Option<PermissionOptionId>>,
 }
 
 impl Permission {
     pub fn new(
-        title: String,
+        title: Option<String>,
         options: Vec<PermissionOption>,
         response: oneshot::Sender<Option<PermissionOptionId>>,
     ) -> Self {
@@ -18,7 +20,7 @@ impl Permission {
     }
 
     pub fn title(&self) -> &str {
-        &self.title
+        self.title.as_deref().unwrap_or(text::permission_request())
     }
 
     pub fn options(&self) -> &[PermissionOption] {
