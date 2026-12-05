@@ -537,7 +537,7 @@ dependencies = [
  "ferris-says",
  "futures",
  "itertools 0.15.0",
- "jiff 0.2.46",
+ "jiff 1.1.0",
  "mimalloc",
  "nanoid",
  "rig",
@@ -579,7 +579,7 @@ dependencies = [
  "hf-hub",
  "ignore",
  "image",
- "jiff 0.2.46",
+ "jiff 1.1.0",
  "libc",
  "notify",
  "objc2 0.6.5",
@@ -652,7 +652,7 @@ dependencies = [
  "aries-persistence",
  "aries-proto",
  "itertools 0.15.0",
- "jiff 0.2.46",
+ "jiff 1.1.0",
  "thiserror 2.0.21",
  "toasty",
  "tokio",
@@ -667,7 +667,7 @@ name = "aries-logger"
 version = "0.1.0"
 dependencies = [
  "colored",
- "jiff 0.2.46",
+ "jiff 1.1.0",
  "parking_lot 0.13.0",
  "tracing",
  "tracing-appender",
@@ -678,7 +678,7 @@ dependencies = [
 name = "aries-persistence"
 version = "0.1.0"
 dependencies = [
- "jiff 0.2.46",
+ "jiff 1.1.0",
  "toasty",
  "toasty-driver-sqlite",
  "tokio",
@@ -720,7 +720,7 @@ dependencies = [
  "http",
  "ignore",
  "itertools 0.15.0",
- "jiff 0.2.46",
+ "jiff 1.1.0",
  "nanoid",
  "parking_lot 0.13.0",
  "regex-lite",
