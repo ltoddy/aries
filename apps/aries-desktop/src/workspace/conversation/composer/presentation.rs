@@ -8,9 +8,9 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::i18n::conversation as text;
-use crate::workspace::conversation::ClickHandler;
+use crate::workspace::conversation::{ClickHandler, chat_column};
 use crate::workspace::settings::palette::Palette;
-use crate::workspace::settings::{SendKey, typography};
+use crate::workspace::settings::{ChatWidth, SendKey, typography};
 
 pub struct ComposerLayout {
     input: Div,
@@ -34,7 +34,14 @@ impl ComposerLayout {
         self
     }
 
-    pub fn render(self, mode: SendMode, send_key: SendKey, p: Palette, window: &Window) -> Div {
+    pub fn render(
+        self,
+        mode: SendMode,
+        send_key: SendKey,
+        width: ChatWidth,
+        p: Palette,
+        window: &Window,
+    ) -> Div {
         let rem = window.rem_size();
         let input_height =
             rem * (6. * 1.25 + 1. + 0.25 + 2. * 1.5 + 0.5) + Size::Medium.input_py() * 2. + px(2.);
@@ -44,10 +51,7 @@ impl ComposerLayout {
         let footer_height = (rem * 3.).min(remaining_height * 0.4);
         let auxiliary_height = remaining_height - footer_height;
         div().flex_shrink_0().min_w_0().pl_8().pr_3().pt_1().pb_2().child(
-            div()
-                .w_full()
-                .max_w(rems(60.))
-                .mx_auto()
+            chat_column(width)
                 .flex()
                 .flex_col()
                 .gap_1()
