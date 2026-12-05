@@ -24,7 +24,9 @@ use crate::workspace::settings::preferences::{
 };
 use crate::workspace::settings::typography::{BASE_FONT_SIZE, CODE_FONT_SIZE};
 use crate::workspace::settings::ui::render_shortcuts;
-use crate::workspace::settings::{Appearance, LoadedPreferences, Preferences, SendKey, palette};
+use crate::workspace::settings::{
+    Appearance, ChatWidth, LoadedPreferences, Preferences, SendKey, palette,
+};
 use crate::workspace::{UserAvatar, WorkspaceView};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -209,6 +211,14 @@ impl SettingsState {
         self.save_settings(cx);
         let _ = self.host.update(cx, |host, cx| host.remeasure_timelines(cx));
         cx.notify();
+    }
+
+    pub fn set_chat_width(&mut self, width: ChatWidth, cx: &mut Context<Self>) {
+        if self.settings.chat_width() != width {
+            self.settings.set_chat_width(width);
+            let _ = self.host.update(cx, |host, cx| host.remeasure_timelines(cx));
+            self.save_settings(cx);
+        }
     }
 
     pub fn set_send_key(&mut self, send_key: SendKey, cx: &mut Context<Self>) {

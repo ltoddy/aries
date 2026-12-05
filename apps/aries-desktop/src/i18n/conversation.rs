@@ -1,4 +1,9 @@
 messages! {
+    chat_width: ("会话宽度", "Chat width"),
+    width: ("宽度", "Width"),
+    comfortable: ("舒适", "Comfortable"),
+    wide: ("宽", "Wide"),
+    full_width: ("全宽", "Full width"),
     message: ("消息", "Message"),
     message_placeholder: ("发送消息…", "Write a message…"),
     send: ("发送", "Send"),

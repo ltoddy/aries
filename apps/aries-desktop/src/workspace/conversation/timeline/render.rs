@@ -1,15 +1,18 @@
 use gpui_kit::IntoElement;
 
 use crate::i18n::conversation as text;
+use crate::workspace::conversation::chat_column;
 use crate::workspace::conversation::timeline::turn_summary::TurnSummary;
 use crate::workspace::conversation::timeline::turns::{Slot, TurnLayout};
 use crate::workspace::conversation::timeline::*;
+use crate::workspace::settings::ChatWidth;
 
 impl Timeline {
     pub fn render_timeline(
         &mut self,
         conversation: &Conversation,
         loading: bool,
+        width: ChatWidth,
         p: Palette,
         cx: &mut Context<SessionView>,
     ) -> AnyElement {
@@ -43,11 +46,11 @@ impl Timeline {
                     list(timeline, move |index, _, cx| {
                         view.update(cx, |this, cx| {
                             this.with_timeline(|timeline, conversation, session_id| {
-                                let gap = match conversation.messages().get(index).map(|m| m.role())
-                                {
-                                    Some(Role::User) => rems(0.75),
-                                    _ => rems(0.375),
-                                };
+                                let is_user = conversation
+                                    .messages()
+                                    .get(index)
+                                    .is_some_and(|message| message.role() == Role::User);
+                                let gap = if is_user { rems(1.) } else { rems(0.375) };
                                 let slot = layout.slot(index);
                                 let turn = match slot {
                                     Slot::Summary(turn) | Slot::Work(turn) => Some(turn),
@@ -59,7 +62,7 @@ impl Timeline {
                                 if matches!(slot, Slot::Work(_)) && !expanded {
                                     return div().into_any_element();
                                 }
-                                let mut column = div().w_full().min_w_0().flex().flex_col().gap_1();
+                                let mut column = chat_column(width).flex().flex_col().gap_1();
                                 if let Slot::Summary(turn) = slot
                                     && (!live || !expanded)
                                 {
@@ -104,8 +107,9 @@ impl Timeline {
                                 });
                                 div()
                                     .w_full()
+                                    .when(is_user && index > 0, |row| row.pt_1())
                                     .pb(gap)
-                                    .child(div().max_w(rems(60.)).mx_auto().child(column))
+                                    .child(column)
                                     .into_any_element()
                             })
                         })

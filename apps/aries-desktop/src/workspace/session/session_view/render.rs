@@ -48,13 +48,20 @@ impl SessionView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let width = self
+            .tab_host
+            .as_ref()
+            .and_then(WeakEntity::upgrade)
+            .map(|host| host.read(cx).preferences(cx).chat_width())
+            .unwrap_or_default();
         let timeline = self.timeline.render_timeline(
             self.execution.conversation(),
             self.execution.is_loading(),
+            width,
             p,
             cx,
         );
-        let composer = self.render_composer(p, window, cx);
+        let composer = self.render_composer(width, p, window, cx);
         div()
             .flex_1()
             .min_w_0()

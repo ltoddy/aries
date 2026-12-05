@@ -8,14 +8,20 @@ use crate::workspace::conversation::{
     CommandMenuAction, ComposerButtons, ComposerInput, ComposerLayout, PermissionPrompt, SendMode,
 };
 use crate::workspace::session::session_view::SessionView;
-use crate::workspace::settings::SendKey;
 use crate::workspace::settings::palette::Palette;
+use crate::workspace::settings::{ChatWidth, SendKey};
 
 #[cfg(target_os = "macos")]
 mod dictation;
 
 impl SessionView {
-    pub fn render_composer(&self, p: Palette, window: &Window, cx: &mut Context<Self>) -> Div {
+    pub fn render_composer(
+        &self,
+        width: ChatWidth,
+        p: Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let conversation = self.execution.conversation();
         let busy = conversation.is_busy();
         let stopping = self.execution.is_stopping();
@@ -128,6 +134,7 @@ impl SessionView {
         ComposerLayout::new(input, auxiliary).with_plan(plan).with_config(config).render(
             mode,
             self.send_key(cx),
+            width,
             p,
             window,
         )

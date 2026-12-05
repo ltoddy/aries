@@ -1,3 +1,7 @@
+use gpui_kit::component::menu::DropdownMenu;
+
+use crate::i18n::conversation as chat_text;
+use crate::workspace::settings::ChatWidth;
 use crate::workspace::workspace_view::closable_tab::ClosableTab;
 use crate::workspace::workspace_view::*;
 
@@ -140,7 +144,7 @@ impl WorkspaceView {
             })
             .collect();
         let target = group.id();
-        div()
+        let scroll = div()
             .id(("tab-scroll", target.as_usize()))
             .relative()
             .flex_1()
@@ -154,7 +158,47 @@ impl WorkspaceView {
             .on_drop(cx.listener(move |this, drag: &DragTab, window, cx| {
                 this.move_tab(drag, target, None, window, cx);
             }))
-            .children(tabs)
+            .children(tabs);
+        let session = group
+            .selected()
+            .and_then(|id| self.tab_index(id))
+            .and_then(|ix| self.tabs[ix].session());
+        if session.is_none() || self.terminal_zoomed {
+            return scroll.into_any_element();
+        }
+        div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(scroll)
+            .child(self.render_chat_width_menu(target))
+            .into_any_element()
+    }
+
+    fn render_chat_width_menu(&self, group: TabGroupId) -> AnyElement {
+        let settings = self.settings.clone();
+        Button::new(("chat-width", group.as_usize()))
+            .small()
+            .ghost()
+            .icon(IconName::Settings)
+            .tooltip(chat_text::chat_width())
+            .accessibility_label(chat_text::chat_width())
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, cx| {
+                let current = settings.read(cx).preferences().chat_width();
+                let mut menu = menu.label(chat_text::width());
+                for (width, label) in ChatWidth::options() {
+                    let settings = settings.clone();
+                    menu = menu.item(PopupMenuItem::new(label).checked(width == current).on_click(
+                        move |_, _, cx| {
+                            settings.update(cx, |settings, cx| settings.set_chat_width(width, cx));
+                        },
+                    ));
+                }
+                menu
+            })
             .into_any_element()
     }
 

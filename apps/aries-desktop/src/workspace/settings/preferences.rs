@@ -4,7 +4,7 @@ use std::{fs, io};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::i18n::{Language, settings as text};
+use crate::i18n::{Language, conversation, settings as text};
 use crate::workspace::settings::typography::BASE_FONT_SIZE;
 
 pub const PET_SIZE_DEFAULT: u32 = 100;
@@ -104,6 +104,25 @@ pub enum Appearance {
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ChatWidth {
+    Comfortable,
+    #[default]
+    Wide,
+    Full,
+}
+
+impl ChatWidth {
+    pub fn options() -> [(Self, &'static str); 3] {
+        [
+            (Self::Comfortable, conversation::comfortable()),
+            (Self::Wide, conversation::wide()),
+            (Self::Full, conversation::full_width()),
+        ]
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SendKey {
     #[default]
@@ -146,13 +165,19 @@ pub struct Preferences {
 #[serde(default)]
 struct AppearanceSettings {
     theme: Appearance,
+    chat_width: ChatWidth,
     font_family: Option<String>,
     font_size: f32,
 }
 
 impl Default for AppearanceSettings {
     fn default() -> Self {
-        Self { theme: Appearance::System, font_family: None, font_size: BASE_FONT_SIZE }
+        Self {
+            theme: Appearance::System,
+            chat_width: ChatWidth::default(),
+            font_family: None,
+            font_size: BASE_FONT_SIZE,
+        }
     }
 }
 
@@ -196,6 +221,14 @@ impl Preferences {
 
     pub fn set_appearance(&mut self, appearance: Appearance) {
         self.appearance.theme = appearance;
+    }
+
+    pub fn chat_width(&self) -> ChatWidth {
+        self.appearance.chat_width
+    }
+
+    pub fn set_chat_width(&mut self, width: ChatWidth) {
+        self.appearance.chat_width = width;
     }
 
     pub fn font_family(&self) -> Option<&str> {
