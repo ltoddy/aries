@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
-use std::time::Duration;
 
 use agent_client_protocol::v1::schema::{CompactionStatus, SessionId, SessionUpdate};
 use gpui_kit::assets::IconName;
@@ -22,6 +21,7 @@ use crate::workspace::conversation::subagent_message::SubagentMessage;
 use crate::workspace::conversation::text::transcript_markdown;
 use crate::workspace::conversation::thought_message::ThoughtMessage;
 use crate::workspace::conversation::timeline::turns::TurnLayout;
+use crate::workspace::conversation::timeline::user_anchors::UserAnchors;
 use crate::workspace::conversation::tool_content::ToolDiffs;
 use crate::workspace::conversation::tool_message::{MessageStatusIcon, ToolMessage};
 use crate::workspace::conversation::user_message::UserMessage;
@@ -43,6 +43,7 @@ fn user_message_target(
 
 pub struct Timeline {
     list: ListState,
+    user_anchors: Entity<UserAnchors>,
     markdown: HashMap<usize, Entity<TextViewState>>,
     event_displays: HashMap<usize, (String, String)>,
     language: Language,
@@ -62,11 +63,13 @@ impl Timeline {
         let list = ListState::new(0, ListAlignment::Bottom, px(600.));
         list.set_follow_mode(FollowMode::Tail);
         let view = cx.weak_entity();
+        let user_anchors = cx.new(|_| UserAnchors::new(view.clone(), list.clone()));
         list.set_scroll_handler(move |_, _, cx| {
             let _ = view.update(cx, |_, cx| cx.notify());
         });
         Self {
             list,
+            user_anchors,
             markdown: HashMap::new(),
             event_displays: HashMap::new(),
             language: Language::current(),
@@ -189,8 +192,10 @@ impl Timeline {
 
 mod items;
 mod render;
+mod system_audio;
 mod turn_summary;
 mod turns;
+mod user_anchors;
 
 impl Timeline {
     fn sync_live_turn(&mut self, conversation: &Conversation, layout: &TurnLayout) {

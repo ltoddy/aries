@@ -12,6 +12,8 @@
 	<string>aries-desktop</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.ltoddy.aries-desktop</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Aries Desktop analyzes audio playing on this Mac to show its spectrum on message markers. Audio isn’t saved or uploaded.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Aries Desktop uses the microphone to transcribe your voice into text on this Mac.</string>
 </dict>
