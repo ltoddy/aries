@@ -416,37 +416,6 @@ impl FileView {
         cx.open_url(url.as_str());
     }
 
-    pub fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let path: SharedString = self
-            .target
-            .as_ref()
-            .map(|target| target.path().display().to_string())
-            .unwrap_or_default()
-            .into();
-        div()
-            .flex()
-            .items_center()
-            .flex_shrink_0()
-            .gap_2()
-            .px_3()
-            .py_1()
-            .border_b_1()
-            .border_color(cx.theme().border)
-            .child(
-                div()
-                    .id("file-view-path")
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(path.clone())
-                    .tooltip(move |window, cx| {
-                        gpui_kit::component::tooltip::Tooltip::new(path.clone()).build(window, cx)
-                    }),
-            )
-    }
-
     pub fn render_content(&self, cx: &mut Context<Self>) -> AnyElement {
         match &self.state {
             FileLoadState::Text => Editor::new(&self.editor)
