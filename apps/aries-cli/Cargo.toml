@@ -24,7 +24,7 @@ aries-logger.workspace = true
 aries-persistence.workspace = true
 aries-runtime.workspace = true
 aries-settings.workspace = true
-clap = { version = "4.6", features = ["derive"] }
+clap = { version = "4.6", default-features = false, features = ["derive", "std"] }
 colored.workspace = true
 dialoguer = { version = "0.12", default-features = false }
 ferris-says = "0.3"
