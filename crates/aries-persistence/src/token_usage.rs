@@ -43,7 +43,7 @@ impl TokenUsage {
             self.cwd.clone(),
             self.provider.clone(),
             self.model.clone(),
-            self.created_at.to_zoned(TimeZone::system()).date(),
+            self.created_at.to_zoned_datetime(TimeZone::system()).date(),
         )
     }
 }

@@ -11,7 +11,7 @@ impl AriesServiceImpl {
         _request: Request<GetTodayTokenUsageRequest>,
     ) -> Result<Response<GetTodayTokenUsageResponse>, Status> {
         let timezone = TimeZone::system();
-        let now = Timestamp::now().to_zoned(timezone);
+        let now = Timestamp::now().to_zoned_datetime(timezone);
 
         let low = now
             .start_of_day()

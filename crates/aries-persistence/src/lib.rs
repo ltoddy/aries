@@ -8,7 +8,7 @@ mod tool_call;
 
 use std::path::Path;
 
-use jiff::{Span, Timestamp, Zoned};
+use jiff::{Span, Timestamp, ZonedDateTime};
 
 pub use crate::session::{Session, SessionRepository};
 pub use crate::subagent::{Subagent, SubagentRepository};
@@ -32,7 +32,7 @@ pub async fn migrate(db: &mut toasty::Db) -> toasty::Result<()> {
 }
 
 pub async fn gc(db: toasty::Db) {
-    let now = Zoned::now();
+    let now = ZonedDateTime::now();
     let month_ago = now.saturating_sub(Span::new().days(30));
 
     let mut session_repo = SessionRepository::new(db.clone());
