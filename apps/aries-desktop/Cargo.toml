@@ -75,7 +75,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["N
 rustfft = "6.4"
 sha2 = "0.11"
 transcribe-cpp = { version = "=0.4.1", default-features = false, features = ["metal"] }
-transcribe-cpp-sys = { version = "=0.4.1", default-features = false }
+transcribe-cpp-sys = { version = "=0.4.2", default-features = false }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSPanel", "NSResponder", "NSView", "NSWindow", "std"] }
 
