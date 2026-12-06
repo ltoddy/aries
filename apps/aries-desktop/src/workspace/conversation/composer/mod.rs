@@ -54,8 +54,10 @@ impl Composer {
         self.attachment_task.is_some()
     }
     pub fn has_content(&self, cx: &App) -> bool {
+        let input = self.input.read(cx);
         self.attachment_task.is_none()
-            && (!self.input.read(cx).value().trim().is_empty() || !self.attachments.is_empty())
+            && !input.is_composing()
+            && (!input.value().trim().is_empty() || !self.attachments.is_empty())
     }
 
     pub fn content(&self, cx: &App) -> Vec<ContentBlock> {

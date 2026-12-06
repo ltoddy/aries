@@ -6,19 +6,18 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use async_channel::Sender;
 use gpui_kit::component::speech::{
     AudioFormat, RecognitionSession, SpeechError, SpeechRecognizer, SpeechSink, SpeechState,
 };
-use gpui_kit::{App, Task, WeakEntity};
-use tokio::sync::Mutex;
+use gpui_kit::{App, Subscription, Task, WeakEntity};
 use transcribe_cpp::CancelToken;
 
 use crate::i18n::session as text;
 
-static NATIVE_RUNTIME: Mutex<()> = Mutex::const_new(());
-
 const SAMPLE_RATE: u32 = 16_000;
 const MAX_SAMPLES: usize = 30 * SAMPLE_RATE as usize;
+const PREVIEW_INTERVAL_SAMPLES: usize = SAMPLE_RATE as usize;
 const INFERENCE_TIMEOUT: Duration = Duration::from_secs(60);
 pub const STOP_TIMEOUT: Duration = Duration::from_secs(INFERENCE_TIMEOUT.as_secs() + 10);
 
@@ -54,28 +53,72 @@ impl SpeechRecognizer for SenseVoice {
             )));
         }
         sink.ready(cx);
-        Ok(Box::new(Session::new(self.state.clone(), self.model.clone(), sink)))
+        Ok(Box::new(Session::new(self.state.clone(), self.model.clone(), sink, cx)))
     }
 }
 
 struct Session {
     state: WeakEntity<SpeechState>,
-    model: Option<PathBuf>,
     sink: SpeechSink,
     samples: Vec<i16>,
+    last_preview: usize,
+    snapshots: Sender<Vec<i16>>,
     cancel: CancelToken,
-    transcription: Option<Task<()>>,
+    _transcription: Task<()>,
+    _quit: Subscription,
+    timeout: Option<Task<()>>,
 }
 
 impl Session {
-    fn new(state: WeakEntity<SpeechState>, model: PathBuf, sink: SpeechSink) -> Self {
+    fn new(state: WeakEntity<SpeechState>, model: PathBuf, sink: SpeechSink, cx: &mut App) -> Self {
+        let (snapshots, audio) = async_channel::bounded(1);
+        let (previews, updates) = async_channel::bounded(1);
+        let cancel = CancelToken::new();
+        let worker = cx.background_executor().spawn(native::transcribe(
+            model,
+            audio,
+            previews,
+            cancel.clone(),
+        ));
+        let _transcription = {
+            let sink = sink.clone();
+            let cancel = cancel.clone();
+            cx.spawn(async move |cx| {
+                while let Ok(text) = updates.recv().await {
+                    if cancel.is_cancelled() {
+                        return;
+                    }
+                    cx.update(|cx| sink.hypothesis(text, cx));
+                }
+                let result = worker.await;
+                if !cancel.is_cancelled() {
+                    cx.update(|cx| match result {
+                        Ok(text) => {
+                            sink.phrase(text, cx);
+                            sink.finish(cx);
+                        },
+                        Err(error) => sink.error(SpeechError::recognizer(error), cx),
+                    });
+                }
+            })
+        };
+        let _quit = {
+            let cancel = cancel.clone();
+            cx.on_app_quit(move |_| {
+                cancel.cancel();
+                std::future::ready(())
+            })
+        };
         Self {
             state,
-            model: Some(model),
             sink,
             samples: Vec::new(),
-            cancel: CancelToken::new(),
-            transcription: None,
+            last_preview: 0,
+            snapshots,
+            cancel,
+            _transcription,
+            _quit,
+            timeout: None,
         }
     }
 }
@@ -83,7 +126,7 @@ impl Session {
 impl RecognitionSession for Session {
     fn push_audio(&mut self, samples: &[i16], cx: &mut App) {
         let remaining = MAX_SAMPLES - self.samples.len();
-        if self.model.is_none() || remaining == 0 {
+        if self.snapshots.is_closed() || remaining == 0 {
             return;
         }
         self.samples.extend_from_slice(&samples[..samples.len().min(remaining)]);
@@ -95,51 +138,27 @@ impl RecognitionSession for Session {
                     let _ = state.update(cx, SpeechState::stop);
                 }
             });
+        } else if self.samples.len() - self.last_preview >= PREVIEW_INTERVAL_SAMPLES {
+            self.last_preview = self.samples.len();
+            let _ = self.snapshots.force_send(self.samples.clone());
         }
     }
 
     fn finish(&mut self, cx: &mut App) {
-        let Some(model) = self.model.take() else { return };
-        let samples = std::mem::take(&mut self.samples);
-        if samples.is_empty() {
-            self.sink.finish(cx);
+        if self.snapshots.is_closed() {
             return;
         }
+        let _ = self.snapshots.force_send(std::mem::take(&mut self.samples));
+        self.snapshots.close();
 
-        let cancel = self.cancel.clone();
-        let worker = cx.background_executor().spawn(async move {
-            let _runtime = NATIVE_RUNTIME.lock().await;
-            native::transcribe(&model, &samples, &cancel)
-        });
-        let cancel = self.cancel.clone();
-        let quit = cx.on_app_quit(move |_| {
-            cancel.cancel();
-            std::future::ready(())
-        });
         let cancel = self.cancel.clone();
         let sink = self.sink.clone();
         let deadline = cx.background_executor().timer(INFERENCE_TIMEOUT);
-        self.transcription = Some(cx.spawn(async move |cx| {
-            let result = tokio::select! {
-                result = worker => result,
-                _ = deadline => Err(io::Error::new(io::ErrorKind::TimedOut, text::transcription_timeout())),
-            };
-            drop(quit);
-            if cancel.is_cancelled() {
-                return;
-            }
-            cx.update(|cx| match result {
-                Ok(text) => {
-                    if !text.is_empty() {
-                        sink.phrase(text, cx);
-                    }
-                    sink.finish(cx);
-                },
-                Err(error) => {
-                    cancel.cancel();
-                    sink.error(SpeechError::recognizer(error), cx);
-                },
-            });
+        self.timeout = Some(cx.spawn(async move |cx| {
+            deadline.await;
+            cancel.cancel();
+            let error = io::Error::new(io::ErrorKind::TimedOut, text::transcription_timeout());
+            cx.update(|cx| sink.error(SpeechError::recognizer(error), cx));
         }));
     }
 }
