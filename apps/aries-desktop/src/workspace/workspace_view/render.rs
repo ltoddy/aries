@@ -1,3 +1,7 @@
+use gpui_kit::component::menu::DropdownMenu;
+
+use crate::i18n::conversation as chat_text;
+use crate::workspace::settings::ChatWidth;
 use crate::workspace::workspace_view::*;
 
 impl Render for WorkspaceView {
@@ -222,12 +226,41 @@ impl WorkspaceView {
                 } else if self.tab_groups.is_split() {
                     div().size_full().into_any_element()
                 } else {
-                    render_detail(tab.session().clone().cached(style))
+                    render_detail(tab.session().clone().cached(style)).into_any_element()
                 }
             },
-            WorkspaceTab::File(tab) => render_detail(tab.view().clone().cached(style)),
-            WorkspaceTab::Session(tab) => render_detail(tab.view().clone().cached(style)),
+            WorkspaceTab::File(tab) => {
+                render_detail(tab.view().clone().cached(style)).into_any_element()
+            },
+            WorkspaceTab::Session(tab) => render_detail(tab.view().clone().cached(style))
+                .child(
+                    div().absolute().top_1().right_1().child(self.render_chat_width_menu(tab.id())),
+                )
+                .into_any_element(),
         }
+    }
+
+    fn render_chat_width_menu(&self, tab_id: usize) -> impl IntoElement {
+        let settings = self.settings.clone();
+        Button::new(("chat-width", tab_id))
+            .small()
+            .ghost()
+            .icon(IconName::Settings)
+            .tooltip(chat_text::chat_width())
+            .accessibility_label(chat_text::chat_width())
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, cx| {
+                let current = settings.read(cx).preferences().chat_width();
+                let mut menu = menu.label(chat_text::width());
+                for (width, label) in ChatWidth::options() {
+                    let settings = settings.clone();
+                    menu = menu.item(PopupMenuItem::new(label).checked(width == current).on_click(
+                        move |_, _, cx| {
+                            settings.update(cx, |settings, cx| settings.set_chat_width(width, cx));
+                        },
+                    ));
+                }
+                menu
+            })
     }
 
     fn render_page(&self, page: WorkspacePage, style: StyleRefinement) -> AnyElement {
@@ -337,6 +370,6 @@ fn tab_drag_lifecycle(dragging: Rc<Cell<bool>>) -> impl IntoElement {
     .absolute()
 }
 
-fn render_detail(element: impl IntoElement) -> AnyElement {
-    div().relative().size_full().min_w_0().min_h_0().child(element).into_any_element()
+fn render_detail(element: impl IntoElement) -> Div {
+    div().relative().size_full().min_w_0().min_h_0().child(element)
 }

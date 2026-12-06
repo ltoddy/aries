@@ -50,7 +50,7 @@ impl ComposerLayout {
                 .max(Pixels::ZERO);
         let footer_height = (rem * 3.).min(remaining_height * 0.4);
         let auxiliary_height = remaining_height - footer_height;
-        div().flex_shrink_0().min_w_0().pl_8().pr_3().pt_1().pb_2().child(
+        div().flex_shrink_0().min_w_0().px_8().pt_1().pb_2().child(
             chat_column(width)
                 .flex()
                 .flex_col()
