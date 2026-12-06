@@ -8,7 +8,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use jiff::civil::Date;
-use jiff::{Span, Zoned};
+use jiff::{Span, ZonedDateTime};
 use thiserror::Error;
 
 use crate::i18n::workspace as text;
@@ -122,7 +122,7 @@ pub struct UsageView {
 
 impl UsageView {
     pub fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
-        let today = Zoned::now().date();
+        let today = ZonedDateTime::now().date();
         Self {
             data: None,
             state: LoadState::idle(),
@@ -137,14 +137,14 @@ impl UsageView {
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.focus(window, cx);
         self.scroll_to_selected();
-        if matches!(self.state, LoadState::Idle) || self.today != Zoned::now().date() {
+        if matches!(self.state, LoadState::Idle) || self.today != ZonedDateTime::now().date() {
             self.refresh(window, cx);
         }
     }
 
     fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self._task = None;
-        let today = Zoned::now().date();
+        let today = ZonedDateTime::now().date();
         self.today = today;
         self.selected = self.selected.clamp(self.first_day(), self.last_day());
         self.scroll_to_selected();

@@ -7,7 +7,7 @@ use aries_extension::hook::input::{
     StopFailureHookInput, StopHookInput, UserPromptSubmitHookInput,
 };
 use aries_extension::skill::SkillExecutor;
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use rig::agent::PromptResponse;
 use rig::completion::Message;
 use rig::message::UserContent;
@@ -126,7 +126,7 @@ impl Session {
             if let Some(title) = agent.title(prompt).await {
                 let _ = session_repo.update_title_by_session_id(session_id, &title).await;
 
-                let now = Zoned::now();
+                let now = ZonedDateTime::now();
                 notifier.send_session_info_update(&title, now.to_string());
             }
         });

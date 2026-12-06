@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use aries_init::GlobalContext;
 use aries_persistence::{ToolCall, ToolCallRepository};
 use clap::Parser;
-use jiff::{Span, Timestamp, Zoned};
+use jiff::{Span, Timestamp, ZonedDateTime};
 
 use crate::Result;
 use crate::display::table::print_table;
@@ -19,7 +19,7 @@ pub async fn execute(gctx: GlobalContext, _: ToolArgs) -> Result<()> {
         .await
         .map_err(|source| Error::database("connecting to database at", root_dir, source))?;
 
-    let now = Zoned::now();
+    let now = ZonedDateTime::now();
     let thirty_days_ago = now.saturating_sub(Span::new().days(30));
 
     let mut tool_call_repo = ToolCallRepository::new(db);

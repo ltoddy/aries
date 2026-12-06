@@ -15,7 +15,7 @@ pub fn job(db: Db) -> Result<Job, JobSchedulerError> {
             let result: toasty::Result<()> = async move {
                 let mut repository = TokenUsageRepository::new(db);
                 let timezone = TimeZone::system();
-                let today = Timestamp::now().to_zoned(timezone.clone()).date();
+                let today = Timestamp::now().to_zoned_datetime(timezone.clone()).date();
                 let cutoff = timezone.to_timestamp(today.at(0, 0, 0, 0)).map_err(|err| {
                     toasty::Error::from_args(format_args!(
                         "failed to calculate start of day: {err}"

@@ -14,7 +14,7 @@ impl AriesServiceImpl {
         _request: Request<ListTokenUsagesRequest>,
     ) -> Result<Response<ListTokenUsagesResponse>, Status> {
         let timezone = TimeZone::system();
-        let now = Timestamp::now().to_zoned(timezone.clone());
+        let now = Timestamp::now().to_zoned_datetime(timezone.clone());
 
         let low = now
             .checked_sub(Span::new().years(1))
@@ -38,7 +38,7 @@ impl AriesServiceImpl {
 
         let daily =
             records.iter().fold(BTreeMap::<Date, TokenUsage>::new(), |mut daily, record| {
-                let date = record.created_at.to_zoned(timezone.clone()).date();
+                let date = record.created_at.to_zoned_datetime(timezone.clone()).date();
 
                 accumulate(daily.entry(date).or_default(), record);
                 daily

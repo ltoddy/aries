@@ -1,6 +1,6 @@
 // This file contains tests generated with AI assistance.
 
-use jiff::{Span, Timestamp, Zoned};
+use jiff::{Span, Timestamp, ZonedDateTime};
 use toasty::Db;
 
 use crate::{
@@ -18,11 +18,11 @@ async fn memory_db() -> toasty::Result<Db> {
 }
 
 fn past() -> Timestamp {
-    Timestamp::from(&Zoned::now().saturating_sub(Span::new().days(1)))
+    Timestamp::from(&ZonedDateTime::now().saturating_sub(Span::new().days(1)))
 }
 
 fn future() -> Timestamp {
-    Timestamp::from(&Zoned::now().saturating_add(Span::new().days(1)))
+    Timestamp::from(&ZonedDateTime::now().saturating_add(Span::new().days(1)))
 }
 
 #[tokio::test]
