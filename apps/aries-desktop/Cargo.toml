@@ -67,7 +67,7 @@ url.workspace = true
 block2 = "0.6"
 embed_plist = "1.2"
 hf-hub = "1"
-libloading = "0.8"
+libloading = "0.9"
 objc2-core-audio = { version = "0.3.2", default-features = false, features = ["AudioHardware", "block2", "dispatch2", "objc2", "objc2-core-audio-types", "objc2-foundation"] }
 objc2-core-audio-types = { version = "0.3.2", default-features = false, features = ["CoreAudioBaseTypes"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFArray", "CFDictionary", "CFNumber", "CFString"] }
