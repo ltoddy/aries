@@ -39,8 +39,7 @@ impl Timeline {
             .id("timeline")
             .flex_1()
             .min_h_0()
-            .pl_8()
-            .pr_3()
+            .px_8()
             .py_1()
             .relative()
             .child(
