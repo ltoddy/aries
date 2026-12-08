@@ -121,6 +121,7 @@ messages! {
     tool_status(title, status): ("工具调用：{title} · {status}", "Tool call: {title} · {status}"),
     view_raw_details: ("查看原始输入与输出", "View raw input and output"),
     close: ("关闭", "Close"),
+    tool_name: ("工具名称", "Tool name"),
     raw_input: ("原始输入", "Raw input"),
     raw_output: ("原始输出", "Raw output"),
     copy_raw_input: ("复制原始输入", "Copy raw input"),
