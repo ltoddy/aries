@@ -2,10 +2,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use aries_communicate::Notifier;
+use aries_extension::AgentExtensions;
 use aries_extension::hook::HooksExecutor;
 use aries_extension::hook::input::SessionStartSource;
 use aries_extension::mcp::McpDefinition;
-use aries_extension::{AgentExtensions, mcp};
 use aries_init::GlobalContext;
 use aries_persistence::{SessionRepository, SubagentRepository};
 use aries_settings::{ModelConfig, Setting};
@@ -14,6 +14,7 @@ use toasty::Db;
 
 use crate::context::compaction::ContextCompactor;
 use crate::context::{ChatContext, ChatHistory};
+use crate::mcp;
 use crate::memory::MemoryStore;
 use crate::session::hook::SessionPromptHook;
 use crate::session::{DEFAULT_AGENT_NAME, Session, SessionError};

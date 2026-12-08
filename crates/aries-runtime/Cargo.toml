@@ -40,6 +40,11 @@ reqwest = { workspace = true, features = ["json"] }
 reqwest-middleware = "0.5"
 reqwest-retry = "0.9"
 rig = { workspace = true, features = ["reqwest-middleware", "rmcp"] }
+rmcp = { version = "3.12", features = [
+    "client",
+    "transport-child-process",
+    "transport-streamable-http-client-reqwest",
+] }
 schemars = "1.2"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
