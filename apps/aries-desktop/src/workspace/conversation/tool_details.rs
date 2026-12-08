@@ -1,3 +1,4 @@
+use gpui_kit::base::SelectableText;
 use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme, WindowExt};
@@ -25,9 +26,12 @@ impl SessionView {
         let call = tool.call();
         let id = SharedString::from(call.tool_call_id.to_string());
         let title = single_line(tool.title());
+        let name =
+            call.name.as_deref().filter(|name| !name.trim().is_empty()).map(SharedString::from);
         let input = call.raw_input.as_ref().map(pretty).map(SharedString::from);
         let output = call.raw_output.as_ref().map(pretty).map(SharedString::from);
         window.open_dialog(cx, move |dialog, _, cx| {
+            let name = name.clone();
             let input = input.clone();
             let output = output.clone();
             let id = id.clone();
@@ -46,11 +50,33 @@ impl SessionView {
                                     .min(cx.theme().font_size * 42.),
                             )
                             .overflow_y_scroll()
+                            .flex()
+                            .flex_col()
+                            .gap_3()
+                            .children(name.clone().map(|name| render_tool_name(name, cx)))
                             .child(ToolDetails::new(body, input.clone(), output.clone())),
                     )
                 })
         });
     }
+}
+
+fn render_tool_name(name: SharedString, cx: &App) -> impl IntoElement {
+    div()
+        .flex()
+        .items_baseline()
+        .gap_2()
+        .text_sm()
+        .child(
+            div().flex_shrink_0().text_color(cx.theme().muted_foreground).child(text::tool_name()),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .font_family(cx.theme().mono_font_family.clone())
+                .child(SelectableText::new("tool-name", name)),
+        )
 }
 
 #[derive(IntoElement)]
