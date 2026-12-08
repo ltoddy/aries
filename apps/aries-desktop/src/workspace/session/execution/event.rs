@@ -183,6 +183,7 @@ impl Execution {
             ui.composer.reset_menu();
         }
         if let Some(index) = self.conversation.receive(notification) {
+            ui.timeline.sync_streaming_markdown(index, &self.conversation, cx);
             if let Some(subagent) = self.conversation.messages()[index].subagent() {
                 ui.timeline.sync_subagent(subagent);
             }
