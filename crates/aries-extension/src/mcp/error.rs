@@ -1,4 +1,3 @@
-use rig::tool::rmcp::McpClientError;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -16,29 +15,5 @@ impl McpParseError {
 
     pub fn json(err: serde_json::Error) -> Self {
         McpParseError::Json(err)
-    }
-}
-
-#[derive(Debug, Error)]
-pub enum McpConnectError {
-    #[error("failed to start MCP stdio server process: {0}")]
-    Spawn(#[source] std::io::Error),
-    #[error("MCP connection timed out after {0:?}")]
-    Timeout(std::time::Duration),
-    #[error("MCP client error: {0}")]
-    Client(#[source] Box<McpClientError>),
-}
-
-impl McpConnectError {
-    pub fn spawn(err: std::io::Error) -> Self {
-        Self::Spawn(err)
-    }
-
-    pub fn timeout(t: std::time::Duration) -> Self {
-        Self::Timeout(t)
-    }
-
-    pub fn client(err: McpClientError) -> Self {
-        Self::Client(Box::new(err))
     }
 }

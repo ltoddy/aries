@@ -18,12 +18,6 @@ http.workspace = true
 itertools.workspace = true
 regex-lite.workspace = true
 reqwest.workspace = true
-rig = { workspace = true, features = ["rmcp"] }
-rmcp = { version = "3.12", features = [
-    "client",
-    "transport-child-process",
-    "transport-streamable-http-client-reqwest",
-] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 shell-words = "1.1"

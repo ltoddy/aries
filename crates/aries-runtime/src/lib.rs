@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod context;
 pub mod hooks;
+mod mcp;
 pub mod memory;
 pub mod middleware;
 pub mod preamble;
