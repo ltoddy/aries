@@ -1,8 +1,51 @@
+use std::time::Duration;
+
+use gpui_kit::base::motion::{Presence, Transition};
+use gpui_kit::component::text::TextViewMotion;
+
 use crate::i18n::conversation as text;
 use crate::workspace::conversation::model::display::compaction_parts;
 use crate::workspace::conversation::timeline::*;
 
+const STREAM_FADE_STAGGER: Duration = Duration::from_millis(10);
+
 impl Timeline {
+    pub fn sync_streaming_markdown(
+        &mut self,
+        index: usize,
+        conversation: &Conversation,
+        cx: &mut App,
+    ) {
+        let message = &conversation.messages()[index];
+        let value = message.text();
+        if !conversation.is_busy()
+            || !conversation.is_streaming(index)
+            || !matches!(message.role(), Role::Assistant | Role::Thought)
+            || value.is_empty()
+            || cx.reduce_motion()
+        {
+            return;
+        }
+        let tokens = cx.theme().motion_tokens();
+        let motion = TextViewMotion::default()
+            .with_stream_fade(tokens.duration_slow)
+            .with_stream_fade_stagger(STREAM_FADE_STAGGER)
+            .with_stream_fade_easing(tokens.easing_enter.clone());
+        if let Some(state) = self.markdown.get(&index) {
+            state.update(cx, |state, cx| {
+                state.set_motion(motion);
+                state.set_text(value, cx);
+            });
+        } else {
+            let state = cx.new(|cx| {
+                let mut state = TextViewState::markdown("", cx).motion(motion);
+                state.push_str(value, cx);
+                state
+            });
+            self.markdown.insert(index, state);
+        }
+    }
+
     fn markdown_state(
         &mut self,
         index: usize,
@@ -29,6 +72,7 @@ impl Timeline {
     ) -> AnyElement {
         self.images.cache_visible_images(index, &conversation.messages()[index]);
         let message = &conversation.messages()[index];
+        let streaming = conversation.is_busy() && conversation.is_streaming(index);
         if message.role() == Role::Thought {
             let expanded = if conversation.is_streaming(index) {
                 !self.collapsed_streaming_thoughts.contains(&index)
@@ -46,7 +90,8 @@ impl Timeline {
                 .into(),
                 index.to_string().into(),
             );
-            let markdown = expanded.then(|| self.markdown_state(index, message.text(), cx));
+            let markdown = (expanded && (!streaming || !message.text().is_empty()))
+                .then(|| self.markdown_state(index, message.text(), cx));
             return ThoughtMessage::from_message(
                 index,
                 p,
@@ -119,7 +164,14 @@ impl Timeline {
         };
         let body_text =
             if compaction.is_some() { compaction_error.as_deref() } else { Some(value.as_str()) };
-        let markdown = body_text.map(|body| self.markdown_state(index, body, cx));
+        let assistant = message.role() == Role::Assistant;
+        let markdown = body_text
+            .filter(|body| !(assistant && streaming && body.is_empty()))
+            .map(|body| self.markdown_state(index, body, cx));
+        let indicator = markdown
+            .as_ref()
+            .filter(|_| assistant && !value.is_empty())
+            .map(|state| StreamingIndicator::new(state.entity_id(), streaming));
         let compaction_status = compaction.map(|state| match state.status {
             CompactionStatus::InProgress => (text::in_progress(), IconName::Loader),
             CompactionStatus::Completed => (text::completed(), IconName::CircleCheck),
@@ -238,7 +290,35 @@ impl Timeline {
             .aria_value(value)
             .w_full()
             .flex()
+            .when_some(indicator, |row, indicator| row.relative().child(indicator))
             .child(div().min_w_0().w_full().child(body))
             .into_any_element()
+    }
+}
+
+#[derive(IntoElement)]
+struct StreamingIndicator {
+    message: EntityId,
+    active: bool,
+}
+
+impl StreamingIndicator {
+    fn new(message: EntityId, active: bool) -> Self {
+        Self { message, active }
+    }
+}
+
+impl RenderOnce for StreamingIndicator {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tokens = cx.theme().motion_tokens();
+        let presence =
+            Presence::new(ElementId::from(("streaming-indicator", self.message)), self.active)
+                .transition(
+                    Transition::new(tokens.duration_normal).easing(tokens.easing_move.clone()),
+                )
+                .sample(window, cx);
+        div().absolute().top(relative(1.)).left_0().when(presence.should_render(), |dot| {
+            dot.size_1().rounded_full().bg(cx.theme().muted_foreground).opacity(presence.progress)
+        })
     }
 }
