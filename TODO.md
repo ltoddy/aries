@@ -20,6 +20,8 @@
 - [ ] 支持 checkpoint
 - [ ] 支持 remote control
 - [ ] Bun 被 Rust 重写这个事情，超大规模多 Agent 协同也是一个挑战场景。
+- [ ] 长期记忆模块需要优化。
+- [ ] 需要思考，要不要支持 Agent 邮箱，主要是为了实现 Async agent，Async agent 可以将结果投递到邮箱中，然后人/主Agent读取邮箱内容。
 
 ## 可观测性
 

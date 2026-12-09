@@ -47,6 +47,7 @@ pub struct Timeline {
     markdown: HashMap<usize, Entity<TextViewState>>,
     event_displays: HashMap<usize, (String, String)>,
     language: Language,
+    expanded_user_messages: HashSet<usize>,
     expanded_thoughts: HashSet<usize>,
     collapsed_streaming_thoughts: HashSet<usize>,
     expanded_turns: HashSet<usize>,
@@ -73,6 +74,7 @@ impl Timeline {
             markdown: HashMap::new(),
             event_displays: HashMap::new(),
             language: Language::current(),
+            expanded_user_messages: HashSet::new(),
             expanded_thoughts: HashSet::new(),
             collapsed_streaming_thoughts: HashSet::new(),
             expanded_turns: HashSet::new(),
@@ -90,6 +92,7 @@ impl Timeline {
     pub fn reset(&mut self) {
         self.markdown.clear();
         self.event_displays.clear();
+        self.expanded_user_messages.clear();
         self.expanded_thoughts.clear();
         self.collapsed_streaming_thoughts.clear();
         self.expanded_turns.clear();
@@ -113,6 +116,20 @@ impl Timeline {
     }
     pub fn rebuild_tool_diffs(&mut self, conversation: &Conversation, cx: &mut App) {
         self.tool_diffs.rebuild_tool_diffs(conversation, cx);
+    }
+    pub fn toggle_user_message(&mut self, index: usize) {
+        if index >= self.list.item_count() {
+            return;
+        }
+        self.list.pause_following_tail();
+        if self.expanded_user_messages.remove(&index) {
+            if self.list.logical_scroll_top().item_ix == index {
+                self.list.scroll_to_reveal_item(index);
+            }
+        } else {
+            self.expanded_user_messages.insert(index);
+        }
+        self.list.remeasure_items(index..index + 1);
     }
     pub fn toggle_thought(&mut self, index: usize, conversation: &Conversation) {
         let toggled = if conversation.is_streaming(index) {
