@@ -1,4 +1,5 @@
 use gpui_kit::IntoElement;
+use gpui_kit::component::scroll::Scrollbar;
 
 use crate::i18n::conversation as text;
 use crate::workspace::conversation::chat_column;
@@ -39,7 +40,6 @@ impl Timeline {
             .id("timeline")
             .flex_1()
             .min_h_0()
-            .px_8()
             .py_1()
             .relative()
             .child(
@@ -116,10 +116,11 @@ impl Timeline {
                         })
                         .unwrap_or_else(|_| div().into_any_element())
                     })
-                    .w_full()
-                    .h_full(),
+                    .size_full()
+                    .px_8(),
                 ),
             )
+            .child(Scrollbar::vertical(&self.list).id("timeline-scrollbar"))
             .when(has_user_anchors, |timeline| timeline.child(self.user_anchors.clone()))
             .child(self.render_scroll_controls(conversation, p, cx))
             .when(!self.list.is_following_tail(), |el| {
