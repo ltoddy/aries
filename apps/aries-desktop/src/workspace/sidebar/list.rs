@@ -1,3 +1,4 @@
+use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -53,7 +54,8 @@ impl<'a> SessionListView<'a> {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(self.sidebar.scroll())
-                    .px_2()
+                    .pl_2()
+                    .pr(Scrollbar::width())
                     .pb_2()
                     .children(groups.into_iter().map(|(cwd, sessions)| {
                         ProjectView::new(self.sidebar, self.owner)
@@ -93,5 +95,6 @@ impl<'a> SessionListView<'a> {
                         },
                     ),
             )
+            .child(Scrollbar::vertical(self.sidebar.scroll()).id("session-list-scrollbar"))
     }
 }

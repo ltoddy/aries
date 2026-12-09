@@ -234,7 +234,7 @@ impl WorkspaceView {
             },
             WorkspaceTab::Session(tab) => render_detail(tab.view().clone().cached(style))
                 .child(
-                    div().absolute().top_1().right_1().child(self.render_chat_width_menu(tab.id())),
+                    div().absolute().top_1().right_5().child(self.render_chat_width_menu(tab.id())),
                 )
                 .into_any_element(),
         }
