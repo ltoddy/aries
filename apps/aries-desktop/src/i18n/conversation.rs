@@ -97,6 +97,8 @@ messages! {
     expand_steps: ("展开工作过程", "Expand work steps"),
     user_message: ("用户消息", "User message"),
     copy_user_message: ("复制用户消息", "Copy user message"),
+    expand_user_message: ("展开用户消息", "Expand user message"),
+    collapse_user_message: ("收起用户消息", "Collapse user message"),
     thought: ("思考", "Thought process"),
     collapse_thoughts: ("收起思考过程", "Collapse thought process"),
     expand_thoughts: ("展开思考过程", "Expand thought process"),

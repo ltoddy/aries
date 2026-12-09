@@ -34,6 +34,7 @@ pub fn file_button(
         .accessibility_label(text::open_file(&label))
         .label(label)
         .on_click(move |_, window, cx| {
+            cx.stop_propagation();
             let _ = session.update(cx, |this, cx| this.open_file(target.clone(), window, cx));
         })
 }

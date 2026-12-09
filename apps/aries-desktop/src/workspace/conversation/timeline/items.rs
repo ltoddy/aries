@@ -139,7 +139,10 @@ impl Timeline {
             .into_any_element();
         }
         if message.role() == Role::User {
-            return UserMessage::from_message(index, message, &self.images, p, cx.weak_entity())
+            let bubble =
+                UserMessage::from_message(index, message, &self.images, p, cx.weak_entity());
+            return bubble
+                .when(self.expanded_user_messages.contains(&index), UserMessage::expanded)
                 .into_any_element();
         }
         let compaction = message.compaction();
