@@ -1,3 +1,6 @@
+use gpui_kit::component::notification::Notification;
+
+use crate::i18n::tools::terminal_unsupported;
 use crate::workspace::workspace_view::closable_tab::ClosableTab;
 use crate::workspace::workspace_view::*;
 
@@ -138,12 +141,6 @@ impl WorkspaceView {
         window.notify_text_input_changed(&focus_handle);
     }
 
-    fn push_terminal(&mut self, directory: PathBuf, cx: &mut Context<Self>) {
-        let terminal = cx.new(|cx| TerminalView::new(directory, cx));
-        self.active_terminal = Some(terminal.entity_id());
-        self.terminals.push(terminal);
-    }
-
     pub fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.terminal_visible {
             self.terminal_visible = false;
@@ -152,12 +149,11 @@ impl WorkspaceView {
             let focus =
                 self.terminal_previous_focus.take().unwrap_or_else(|| self.focus_handle.clone());
             window.focus(&focus, cx);
+        } else if self.terminals.is_empty() {
+            self.new_terminal(window, cx);
+            return;
         } else {
             self.terminal_previous_focus = window.focused(cx);
-            if self.terminals.is_empty() {
-                let directory = self.current_directory(cx);
-                self.push_terminal(directory, cx);
-            }
             self.terminal_visible = true;
             self.sync_terminal_visibility(cx);
             self.focus_active_terminal(window, cx);
@@ -166,11 +162,18 @@ impl WorkspaceView {
     }
 
     pub fn new_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let directory = self.current_directory(cx);
+        let Some(terminal) = TerminalView::open(self.current_directory(cx), cx) else {
+            window.push_notification(
+                Notification::info(terminal_unsupported()).id::<NewTerminal>(),
+                cx,
+            );
+            return;
+        };
         if !self.terminal_visible {
             self.terminal_previous_focus = window.focused(cx);
         }
-        self.push_terminal(directory, cx);
+        self.active_terminal = Some(terminal.entity_id());
+        self.terminals.push(terminal);
         self.terminal_visible = true;
         self.sync_terminal_visibility(cx);
         self.focus_active_terminal(window, cx);

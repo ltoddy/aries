@@ -1,19 +1,15 @@
 use std::collections::VecDeque;
+use std::path::Path;
 #[cfg(unix)]
-use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, mpsc};
 use std::thread;
 #[cfg(unix)]
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::grid::Dimensions as GridDimensions;
-#[cfg(unix)]
-use alacritty_terminal::vte::ansi::Processor;
-#[cfg(unix)]
-use portable_pty::{CommandBuilder, native_pty_system};
 use thiserror::Error;
 
 use crate::i18n::tools as text;

@@ -13,7 +13,7 @@ use gpui_kit::base::GlobalState;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Context, FocusHandle, Focusable, Keystroke, MouseButton, MouseDownEvent,
+    App, Bounds, Context, Entity, FocusHandle, Focusable, Keystroke, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Subscription, Task, Window, canvas, div, px,
 };
 
@@ -64,8 +64,11 @@ pub struct TerminalView {
 }
 
 impl TerminalView {
-    pub fn new(directory: impl Into<PathBuf>, cx: &mut Context<Self>) -> Self {
-        let directory = directory.into();
+    pub fn open(directory: PathBuf, cx: &mut App) -> Option<Entity<Self>> {
+        cfg!(unix).then(|| cx.new(|cx| Self::new(directory, cx)))
+    }
+
+    fn new(directory: PathBuf, cx: &mut Context<Self>) -> Self {
         let (notifications, receiver) = async_channel::bounded(1);
         let task = cx.spawn(async move |this, cx| {
             while receiver.recv().await.is_ok() {
