@@ -26,6 +26,10 @@ pub enum StartupError {
     Access { path: PathBuf, source: std::io::Error },
     #[error("{}", text::settings_unreadable())]
     Settings { source: SettingError },
+    #[error("could not locate the Aries Desktop executable")]
+    Executable { source: std::io::Error },
+    #[error("could not access the Aries ACP executable at {}", path.display())]
+    Agent { path: PathBuf, source: std::io::Error },
 }
 
 impl StartupError {
@@ -40,9 +44,28 @@ impl StartupError {
     fn settings(source: SettingError) -> Self {
         Self::Settings { source }
     }
+
+    fn executable(source: std::io::Error) -> Self {
+        Self::Executable { source }
+    }
+
+    fn agent(path: PathBuf, source: std::io::Error) -> Self {
+        Self::Agent { path, source }
+    }
+}
+
+fn acp_agent() -> Result<AcpAgentConfig, StartupError> {
+    let desktop = std::env::current_exe().map_err(StartupError::executable)?;
+    let agent = desktop.with_file_name(format!("aries{}", std::env::consts::EXE_SUFFIX));
+    match std::fs::metadata(&agent) {
+        Ok(metadata) if metadata.is_file() => Ok(AcpAgentConfig::new(agent).arg("acp")),
+        Ok(_) => Err(StartupError::agent(agent, std::io::Error::other("expected a regular file"))),
+        Err(source) => Err(StartupError::agent(agent, source)),
+    }
 }
 
 pub fn run() -> Result<(), StartupError> {
+    let agent = acp_agent()?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -65,7 +88,7 @@ pub fn run() -> Result<(), StartupError> {
     app.run(move |cx| {
         gpui_kit::init(cx);
         cx.set_global(avatar);
-        launch(cx, cwd, context, runtime_handle, preferences, setup);
+        launch(cx, cwd, context, runtime_handle, preferences, setup, agent);
     });
     Ok(())
 }
@@ -151,6 +174,7 @@ fn launch(
     runtime: Handle,
     preferences: LoadedPreferences,
     setup: Option<Setup>,
+    agent: AcpAgentConfig,
 ) {
     #[cfg(target_os = "macos")]
     crate::sensevoice::installation::Installation::init(context.root_dir(), &runtime, cx);
@@ -162,9 +186,9 @@ fn launch(
         install_menu(cx);
     }
     if let Some(setup) = setup {
-        setup.open(cx, move |cx| open_workspace(cx, cwd, context, runtime, preferences));
+        setup.open(cx, move |cx| open_workspace(cx, cwd, context, runtime, preferences, agent));
     } else {
-        open_workspace(cx, cwd, context, runtime, preferences);
+        open_workspace(cx, cwd, context, runtime, preferences, agent);
     }
 }
 
@@ -174,9 +198,8 @@ fn open_workspace(
     context: GlobalContext,
     runtime: Handle,
     preferences: LoadedPreferences,
+    agent: AcpAgentConfig,
 ) {
-    let agent =
-        AcpAgentConfig::new(context.home_dir().join(".cargo").join("bin").join("aries")).arg("acp");
     let position_file = context.root_dir().join("pet-position.json");
     let window = gpui_kit::open_window(window_options(cx), cx, |window, cx| {
         cx.new(|cx| WorkspaceView::new(cwd, context, runtime, agent, preferences, window, cx))

@@ -27,7 +27,7 @@
 
 ## 安装
 
-目前仅支持源码安装，还未发布到 crates.io 上。
+预编译产物见 [GitHub Releases](https://github.com/ltoddy/aries/releases)。
 
 ### Aries CLI
 
@@ -39,17 +39,18 @@
 
 ### Aries Desktop
 
-仅支持 macOS。
+仅支持 macOS。从 [GitHub Releases](https://github.com/ltoddy/aries/releases) 下载 `aries-desktop-darwin-aarch64.dmg`
+（Apple Silicon）或 `aries-desktop-darwin-x86_64.dmg`（Intel），打开后把 Aries Desktop 拖到 `Applications`。应用内置 ACP
+后端，无需另装 `aries`。当前 DMG 未经 Apple 公证，下载后可能被 Gatekeeper 拦截。
 
-源码安装:
+从源码安装：运行 `just install-desktop`，构建发布版并安装到 `~/Applications/Aries Desktop.app`。无需先安装 CLI，也不会生成
+DMG。
 
-> cargo install --path apps/aries-desktop --force --locked
+本地打包：运行 `just desktop-dmg`，生成 `target/bundle/Aries-Desktop-*.dmg`，不会自动安装。
 
-DMG 安装:
-
-> just desktop-dmg
->
-> open target/bundle/Aries-Desktop-*.dmg
+本地开发：运行 `just dev`，构建 CLI 和 Desktop 的调试版，并组装、启动 `target/dev/Aries Desktop Dev.app`（不生成 DMG）。调试
+Desktop 时，将 IDE 的可执行文件指向该 `.app` 内的 `Contents/MacOS/aries-desktop`；调试 ACP 时，可附加到 Desktop 拉起的
+`aries acp` 子进程。
 
 ## 使用
 

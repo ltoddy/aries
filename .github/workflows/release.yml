@@ -96,20 +96,13 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }} -p aries-desktop
-
-      - name: Package
-        run: |
-          mkdir -p dist
-          cp "target/${{ matrix.target }}/release/aries-desktop" dist/aries-desktop
-          chmod +x dist/aries-desktop
-          tar -czf "aries-desktop-${{ matrix.platform }}.tar.gz" -C dist aries-desktop
+      - name: Build and package DMG
+        run: bash misc/desktop-dmg.sh "${{ matrix.target }}" "aries-desktop-${{ matrix.platform }}.dmg"
 
       - uses: actions/upload-artifact@v7
         with:
           name: aries-desktop-${{ matrix.platform }}
-          path: aries-desktop-${{ matrix.platform }}.*
+          path: aries-desktop-${{ matrix.platform }}.dmg
           if-no-files-found: error
 
   release:
