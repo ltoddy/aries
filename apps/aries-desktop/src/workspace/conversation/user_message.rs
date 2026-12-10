@@ -107,7 +107,7 @@ impl RenderOnce for UserMessage {
                 .when(!expanded, |body| body.max_h(limit).overflow_hidden())
                 .flex()
                 .flex_col()
-                .child(PromptLayout::new(prompt.into_any_element(), layout_id.clone()));
+                .child(PromptLayout::text(prompt.into_any_element(), layout_id.clone()));
             let interaction = window
                 .use_keyed_state(("user-message-disclosure", index), cx, |_, cx| {
                     BubbleInteraction::new(cx.focus_handle().tab_stop(true))
@@ -115,7 +115,13 @@ impl RenderOnce for UserMessage {
                 .read(cx)
                 .clone();
             let disclosure = Disclosure::new(index, session, interaction, p, expanded);
-            let collapse_button = expanded.then(|| disclosure.collapse_button());
+            let collapse_button = expanded.then(|| {
+                PromptLayout::collapse_button(
+                    disclosure.collapse_button(),
+                    layout_id.clone(),
+                    limit,
+                )
+            });
             (
                 PromptPreview::new(
                     bubble.child(body).into_any_element(),
@@ -214,12 +220,10 @@ impl Element for PromptPreview {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let disclosure = self.text_layout.get().and_then(|layout_id| {
-            let text_height = window.layout_bounds(layout_id).size.height;
-            if text_height <= self.line_height * PREVIEW_LINES {
+        let disclosure = self.disclosure.take().and_then(|disclosure| {
+            if !prompt_overflows(self.text_layout.get(), self.line_height * PREVIEW_LINES, window) {
                 return None;
             }
-            let disclosure = self.disclosure.take()?;
             let fade = (!disclosure.expanded)
                 .then(|| disclosure.fade(bounds, self.line_height * FADE_HEIGHT_LINES, cx));
             let press = disclosure.interaction.press.clone();
@@ -368,20 +372,42 @@ fn toggle_user_message(session: &WeakEntity<SessionView>, index: usize, cx: &mut
     });
 }
 
+fn prompt_overflows(layout_id: Option<LayoutId>, limit: Pixels, window: &mut Window) -> bool {
+    layout_id.is_some_and(|id| window.layout_bounds(id).size.height > limit)
+}
+
 struct PromptLayout {
     content: AnyElement,
     layout_id: Rc<Cell<Option<LayoutId>>>,
+    kind: PromptLayoutKind,
+}
+
+enum PromptLayoutKind {
+    Text,
+    CollapseButton { preview_height: Pixels },
 }
 
 impl PromptLayout {
-    fn new(content: AnyElement, layout_id: Rc<Cell<Option<LayoutId>>>) -> Self {
-        Self { content, layout_id }
+    fn text(content: AnyElement, layout_id: Rc<Cell<Option<LayoutId>>>) -> Self {
+        Self { content, layout_id, kind: PromptLayoutKind::Text }
+    }
+
+    fn collapse_button(
+        button: Button,
+        layout_id: Rc<Cell<Option<LayoutId>>>,
+        preview_height: Pixels,
+    ) -> Self {
+        Self {
+            content: button.into_any_element(),
+            layout_id,
+            kind: PromptLayoutKind::CollapseButton { preview_height },
+        }
     }
 }
 
 impl Element for PromptLayout {
     type RequestLayoutState = ();
-    type PrepaintState = ();
+    type PrepaintState = bool;
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -399,7 +425,9 @@ impl Element for PromptLayout {
         cx: &mut App,
     ) -> (LayoutId, ()) {
         let id = self.content.request_layout(window, cx);
-        self.layout_id.set(Some(id));
+        if let PromptLayoutKind::Text = self.kind {
+            self.layout_id.set(Some(id));
+        }
         (id, ())
     }
 
@@ -411,8 +439,17 @@ impl Element for PromptLayout {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) {
-        self.content.prepaint(window, cx);
+    ) -> bool {
+        let visible = match self.kind {
+            PromptLayoutKind::Text => true,
+            PromptLayoutKind::CollapseButton { preview_height } => {
+                prompt_overflows(self.layout_id.get(), preview_height, window)
+            },
+        };
+        if visible {
+            self.content.prepaint(window, cx);
+        }
+        visible
     }
 
     fn paint(
@@ -421,10 +458,12 @@ impl Element for PromptLayout {
         _: Option<&InspectorElementId>,
         _: Bounds<Pixels>,
         _: &mut (),
-        _: &mut (),
+        visible: &mut bool,
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.content.paint(window, cx);
+        if *visible {
+            self.content.paint(window, cx);
+        }
     }
 }

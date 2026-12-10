@@ -142,7 +142,7 @@ impl Timeline {
             let bubble =
                 UserMessage::from_message(index, message, &self.images, p, cx.weak_entity());
             return bubble
-                .when(self.expanded_user_messages.contains(&index), UserMessage::expanded)
+                .when(self.is_user_message_expanded(index), UserMessage::expanded)
                 .into_any_element();
         }
         let compaction = message.compaction();
