@@ -48,6 +48,7 @@ pub struct Timeline {
     event_displays: HashMap<usize, (String, String)>,
     language: Language,
     expanded_user_messages: HashSet<usize>,
+    auto_expanded_user_message: Option<usize>,
     expanded_thoughts: HashSet<usize>,
     collapsed_streaming_thoughts: HashSet<usize>,
     expanded_turns: HashSet<usize>,
@@ -75,6 +76,7 @@ impl Timeline {
             event_displays: HashMap::new(),
             language: Language::current(),
             expanded_user_messages: HashSet::new(),
+            auto_expanded_user_message: None,
             expanded_thoughts: HashSet::new(),
             collapsed_streaming_thoughts: HashSet::new(),
             expanded_turns: HashSet::new(),
@@ -93,6 +95,7 @@ impl Timeline {
         self.markdown.clear();
         self.event_displays.clear();
         self.expanded_user_messages.clear();
+        self.auto_expanded_user_message = None;
         self.expanded_thoughts.clear();
         self.collapsed_streaming_thoughts.clear();
         self.expanded_turns.clear();
@@ -117,12 +120,29 @@ impl Timeline {
     pub fn rebuild_tool_diffs(&mut self, conversation: &Conversation, cx: &mut App) {
         self.tool_diffs.rebuild_tool_diffs(conversation, cx);
     }
+    pub fn expand_new_user_message(&mut self, index: usize) {
+        let previous = self.auto_expanded_user_message.replace(index);
+        let count = self.list.item_count();
+        for index in previous.into_iter().chain(std::iter::once(index)) {
+            if index < count {
+                self.list.remeasure_items(index..index + 1);
+            }
+        }
+    }
+    fn is_user_message_expanded(&self, index: usize) -> bool {
+        self.auto_expanded_user_message == Some(index)
+            || self.expanded_user_messages.contains(&index)
+    }
     pub fn toggle_user_message(&mut self, index: usize) {
         if index >= self.list.item_count() {
             return;
         }
         self.list.pause_following_tail();
-        if self.expanded_user_messages.remove(&index) {
+        if self.is_user_message_expanded(index) {
+            if self.auto_expanded_user_message == Some(index) {
+                self.auto_expanded_user_message = None;
+            }
+            self.expanded_user_messages.remove(&index);
             if self.list.logical_scroll_top().item_ix == index {
                 self.list.scroll_to_reveal_item(index);
             }
