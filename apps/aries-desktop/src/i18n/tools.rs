@@ -178,6 +178,7 @@ messages! {
     restart_failed: ("重启 shell 失败", "Couldn’t restart shell"),
     clear_failed: ("清理终端显示失败", "Couldn’t clear terminal"),
     paste_failed: ("粘贴到终端失败", "Couldn’t paste into terminal"),
+    terminal_unsupported: ("当前平台暂不支持内置终端。", "The built-in terminal isn’t available on this platform."),
     starting_shell: ("正在启动 shell…", "Starting shell…"),
     shell_exited(code): ("Shell 已退出（{code}）", "Shell exited with code {code}"),
     shell_signal(signal): ("Shell 已退出：{signal}", "Shell exited: {signal}"),
@@ -483,6 +484,5 @@ messages! {
 
 #[cfg(not(unix))]
 messages! {
-    unix_required: ("终端 PTY 工作线程目前仅支持 Unix", "The terminal PTY worker currently requires Unix."),
     read_permissions: ("读取权限", "Reading permissions"),
 }
