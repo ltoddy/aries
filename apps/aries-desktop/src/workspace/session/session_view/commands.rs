@@ -131,9 +131,6 @@ impl SessionView {
     pub fn select_command(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.composer.select_command(name, window, cx);
     }
-    pub fn jump_user_message(&mut self, next: bool, cx: &mut Context<Self>) {
-        self.timeline.jump_user_message(self.execution.conversation(), next, cx);
-    }
     pub fn remeasure_timeline(&self) {
         self.timeline.list().remeasure();
     }

@@ -31,8 +31,6 @@ gpui_kit::actions!(
         NextTab,
         SplitTabRight,
         SplitTabDown,
-        PreviousUserMessage,
-        NextUserMessage,
         ToggleTerminal,
         NewTerminal,
         CloseTerminal,

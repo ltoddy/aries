@@ -35,10 +35,9 @@ use crate::workspace::usage::UsageView;
 use crate::workspace::workspace_view::fps_counter::FpsCounter;
 use crate::workspace::{SessionRenderMode, SessionView};
 use crate::{
-    CloseTab, CloseTerminal, NewSession, NewTerminal, NextTab, NextTerminal, NextUserMessage,
-    OpenSettings, PreviousTab, PreviousTerminal, PreviousUserMessage, ShowFilesSidebar,
-    ShowGitSidebar, ShowSessionsSidebar, SplitTabDown, SplitTabRight, ToggleSidebar,
-    ToggleTerminal,
+    CloseTab, CloseTerminal, NewSession, NewTerminal, NextTab, NextTerminal, OpenSettings,
+    PreviousTab, PreviousTerminal, ShowFilesSidebar, ShowGitSidebar, ShowSessionsSidebar,
+    SplitTabDown, SplitTabRight, ToggleSidebar, ToggleTerminal,
 };
 
 mod closable_tab;

@@ -122,7 +122,6 @@ impl Timeline {
             )
             .child(Scrollbar::vertical(&self.list).id("timeline-scrollbar"))
             .when(has_user_anchors, |timeline| timeline.child(self.user_anchors.clone()))
-            .child(self.render_scroll_controls(conversation, p, cx))
             .when(!self.list.is_following_tail(), |el| {
                 el.child(
                     div().absolute().bottom_4().left_0().right_0().flex().justify_center().child(
@@ -143,73 +142,6 @@ impl Timeline {
                     ),
                 )
             })
-            .into_any_element()
-    }
-
-    fn render_scroll_controls(
-        &self,
-        conversation: &Conversation,
-        p: Palette,
-        cx: &mut Context<SessionView>,
-    ) -> AnyElement {
-        div()
-            .absolute()
-            .bottom_3()
-            .right_5()
-            .flex()
-            .flex_col()
-            .items_end()
-            .gap_2()
-            .child(
-                div()
-                    .flex()
-                    .gap_1()
-                    .child(
-                        Button::new("scroll-to-top")
-                            .ghost()
-                            .small()
-                            .bg(p.input())
-                            .icon(IconName::ArrowUpToLine)
-                            .accessibility_label(text::back_to_top())
-                            .tooltip(text::back_to_top())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.with_timeline(|timeline, _, _| {
-                                    timeline.list().scroll_to(ListOffset::default());
-                                });
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("previous-user-message")
-                            .ghost()
-                            .small()
-                            .bg(p.input())
-                            .icon(IconName::ArrowUp)
-                            .accessibility_label(text::previous_user_message())
-                            .tooltip_with_action(
-                                text::previous_user_message(),
-                                &PreviousUserMessage,
-                                None,
-                            )
-                            .disabled(self.user_message_target(conversation, false).is_none())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.jump_user_message(false, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("next-user-message")
-                            .ghost()
-                            .small()
-                            .bg(p.input())
-                            .icon(IconName::ArrowDown)
-                            .accessibility_label(text::next_user_message())
-                            .tooltip_with_action(text::next_user_message(), &NextUserMessage, None)
-                            .disabled(self.user_message_target(conversation, true).is_none())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.jump_user_message(true, cx);
-                            })),
-                    ),
-            )
             .into_any_element()
     }
 }

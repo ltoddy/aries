@@ -133,8 +133,6 @@ messages! {
     previous_tab: ("上一个标签", "Previous tab"),
     split_right: ("向右分屏", "Split right"),
     split_down: ("向下分屏", "Split down"),
-    next_user_message: ("下一条用户消息", "Next user message"),
-    previous_user_message: ("上一条用户消息", "Previous user message"),
     toggle_sidebar: ("显示 / 隐藏侧栏", "Toggle sidebar"),
     show_sessions: ("显示会话列表", "Show session list"),
     show_file_tree: ("显示文件树", "Show file tree"),

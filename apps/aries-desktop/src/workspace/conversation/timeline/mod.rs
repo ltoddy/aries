@@ -6,7 +6,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::text::{TextView, TextViewState};
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
+use gpui_kit::component::{ActiveTheme, Icon};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -26,20 +26,6 @@ use crate::workspace::conversation::tool_content::ToolDiffs;
 use crate::workspace::conversation::tool_message::{MessageStatusIcon, ToolMessage};
 use crate::workspace::conversation::user_message::UserMessage;
 use crate::workspace::settings::palette::Palette;
-use crate::{NextUserMessage, PreviousUserMessage};
-
-fn user_message_target(
-    anchors: impl DoubleEndedIterator<Item = usize>,
-    current: usize,
-    inside: bool,
-    next: bool,
-) -> Option<usize> {
-    if next {
-        anchors.into_iter().find(|index| *index > current)
-    } else {
-        anchors.into_iter().rev().find(|index| *index < current || (*index == current && inside))
-    }
-}
 
 pub struct Timeline {
     list: ListState,
@@ -201,28 +187,6 @@ impl Timeline {
     pub fn toggle_subagent(&mut self, id: &SessionId) {
         if !self.expanded_subagents.remove(id) {
             self.expanded_subagents.insert(id.clone());
-        }
-    }
-
-    fn user_message_target(&self, conversation: &Conversation, next: bool) -> Option<usize> {
-        let offset = self.list.logical_scroll_top();
-        let anchors = conversation
-            .messages()
-            .iter()
-            .enumerate()
-            .filter_map(|(index, message)| (message.role() == Role::User).then_some(index));
-        user_message_target(anchors, offset.item_ix, offset.offset_in_item > px(0.), next)
-    }
-
-    pub fn jump_user_message(
-        &mut self,
-        conversation: &Conversation,
-        next: bool,
-        cx: &mut Context<SessionView>,
-    ) {
-        if let Some(item_ix) = self.user_message_target(conversation, next) {
-            self.list.scroll_to(ListOffset { item_ix, offset_in_item: px(0.) });
-            cx.notify();
         }
     }
 }

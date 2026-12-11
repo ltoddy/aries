@@ -11,9 +11,8 @@ use crate::workspace::files::{
 use crate::workspace::settings::SendKey;
 use crate::workspace::skill_editor::SaveSkill;
 use crate::{
-    CloseTab, NextTab, NextUserMessage, OpenWorkspace, PreviousTab, PreviousUserMessage, Quit,
-    ShowFilesSidebar, ShowGitSidebar, ShowSessionsSidebar, SplitTabDown, SplitTabRight,
-    ToggleSidebar,
+    CloseTab, NextTab, OpenWorkspace, PreviousTab, Quit, ShowFilesSidebar, ShowGitSidebar,
+    ShowSessionsSidebar, SplitTabDown, SplitTabRight, ToggleSidebar,
 };
 #[cfg(target_os = "macos")]
 use crate::{
@@ -50,8 +49,6 @@ const PREVIOUS_TAB_ALTERNATE: &str = "ctrl-shift-tab";
 const NEXT_TAB_ALTERNATE: &str = "ctrl-tab";
 const SPLIT_TAB_RIGHT: &str = if MACOS { "cmd-alt-shift-right" } else { "ctrl-alt-shift-right" };
 const SPLIT_TAB_DOWN: &str = if MACOS { "cmd-alt-shift-down" } else { "ctrl-alt-shift-down" };
-const PREVIOUS_USER_MESSAGE: &str = if MACOS { "cmd-alt-up" } else { "ctrl-alt-up" };
-const NEXT_USER_MESSAGE: &str = if MACOS { "cmd-alt-down" } else { "ctrl-alt-down" };
 const ESCAPE: &str = "escape";
 
 const CLEAR_TERMINAL: &str = "cmd-k";
@@ -89,8 +86,6 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(NEXT_TAB_ALTERNATE, NextTab, None),
         KeyBinding::new(SPLIT_TAB_RIGHT, SplitTabRight, None),
         KeyBinding::new(SPLIT_TAB_DOWN, SplitTabDown, None),
-        KeyBinding::new(PREVIOUS_USER_MESSAGE, PreviousUserMessage, None),
-        KeyBinding::new(NEXT_USER_MESSAGE, NextUserMessage, None),
         KeyBinding::new(FIND, Search, Some(GIT_DIFF)),
         KeyBinding::new(ESCAPE, Escape, Some(GIT_DIFF)),
         KeyBinding::new(ESCAPE, Cancel, Some(DIALOG)),
@@ -138,8 +133,6 @@ pub fn groups(send_key: SendKey) -> Vec<(&'static str, Vec<(&'static str, String
     sessions.push(shortcut(text::previous_tab(), &[PREVIOUS_TAB, PREVIOUS_TAB_ALTERNATE]));
     sessions.push(shortcut(text::split_right(), &[SPLIT_TAB_RIGHT]));
     sessions.push(shortcut(text::split_down(), &[SPLIT_TAB_DOWN]));
-    sessions.push(shortcut(text::next_user_message(), &[NEXT_USER_MESSAGE]));
-    sessions.push(shortcut(text::previous_user_message(), &[PREVIOUS_USER_MESSAGE]));
 
     let mut panels = vec![
         shortcut(text::toggle_sidebar(), &[TOGGLE_SIDEBAR]),
