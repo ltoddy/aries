@@ -246,10 +246,7 @@ impl Render for UserAnchors {
                                     .accessibility_label(text::jump_to_message(index + 1))
                                     .tooltip_show_delay(Duration::from_millis(180))
                                     .tooltip_placement(Placement::Right)
-                                    .tooltip(text::jump_shortcut(
-                                        preview,
-                                        if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" },
-                                    ))
+                                    .tooltip(preview.to_owned())
                                     .on_click(cx.listener(move |view, _, _, cx| {
                                         view.timeline.scroll_to(offset);
                                         let _ = view.session.update(cx, |_, cx| cx.notify());

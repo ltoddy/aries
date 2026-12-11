@@ -128,20 +128,6 @@ impl Render for WorkspaceView {
             .on_action(cx.listener(|this, _: &SplitTabDown, window, cx| {
                 this.split_selected_tab(SplitSide::bottom(), window, cx);
             }))
-            .on_action(cx.listener(|this, _: &PreviousUserMessage, _, cx| {
-                if this.is_sessions_visible()
-                    && let Some(view) = this.active_view()
-                {
-                    view.update(cx, |view, cx| view.jump_user_message(false, cx));
-                }
-            }))
-            .on_action(cx.listener(|this, _: &NextUserMessage, _, cx| {
-                if this.is_sessions_visible()
-                    && let Some(view) = this.active_view()
-                {
-                    view.update(cx, |view, cx| view.jump_user_message(true, cx));
-                }
-            }))
             .on_action(cx.listener(|this, _: &NewSession, window, cx| {
                 this.new_session(window, cx);
             }))
