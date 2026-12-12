@@ -74,4 +74,7 @@ Desktop 时，将 IDE 的可执行文件指向该 `.app` 内的 `Contents/MacOS/
 
 ## 评测
 
-评测相关脚本位于 [scripts](scripts/) 目录下，目前包含 SWE-bench 评测等工具。
+在 SWE-bench Lite 测试集上，Aries CLI 使用 `gpt-6.2-astra` 单次作答，解决了 **214 / 300 题（71.33%）**。使用官方 Docker
+评分器在本地评测：274 题生成了补丁，其中 214 题通过、60 题未通过；另有 26 题未生成补丁，仍计入总题数。
+
+[榜单提交 PR #534](https://github.com/SWE-bench/experiments/pull/534) · [技术报告](https://github.com/ltoddy/20261212_Aries-gpt-6.2-astra/blob/main/TECHNICAL_REPORT.md) · [补丁、评分日志与操作轨迹](https://github.com/ltoddy/20261212_Aries-gpt-6.2-astra) · [评测脚本说明](scripts/README.md)
