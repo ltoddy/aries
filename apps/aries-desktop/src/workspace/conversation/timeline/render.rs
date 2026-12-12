@@ -1,5 +1,7 @@
 use gpui_kit::IntoElement;
 use gpui_kit::component::scroll::Scrollbar;
+use gpui_kit::component::skeleton::Skeleton;
+use gpui_kit::component::v_flex;
 
 use crate::i18n::conversation as text;
 use crate::workspace::conversation::chat_column;
@@ -12,14 +14,17 @@ impl Timeline {
     pub fn render_timeline(
         &mut self,
         conversation: &Conversation,
-        loading: bool,
+        loading_history: bool,
         width: ChatWidth,
         p: Palette,
         cx: &mut Context<SessionView>,
     ) -> AnyElement {
         let has_user_anchors =
             self.user_anchors.update(cx, |anchors, cx| anchors.sync(conversation, cx));
-        if conversation.messages().is_empty() && conversation.error().is_none() && !loading {
+        if conversation.messages().is_empty() && conversation.error().is_none() {
+            if loading_history {
+                return render_loading_timeline(width, cx).into_any_element();
+            }
             return EmptyTimeline { palette: p }.into_any_element();
         }
         let language = Language::current();
@@ -144,6 +149,47 @@ impl Timeline {
             })
             .into_any_element()
     }
+}
+
+fn render_loading_timeline(width: ChatWidth, cx: &App) -> impl IntoElement {
+    let skeleton = || Skeleton::new().bg(cx.theme().border);
+    let line = |id: &'static str, fraction| {
+        div().id(id).w(relative(fraction)).child(skeleton().h_3().rounded(cx.theme().radius))
+    };
+    let turn = |id: &'static str, prompt_width, reply_width| {
+        v_flex()
+            .id(id)
+            .gap_2()
+            .child(
+                div()
+                    .id("prompt")
+                    .self_end()
+                    .w(relative(prompt_width))
+                    .mb_2()
+                    .child(skeleton().h_8().rounded(cx.theme().radius_lg)),
+            )
+            .child(line("reply-start", 0.8))
+            .child(line("reply-end", reply_width))
+    };
+    v_flex()
+        .id("timeline-loading")
+        .role(gpui_kit::Role::Status)
+        .aria_label(crate::i18n::session::loading())
+        .flex_1()
+        .min_h_0()
+        .overflow_hidden()
+        .justify_end()
+        .px_8()
+        .py_2()
+        .child(
+            chat_column(width)
+                .flex_shrink_0()
+                .flex()
+                .flex_col()
+                .gap_6()
+                .child(turn("previous-turn", 0.5, 0.6))
+                .child(turn("latest-turn", 0.35, 0.45)),
+        )
 }
 
 #[derive(IntoElement)]

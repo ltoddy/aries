@@ -56,7 +56,7 @@ impl SessionView {
             .unwrap_or_default();
         let timeline = self.timeline.render_timeline(
             self.execution.conversation(),
-            self.execution.is_loading(),
+            self.execution.loading_id().is_some(),
             width,
             p,
             cx,
