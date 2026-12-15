@@ -52,7 +52,11 @@ impl WorkspaceView {
     }
 
     pub fn advance_file_operations(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.file_confirmation.is_some() {
+        if self
+            .file_confirmation
+            .as_ref()
+            .is_some_and(|confirmation| confirmation.dialog_id.is_some())
+        {
             return;
         }
         while let Some(operation) = self.pending_file_operations.front().copied() {
@@ -84,31 +88,36 @@ impl WorkspaceView {
                         return;
                     }
                     let reload = matches!(operation, PendingFileOperation::Reload(_));
-                    if !reload && view.read(cx).is_dirty() && view.read(cx).save_error().is_none() {
-                        view.update(cx, |view, cx| view.save(window, cx));
-                        self.wait_for_file_operations(window, cx);
+                    let dirty = view.read(cx).is_dirty();
+                    let confirmed = self.file_confirmation.as_ref().is_some_and(|confirmation| {
+                        confirmation.operation == operation
+                            && (!confirmation.saving_requested || !dirty)
+                    });
+                    if !confirmed && (reload || dirty) {
+                        if !reload && view.read(cx).save_error().is_none() {
+                            view.update(cx, |view, cx| view.save(window, cx));
+                            self.wait_for_file_operations(window, cx);
+                            return;
+                        }
+                        self.invalidate_file_navigation(cx);
+                        let owner = cx.weak_entity();
+                        let dialog_id = window.open_dialog(cx, move |dialog, _, cx| {
+                            let Some(entity) = owner.upgrade() else {
+                                return dialog.on_ok(|_, _, _| false);
+                            };
+                            entity.read(cx).render_file_confirmation(
+                                dialog,
+                                operation,
+                                owner.clone(),
+                                cx,
+                            )
+                        });
+                        self.file_confirmation = Some(FileConfirmation::new(operation, dialog_id));
+                        cx.notify();
                         return;
                     }
-                    if !reload && !view.read(cx).is_dirty() {
-                        self.pending_file_operations.pop_front();
-                        self.apply_file_operation(operation, window, cx);
-                        continue;
-                    }
-                    self.file_confirmation = Some(FileConfirmation::new(id, false));
-                    self.invalidate_file_navigation(cx);
-                    let owner = cx.weak_entity();
-                    window.open_dialog(cx, move |dialog, _, cx| {
-                        let Some(entity) = owner.upgrade() else {
-                            return dialog.on_ok(|_, _, _| false);
-                        };
-                        entity.read(cx).render_file_confirmation(dialog, id, owner.clone(), cx)
-                    });
-                    if let Some(confirmation) = &mut self.file_confirmation {
-                        confirmation.focus = window.focused(cx);
-                    }
-                    cx.notify();
-                    return;
                 }
+                self.file_confirmation = None;
                 self.pending_file_operations.pop_front();
                 self.apply_file_operation(operation, window, cx);
             } else {
@@ -169,29 +178,32 @@ impl WorkspaceView {
         }
     }
 
-    pub fn confirmation_is_busy(&self, id: usize, cx: &App) -> bool {
-        self.file_confirmation
-            .as_ref()
-            .is_none_or(|confirmation| confirmation.id != id || confirmation.saving_requested)
-            || self.file_view(id).is_some_and(|view| view.read(cx).is_saving())
+    fn idle_confirmation_tab(&self, dialog_id: DialogId, cx: &App) -> Option<usize> {
+        let confirmation = self.file_confirmation.as_ref()?;
+        let id = confirmation.operation.tab_id()?;
+        (self.pending_file_operations.front() == Some(&confirmation.operation)
+            && confirmation.dialog_id == Some(dialog_id)
+            && !confirmation.saving_requested
+            && self.file_view(id).is_none_or(|view| !view.read(cx).is_saving()))
+        .then_some(id)
     }
 
-    pub fn save_file_confirmation(
+    fn save_file_confirmation(
         &mut self,
-        id: usize,
+        dialog_id: DialogId,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.confirmation_is_busy(id, cx) {
+        let Some(id) = self.idle_confirmation_tab(dialog_id, cx) else {
             return;
-        }
+        };
         let Some(view) = self.file_view(id).cloned() else {
             return;
         };
         if matches!(self.pending_file_operations.front(), Some(PendingFileOperation::Reload(_)))
             && (!view.read(cx).is_dirty() || view.read(cx).save_error().is_none())
         {
-            self.discard_file_confirmation(id, window, cx);
+            self.discard_file_confirmation(dialog_id, window, cx);
             return;
         }
         if !view.read(cx).is_ready()
@@ -211,58 +223,50 @@ impl WorkspaceView {
         cx.notify();
     }
 
-    pub fn owns_file_confirmation(&self, id: usize, window: &Window, cx: &App) -> bool {
-        self.file_confirmation.as_ref().is_some_and(|confirmation| {
-            confirmation.id == id
-                && confirmation.focus.as_ref().is_some_and(|focus| {
-                    focus.is_focused(window) || focus.contains_focused(window, cx)
-                })
-        })
-    }
-
-    pub fn discard_file_confirmation(
+    fn discard_file_confirmation(
         &mut self,
-        id: usize,
+        dialog_id: DialogId,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.confirmation_is_busy(id, cx) || !self.owns_file_confirmation(id, window, cx) {
+        let Some(id) = self.idle_confirmation_tab(dialog_id, cx) else {
             return;
-        }
+        };
         if matches!(self.pending_file_operations.front(), Some(PendingFileOperation::QuitFile(_))) {
             self.quit_discarded.insert(id);
         }
-        self.finish_file_confirmation(id, window, cx);
+        self.finish_file_confirmation(dialog_id, window, cx);
     }
 
     pub fn finish_file_confirmation(
         &mut self,
-        id: usize,
+        dialog_id: DialogId,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.owns_file_confirmation(id, window, cx) {
+        let Some(confirmation) = &mut self.file_confirmation else { return };
+        if confirmation.dialog_id != Some(dialog_id)
+            || self.pending_file_operations.front() != Some(&confirmation.operation)
+        {
             return;
         }
-        self.file_confirmation = None;
-        window.close_dialog(cx);
-        if let Some(operation) = self.pending_file_operations.pop_front() {
-            self.apply_file_operation(operation, window, cx);
-        }
-        cx.defer_in(window, |this, window, cx| this.advance_file_operations(window, cx));
+        confirmation.dialog_id = None;
+        window.close_dialog_by_id(dialog_id, cx);
+        cx.defer_in(window, Self::advance_file_operations);
         cx.notify();
     }
 
-    pub fn cancel_file_confirmation(
+    fn cancel_file_confirmation(
         &mut self,
-        id: usize,
+        dialog_id: DialogId,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> bool {
-        if self.confirmation_is_busy(id, cx) {
-            return false;
+    ) {
+        if self.idle_confirmation_tab(dialog_id, cx).is_none() {
+            return;
         }
         self.file_confirmation = None;
+        window.close_dialog_by_id(dialog_id, cx);
         self.pending_file_operations.clear();
         self.quit_discarded.clear();
         self.file_operation_wait = None;
@@ -272,27 +276,37 @@ impl WorkspaceView {
             }
         });
         if let Some(focus) = self.file_operation_focus.take() {
-            window.defer(cx, move |window, cx| focus.focus(window, cx));
+            window.defer(cx, move |window, cx| {
+                if !window.has_active_dialog(cx) {
+                    focus.focus(window, cx);
+                }
+            });
         }
         cx.notify();
-        true
     }
 
     pub fn render_file_confirmation(
         &self,
         dialog: Dialog,
-        id: usize,
+        operation: PendingFileOperation,
         owner: WeakEntity<Self>,
         cx: &App,
     ) -> Dialog {
-        let busy = self.confirmation_is_busy(id, cx);
-        let view = self.file_view(id).map(|view| view.read(cx));
+        let dialog_id = self
+            .file_confirmation
+            .as_ref()
+            .filter(|c| c.operation == operation)
+            .and_then(|c| c.dialog_id);
+        let (Some(id), Some(tab_id)) = (dialog_id, operation.tab_id()) else {
+            return dialog.on_ok(|_, _, _| false).on_cancel(|_, _, _| false);
+        };
+        let busy = self.idle_confirmation_tab(id, cx).is_none();
+        let view = self.file_view(tab_id).map(|view| view.read(cx));
         let target = view.and_then(FileView::target);
         let name = target.map(|target| {
             target.path().file_name().unwrap_or(target.path().as_os_str()).to_string_lossy()
         });
-        let reload =
-            matches!(self.pending_file_operations.front(), Some(PendingFileOperation::Reload(_)));
+        let reload = matches!(operation, PendingFileOperation::Reload(_));
         let title = if reload {
             text::confirm_reload(name.unwrap_or_default())
         } else if busy {
@@ -322,9 +336,8 @@ impl WorkspaceView {
                 false
             })
             .on_cancel(move |_, window, cx| {
-                cancel
-                    .update(cx, |this, cx| this.cancel_file_confirmation(id, window, cx))
-                    .unwrap_or(false)
+                let _ = cancel.update(cx, |this, cx| this.cancel_file_confirmation(id, window, cx));
+                false
             })
             .child(
                 div()
@@ -387,7 +400,7 @@ impl WorkspaceView {
                         DialogFooter::new()
                             .when(dirty && (!reload || retry), |footer| {
                                 footer.child(
-                                    Button::new(("discard-file-changes", id))
+                                    Button::new(("discard-file-changes", tab_id))
                                         .danger()
                                         .label(text::discard_changes())
                                         .disabled(busy)
@@ -408,7 +421,7 @@ impl WorkspaceView {
                             )))
                             .when(retry || reload, |footer| {
                                 footer.child(
-                                    Button::new(("save-file-changes", id))
+                                    Button::new(("save-file-changes", tab_id))
                                         .primary()
                                         .when(reload && !retry && dirty, |button| button.danger())
                                         .label(if retry {

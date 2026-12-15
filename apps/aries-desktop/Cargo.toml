@@ -33,6 +33,7 @@ gpui-kit = { version = "1.0", features = [
     "tree-sitter-java",
     "tree-sitter-javascript",
     "tree-sitter-markdown",
+    "tree-sitter-proto",
     "tree-sitter-python",
     "tree-sitter-rust",
     "tree-sitter-toml",

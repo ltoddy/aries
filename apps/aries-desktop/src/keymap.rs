@@ -4,6 +4,8 @@ use gpui_kit::*;
 
 use crate::i18n::settings as text;
 use crate::terminal::{ClearTerminal, CopyTerminal, PasteTerminal};
+#[cfg(target_os = "macos")]
+use crate::workspace::files::PreviewFile;
 use crate::workspace::files::{
     ConfirmEntry, CopyFile, CopyRelativePath, DeleteEntry, FindEntry, FindFile, NextMatch,
     PreviousFocus, PreviousMatch, RenameEntry, SaveFile,
@@ -115,6 +117,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(HIDE, Hide, None),
         KeyBinding::new(OPEN_SETTINGS, OpenSettings, None),
         KeyBinding::new(NEW_SESSION, NewSession, None),
+        KeyBinding::new("cmd-y", PreviewFile::new(), Some("FileView && previewable")),
         KeyBinding::new(TOGGLE_TERMINAL, ToggleTerminal, None),
         KeyBinding::new(NEW_TERMINAL, NewTerminal, Some(TERMINAL_CONTEXT)),
         KeyBinding::new(CLOSE_TERMINAL, CloseTerminal, Some(TERMINAL_CONTEXT)),

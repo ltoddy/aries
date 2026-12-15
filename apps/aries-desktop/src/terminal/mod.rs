@@ -273,9 +273,9 @@ impl TerminalView {
         }
     }
 
-    fn measure(&mut self, bounds: Bounds<Pixels>, window: &Window) {
+    fn measure(&mut self, bounds: Bounds<Pixels>, window: &Window, cx: &App) {
         let font_size = typography::code_size_in_window(window);
-        let cell_width = self::paint::cell_width(window, font_size);
+        let cell_width = self::paint::cell_width(window, font_size, cx);
         let cell_height = font_size * 1.4;
         let dimensions = Dimensions::new(
             ((bounds.size.width / cell_width).floor() as usize).clamp(2, 1000),
@@ -369,7 +369,7 @@ impl Render for TerminalView {
             .child(
                 canvas(
                     move |bounds, window, cx| {
-                        entity.update(cx, |this, _| this.measure(bounds, window));
+                        entity.update(cx, |this, cx| this.measure(bounds, window, cx));
                     },
                     move |bounds, _, window, cx| {
                         paint_entity

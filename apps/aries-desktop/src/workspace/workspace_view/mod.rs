@@ -12,7 +12,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::GlobalState;
 use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::dialog::{Dialog, DialogClose, DialogEntrance, DialogFooter};
+use gpui_kit::component::dialog::{Dialog, DialogClose, DialogEntrance, DialogFooter, DialogId};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{
@@ -214,7 +214,7 @@ impl WorkspacePage {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PendingFileOperation {
     Close(usize),
     Reload(usize),
@@ -248,14 +248,14 @@ impl PendingFileOperation {
 }
 
 pub struct FileConfirmation {
-    id: usize,
+    operation: PendingFileOperation,
+    dialog_id: Option<DialogId>,
     saving_requested: bool,
-    focus: Option<FocusHandle>,
 }
 
 impl FileConfirmation {
-    fn new(id: usize, saving_requested: bool) -> Self {
-        Self { id, saving_requested, focus: None }
+    fn new(operation: PendingFileOperation, dialog_id: DialogId) -> Self {
+        Self { operation, dialog_id: Some(dialog_id), saving_requested: false }
     }
 }
 
