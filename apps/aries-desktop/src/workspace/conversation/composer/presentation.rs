@@ -4,7 +4,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size};
-use gpui_kit::prelude::*;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::i18n::conversation as text;

@@ -2,7 +2,7 @@ use gpui_kit::base::SelectableText;
 use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme, WindowExt};
-use gpui_kit::prelude::*;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::copy::copy_button;

@@ -41,5 +41,5 @@ thiserror.workspace = true
 toasty.workspace = true
 tokio = { workspace = true, features = ["fs", "macros", "rt-multi-thread"] }
 tracing.workspace = true
-tree-sitter = "0.26"
+tree-sitter = "0.27"
 tree-sitter-bash = "0.25"

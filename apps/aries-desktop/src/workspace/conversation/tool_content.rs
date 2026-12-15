@@ -7,7 +7,6 @@ use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::diff::{DiffFile, DiffMode, DiffState};
 use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::copy::copy_button;

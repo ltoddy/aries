@@ -107,19 +107,24 @@ pub fn show_error(error: &StartupError) {
         gpui_kit::init(cx);
         crate::keymap::init(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
-        match gpui_kit::open_window(settings_notice_options(cx), cx, |window, cx| {
+        let window = gpui_kit::open_window(settings_notice_options(cx), cx, |window, cx| {
             window.on_window_should_close(cx, |window, cx| {
                 window.defer(cx, |_, cx| cx.quit());
                 false
             });
             cx.new(|_| notice)
-        }) {
-            Ok(_) => cx.activate(true),
-            Err(error) => {
-                error::log("无法显示启动错误", error.as_ref());
-                cx.quit();
-            },
-        }
+        });
+        cx.spawn(async move |cx| {
+            let opened = window.await;
+            cx.update(|cx| match opened {
+                Ok(_) => cx.activate(true),
+                Err(error) => {
+                    error::log("无法显示启动错误", error.as_ref());
+                    cx.quit();
+                },
+            });
+        })
+        .detach();
     });
 }
 
@@ -186,9 +191,11 @@ fn launch(
         install_menu(cx);
     }
     if let Some(setup) = setup {
-        setup.open(cx, move |cx| open_workspace(cx, cwd, context, runtime, preferences, agent));
+        setup.open(cx, move |window, cx| {
+            open_workspace(cx, cwd, context, runtime, preferences, agent, Some(window));
+        });
     } else {
-        open_workspace(cx, cwd, context, runtime, preferences, agent);
+        open_workspace(cx, cwd, context, runtime, preferences, agent, None);
     }
 }
 
@@ -199,21 +206,38 @@ fn open_workspace(
     runtime: Handle,
     preferences: LoadedPreferences,
     agent: AcpAgentConfig,
+    setup_window: Option<AnyWindowHandle>,
 ) {
     let position_file = context.root_dir().join("pet-position.json");
     let window = gpui_kit::open_window(window_options(cx), cx, |window, cx| {
         cx.new(|cx| WorkspaceView::new(cwd, context, runtime, agent, preferences, window, cx))
     });
-    let (handle, workspace) = match window {
-        Ok(opened) => opened,
-        Err(error) => {
-            error::log("无法创建窗口", error.as_ref());
-            cx.quit();
-            return;
-        },
-    };
-    install_quit(handle, &workspace, cx);
-    configure_window(handle, &workspace, cx);
+    cx.spawn(async move |cx| {
+        let opened = window.await;
+        cx.update(|cx| match opened {
+            Ok((handle, workspace)) => {
+                workspace_opened(handle, &workspace, position_file, cx);
+                if let Some(setup_window) = setup_window {
+                    let _ = setup_window.update(cx, |_, window, _| window.remove_window());
+                }
+            },
+            Err(error) => {
+                error::log("无法创建窗口", error.as_ref());
+                cx.quit();
+            },
+        });
+    })
+    .detach();
+}
+
+fn workspace_opened(
+    handle: AnyWindowHandle,
+    workspace: &Entity<WorkspaceView>,
+    position_file: PathBuf,
+    cx: &mut App,
+) {
+    install_quit(handle, workspace, cx);
+    configure_window(handle, workspace, cx);
     cx.on_action(|_: &OpenWorkspace, cx| pet::open_workspace(cx));
     cx.on_action(move |_: &RestoreWorkspace, cx| {
         cx.defer(move |cx| {
@@ -223,7 +247,7 @@ fn open_workspace(
             }
         });
     });
-    pet::init(&workspace, handle, position_file, cx);
+    pet::init(workspace, handle, position_file, cx);
     cx.activate(true);
 }
 

@@ -26,7 +26,7 @@ readme = "README.md"
 repository = "https://github.com/ltoddy/aries"
 
 [workspace.dependencies]
-agent-client-protocol = "5.7"
+agent-client-protocol = "5.9"
 aries-communicate = { version = "0.1.0", path = "crates/aries-communicate" }
 aries-extension = { version = "0.1.0", path = "crates/aries-extension" }
 aries-filesystem = { version = "0.1.0", path = "crates/aries-filesystem" }
@@ -43,13 +43,13 @@ git2 = { version = "0.22.0-rc.1", default-features = false }
 headmatter = "0.3"
 http = "1.6"
 ignore = "0.4"
-itertools = "0.15"
+itertools = "0.16"
 jiff = "1.1"
 nanoid = "0.5"
 parking_lot = "0.13"
 regex-lite = "0.1"
 reqwest = "0.13"
-rig = { version = "0.47", default-features = false, features = [
+rig = { version = "=0.48.0-rc.2", default-features = false, features = [
     "agent",
 ] }
 serde = "1.0"

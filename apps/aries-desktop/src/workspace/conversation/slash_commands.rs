@@ -1,7 +1,7 @@
 use agent_client_protocol::v1::schema::{AvailableCommand, AvailableCommandInput};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::prelude::*;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::i18n::conversation as text;
