@@ -15,7 +15,6 @@ const MAX_IMAGE_DIMENSION: u32 = 8192;
 #[derive(Debug, Default)]
 pub struct UserAvatar {
     nickname: SharedString,
-    identicon: Option<Arc<RenderImage>>,
     uploaded: Option<Arc<RenderImage>>,
 }
 
@@ -47,9 +46,7 @@ impl UserAvatar {
     }
 
     pub fn set_nickname(&mut self, nickname: impl Into<SharedString>) {
-        let nickname = nickname.into();
-        self.identicon = generate_identicon(nickname.trim());
-        self.nickname = nickname;
+        self.nickname = nickname.into();
     }
 
     pub fn set_image(&mut self, image: impl Into<Arc<RenderImage>>) {
@@ -64,7 +61,7 @@ impl UserAvatar {
         Avatar::new()
             .xsmall()
             .when(!self.nickname.trim().is_empty(), |avatar| avatar.name(self.nickname.clone()))
-            .when_some(self.uploaded.as_ref().or(self.identicon.as_ref()).cloned(), Avatar::src)
+            .when_some(self.uploaded.clone(), Avatar::src)
     }
 }
 
@@ -86,8 +83,4 @@ fn render_image(image: DynamicImage) -> Arc<RenderImage> {
         pixel.0.swap(0, 2);
     }
     Arc::new(RenderImage::new([Frame::new(pixels)]))
-}
-
-fn generate_identicon(_nickname: &str) -> Option<Arc<RenderImage>> {
-    None
 }

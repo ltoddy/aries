@@ -1,6 +1,6 @@
 use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::dialog::Dialog;
+use gpui_kit::component::dialog::{Dialog, DialogFooter};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme, Disableable, WindowExt};
 use gpui_kit::prelude::*;
@@ -18,20 +18,27 @@ impl FileActions {
         cx: &App,
     ) -> Dialog {
         let Some(form) = self.form.as_ref().filter(|form| form.revision == revision) else {
-            return dialog.close_button(false).on_ok(|_, _, _| false);
+            return dialog.close_button(false).on_ok(|_, _, _| false).on_cancel(|_, _, _| false);
         };
         let busy = self.is_busy();
-        let completed = form.completed;
         let valid = form
             .input
             .as_ref()
             .is_none_or(|input| validate_basename(&input.read(cx).value()).is_ok());
-        let confirm = owner.clone();
         let cancel = owner.clone();
-        let close = owner.clone();
-        let button_confirm = owner.clone();
-        let action_cancel = owner.clone();
-        let button_cancel = owner;
+        let dialog_id = form.dialog_id;
+        let dismiss = move |window: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            if cancel.update(cx, |this, cx| this.dismiss_form(revision, window, cx)).is_err() {
+                window.close_dialog_by_id(dialog_id, cx);
+            }
+        };
+        let action_cancel = dismiss.clone();
+        let button_cancel = dismiss.clone();
+        let confirm = move |window: &mut Window, cx: &mut App| {
+            let _ = owner.update(cx, |this, cx| this.confirm(revision, window, cx));
+        };
+        let button_confirm = confirm.clone();
         let content = div()
             .flex()
             .flex_col()
@@ -60,7 +67,7 @@ impl FileActions {
             .when_some(form.input.as_ref(), |content, input| {
                 content
                     .child(text::name())
-                    .child(Input::new(input).aria_label(text::name()).disabled(busy || completed))
+                    .child(Input::new(input).aria_label(text::name()).disabled(busy))
             })
             .when(busy, |content| {
                 content.child(if self.submitted {
@@ -69,7 +76,6 @@ impl FileActions {
                     text::validating_path()
                 })
             })
-            .when(completed, |content| content.child(text::operation_complete()))
             .when_some(self.error.clone(), |content, error| {
                 content.child(div().text_sm().text_color(cx.theme().danger).child(error))
             });
@@ -79,63 +85,31 @@ impl FileActions {
             .overlay_closable(false)
             .close_button(!self.submitted)
             .on_ok(move |_, window, cx| {
-                confirm.update(cx, |this, cx| this.confirm(revision, window, cx)).unwrap_or(false)
+                confirm(window, cx);
+                false
             })
-            .on_cancel(move |_, _, cx| cancel_form(&cancel, revision, cx))
-            .on_close(move |_, _, cx| {
-                cancel_form(&close, revision, cx);
+            .on_cancel(move |_, window, cx| {
+                dismiss(window, cx);
+                false
             })
             .child(content)
             .footer(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap_2()
+                DialogFooter::new()
                     .child(
                         Button::new(("cancel-file-action", revision))
                             .label(text::cancel())
                             .disabled(self.submitted)
-                            .on_action(move |_: &Confirm, window, cx| {
-                                dismiss_form(&action_cancel, revision, window, cx);
-                            })
-                            .on_click(move |_, window, cx| {
-                                dismiss_form(&button_cancel, revision, window, cx);
-                            }),
+                            .on_action(move |_: &Confirm, window, cx| action_cancel(window, cx))
+                            .on_click(move |_, window, cx| button_cancel(window, cx)),
                     )
                     .child(
                         Button::new(("confirm-file-action", revision))
-                            .when(form.command.is_delete() && !completed, |button| button.danger())
-                            .when(!form.command.is_delete() || completed, |button| button.primary())
-                            .label(if completed { text::done() } else { form.command.label() })
-                            .disabled(busy || (!completed && (form.prepared.is_none() || !valid)))
-                            .on_click(move |_, window, cx| {
-                                if button_confirm
-                                    .update(cx, |this, cx| this.confirm(revision, window, cx))
-                                    .unwrap_or(false)
-                                {
-                                    window.close_dialog(cx);
-                                }
-                            }),
+                            .primary()
+                            .when(form.command.is_delete(), |button| button.danger())
+                            .label(form.command.label())
+                            .disabled(busy || form.prepared.is_none() || !valid)
+                            .on_click(move |_, window, cx| button_confirm(window, cx)),
                     ),
             )
     }
-}
-
-fn dismiss_form(owner: &WeakEntity<FileActions>, revision: u64, window: &mut Window, cx: &mut App) {
-    cx.stop_propagation();
-    if cancel_form(owner, revision, cx) {
-        window.close_dialog(cx);
-    }
-}
-
-fn cancel_form(owner: &WeakEntity<FileActions>, revision: u64, cx: &mut App) -> bool {
-    owner
-        .update(cx, |this, cx| {
-            if this.submitted || this.form.as_ref().is_none_or(|form| form.revision != revision) {
-                return false;
-            }
-            this.clear_form(cx);
-            true
-        })
-        .unwrap_or(true)
 }

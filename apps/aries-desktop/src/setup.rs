@@ -1,6 +1,7 @@
 use aries_settings::{Setting, SettingLoader};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Disableable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -181,9 +182,9 @@ impl Render for SetupView {
             }),
         );
         div()
-            .id("first-run-setup")
             .size_full()
-            .overflow_y_scroll()
+            .overflow_y_scrollbar()
+            .id("first-run-setup")
             .bg(theme.background)
             .text_color(theme.foreground)
             .on_action(cx.listener(|view, _: &Quit, _, cx| {

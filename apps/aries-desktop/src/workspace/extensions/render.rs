@@ -4,8 +4,9 @@ use std::sync::Arc;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::scroll::{ScrollableElement, ScrollbarHandle};
+use gpui_kit::component::sidebar::{SidebarItem, SidebarMenu, SidebarMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable, WindowExt};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, WindowExt};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -39,7 +40,35 @@ impl ExtensionsView {
             )
     }
 
-    pub fn render_navigation(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn render_navigation(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let menu = SidebarMenu::new().gap_1().children(CATEGORIES.into_iter().enumerate().map(
+            |(ix, (id, label))| {
+                let count = self.data.as_ref().map(|data| data.groups[ix].len());
+                SidebarMenuItem::new(label())
+                    .id(id)
+                    .icon(Icon::new(CATEGORY_ICONS[ix]).size_4())
+                    .active(self.category == ix)
+                    .max_h_6()
+                    .py_0()
+                    .when_some(count, |item, count| {
+                        item.suffix(move |_, cx| {
+                            div()
+                                .flex_shrink_0()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(count.to_string())
+                        })
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.category = ix;
+                        cx.notify();
+                    }))
+            },
+        ));
         div()
             .w(rems(10.5))
             .min_w(rems(8.5))
@@ -57,47 +86,7 @@ impl ExtensionsView {
                     .text_color(cx.theme().muted_foreground)
                     .child(text::local_extensions()),
             )
-            .child(div().flex().flex_col().gap_1().children(CATEGORIES.iter().enumerate().map(
-                |(ix, label)| {
-                    let label = label();
-                    let count = self.data.as_ref().map(|data| data.groups[ix].len());
-                    Button::new(("extension-category", ix))
-                        .ghost()
-                        .small()
-                        .w_full()
-                        .justify_start()
-                        .selected(self.category == ix)
-                        .rounded(cx.theme().radius_tokens().md)
-                        .accessibility_label(label)
-                        .when(self.category == ix, |button| {
-                            button
-                                .bg(cx.theme().secondary)
-                                .text_color(cx.theme().secondary_foreground)
-                                .font_weight(FontWeight::SEMIBOLD)
-                        })
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .w_full()
-                                .gap_2()
-                                .child(Icon::new(CATEGORY_ICONS[ix]).size_4())
-                                .child(div().flex_1().min_w_0().truncate().child(label))
-                                .when_some(count, |row, count| {
-                                    row.child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child(count.to_string()),
-                                    )
-                                }),
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.category = ix;
-                            cx.notify();
-                        }))
-                },
-            )))
+            .child(menu.render("extension-categories", window, cx))
     }
 
     pub fn render_content_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -117,9 +106,7 @@ impl ExtensionsView {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(
-                        div().font_weight(FontWeight::SEMIBOLD).child(CATEGORIES[self.category]()),
-                    )
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(self.category_label()))
                     .child(
                         div()
                             .text_xs()
@@ -185,7 +172,7 @@ impl ExtensionsView {
                 (text::extensions_failed().to_owned(), text::refresh_to_retry())
             } else {
                 (
-                    text::no_extensions(CATEGORIES[self.category]().to_lowercase()),
+                    text::no_extensions(self.category_label().to_lowercase()),
                     text::add_extension_hint(),
                 )
             };
@@ -364,7 +351,7 @@ fn summary(text: impl AsRef<str>) -> String {
 }
 
 impl Render for ExtensionsView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(editor) = &self.editor {
             return div().id("extensions-page").size_full().child(editor.clone());
         }
@@ -386,7 +373,7 @@ impl Render for ExtensionsView {
                     .flex_1()
                     .min_h_0()
                     .min_w_0()
-                    .child(self.render_navigation(cx))
+                    .child(self.render_navigation(window, cx))
                     .child(
                         div()
                             .flex_1()
@@ -420,7 +407,7 @@ impl Render for ExtensionsView {
                                     .min_h_0()
                                     .min_w_0()
                                     .track_focus(&self.list_focus)
-                                    .aria_label(text::extension_list(CATEGORIES[self.category]()))
+                                    .aria_label(text::extension_list(self.category_label()))
                                     .aria_description(text::extension_navigation())
                                     .border_1()
                                     .border_color(cx.theme().transparent)

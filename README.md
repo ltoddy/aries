@@ -1,80 +1,65 @@
 # Aries
 
 [![CI](https://github.com/ltoddy/aries/actions/workflows/ci.yml/badge.svg)](https://github.com/ltoddy/aries/actions/workflows/ci.yml)
-![Rust](https://img.shields.io/badge/rust-stable-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
-![Rust](https://img.shields.io/badge/rust-2024-orange)
+![Rust](https://img.shields.io/badge/Rust-2024_edition-orange)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-## 项目名称来源
+Aries 是一个 AI 编程助手：桌面端把对话、Git 差异和终端放在同一个窗口里，CLI 则让你在终端或 IDE 中使用同一个助手。
 
-本项目命名为 **Aries**（白羊座），因为项目创建时正值白羊座时期（3月21日 - 4月19日）。象征着全新的开始与充满活力的探索。
+[快速开始](#快速开始) · [观看 36 秒中文宣传片](docs/assets/aries-desktop-promo-zh.mp4) · [文档索引](docs/README.md)
 
-## Apps
+## 快速开始
 
-### Aries CLI (`aries`)
+在 macOS 上安装好 Rust 和 `just` 后，从仓库根目录运行：
 
-终端 AI 助手，通过 Agent Client Protocol 与各类 IDE 集成，支持模型管理、网络访问等功能。
+```sh
+just install-desktop
+```
 
-![terminal](docs/assets/aries-cli-terminal.png)
+打开 `~/Applications/Aries Desktop.app`，无需另装 CLI；若尚未配置模型，按向导选择服务商，填写模型名称、服务地址和 API Key。
+点击侧栏的「新建会话…」，选择项目目录，即可开始对话。
 
-### Aries Desktop (`aries-desktop`)
+## 工作区预览
 
-<img src="docs/assets/aries-desktop-1.png" alt="desktop-1" width="49%"> <img src="docs/assets/aries-desktop-2.png" alt="desktop-2" width="49%">
+![Aries Desktop：左侧按项目列出会话，中间显示助手的工具调用，右侧展示 Git 差异，下方运行终端](docs/assets/aries-desktop-1.png)
 
-## Rust toolchain
+在会话中跟进助手的操作，在「变更」中按文件、变更块或选中行暂存改动，再用内置终端运行构建或测试。
 
-本项目使用 **stable** 工具链（Rust 2024 edition）。
+## CLI 与 IDE
 
-## 安装
+如果更习惯终端，可以在仓库根目录单独安装 CLI：
 
-预编译产物见 [GitHub Releases](https://github.com/ltoddy/aries/releases)。
+```sh
+just install-cli
+```
 
-### Aries CLI
+在要处理的项目目录中启动交互式会话。CLI 与 Desktop 共用模型配置；若尚未配置，CLI 会引导你完成设置。
 
-> just install-cli
+```sh
+aries
+```
 
-或:
+只想问一个问题时，不必进入交互模式：
 
-> cargo install --path apps/aries-cli --force --locked
+```sh
+aries prompt "这个项目的测试入口在哪里？"
+```
 
-### Aries Desktop
+在 Zed 或 JetBrains IDE 中，将 ACP（Agent Client Protocol）服务的命令设为 `aries`，参数设为 `acp`。IDE 会按需启动它。
 
-仅支持 macOS。从 [GitHub Releases](https://github.com/ltoddy/aries/releases) 下载 `aries-desktop-darwin-aarch64.dmg`
-（Apple Silicon）或 `aries-desktop-darwin-x86_64.dmg`（Intel），打开后把 Aries Desktop 拖到 `Applications`。应用内置 ACP
-后端，无需另装 `aries`。当前 DMG 未经 Apple 公证，下载后可能被 Gatekeeper 拦截。
+[模型管理](docs/cli.md) · [会话恢复](docs/session.md) · [IDE 配置示例](docs/acp.md#在支持-agent-client-protocol-的-ide-中使用)
 
-从源码安装：运行 `just install-desktop`，构建发布版并安装到 `~/Applications/Aries Desktop.app`。无需先安装 CLI，也不会生成
-DMG。
+## 本地开发
 
-本地打包：运行 `just desktop-dmg`，生成 `target/bundle/Aries-Desktop-*.dmg`，不会自动安装。
+在 macOS 上，从仓库根目录选择相应的 [just 命令](justfile)：
 
-本地开发：运行 `just dev`，构建 CLI 和 Desktop 的调试版，并组装、启动 `target/dev/Aries Desktop Dev.app`（不生成 DMG）。调试
-Desktop 时，将 IDE 的可执行文件指向该 `.app` 内的 `Contents/MacOS/aries-desktop`；调试 ACP 时，可附加到 Desktop 拉起的
-`aries acp` 子进程。
-
-## 使用
-
-### 首次使用:
-
-在终端直接运行 `aries`。如果尚未配置模型，会自动进入配置向导。
-
-后续增加或者删除模型, 使用 `aries model add`, `aries model rm` 命令。
-
-切换模型使用: `aries model default`。
-
-查看当前所有模型: `aries model list`.
-
-## 在支持 Agent Client Protocol 的 IDE 中使用
-
-> 详见 [docs/acp.md](docs/acp.md)
-
-## 支持访问网络
-
-> 详见 [docs/web-tool.md](docs/web-tool.md)
+| 目的       | 命令               | 产物                                                      |
+|------------|--------------------|-----------------------------------------------------------|
+| 调试桌面端 | `just dev`         | 构建并启动 `target/dev/Aries Desktop Dev.app`             |
+| 制作安装包 | `just desktop-dmg` | 生成 `target/bundle/Aries-Desktop-<版本>.dmg`，不安装应用 |
 
 ## 评测
 
-在 SWE-bench Lite 测试集上，Aries CLI 使用 `gpt-6.2-astra` 单次作答，解决了 **214 / 300 题（71.33%）**。使用官方 Docker
-评分器在本地评测：274 题生成了补丁，其中 214 题通过、60 题未通过；另有 26 题未生成补丁，仍计入总题数。
+Aries CLI 使用 `gpt-6.2-astra` 在 SWE-bench Lite 上单次作答，经官方 Docker 评分器本地评测，解决了 **214/300 题（71.33%）**。
 
-[榜单提交 PR #534](https://github.com/SWE-bench/experiments/pull/534) · [技术报告](https://github.com/ltoddy/20261212_Aries-gpt-6.2-astra/blob/main/TECHNICAL_REPORT.md) · [补丁、评分日志与操作轨迹](https://github.com/ltoddy/20261212_Aries-gpt-6.2-astra) · [评测脚本说明](scripts/README.md)
+[技术报告](https://github.com/ltoddy/20261212_Aries-gpt-6.2-astra/blob/main/TECHNICAL_REPORT.md) · [补丁与评分日志](https://github.com/ltoddy/20261212_Aries-gpt-6.2-astra) · [复现评测](scripts/README.md) · [榜单提交 PR](https://github.com/SWE-bench/experiments/pull/534)

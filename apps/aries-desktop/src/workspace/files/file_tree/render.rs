@@ -333,15 +333,9 @@ pub fn build_items(
         .map(|entry| {
             let id = path_id(&entry.path);
             paths.insert(id.clone(), entry.clone());
-            let item = TreeItem::new(id, entry.label());
-            if entry.directory {
-                let is_expanded = expanded.contains(&entry.path);
-                let children = if is_expanded {
-                    build_items(&entry.path, directories, expanded, paths)
-                } else {
-                    vec![status_item(&entry.path, text::expand_to_load().into())]
-                };
-                item.children(children).expanded(is_expanded)
+            let item = TreeItem::new(id, entry.label()).folder(entry.directory);
+            if entry.directory && expanded.contains(&entry.path) {
+                item.children(build_items(&entry.path, directories, expanded, paths)).expanded(true)
             } else {
                 item
             }

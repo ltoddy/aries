@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use gpui_kit::component::highlighter::Language;
 use gpui_kit::component::input::{EditorState, RopeExt, TabSize};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -23,31 +24,22 @@ impl EditorStatus {
 }
 
 pub fn file_language(path: &Path) -> &'static str {
-    match path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "rs" => "rust",
-        "sh" | "bash" | "zsh" => "bash",
-        "c" | "h" => "c",
-        "cc" | "cpp" | "cxx" | "hpp" | "hh" => "cpp",
-        "css" => "css",
-        "diff" | "patch" => "diff",
-        "go" => "go",
-        "html" | "htm" => "html",
-        "java" => "java",
-        "js" | "mjs" | "cjs" | "jsx" => "javascript",
-        "json" => "json",
-        "md" | "markdown" => "markdown",
-        "py" | "pyi" => "python",
-        "toml" => "toml",
-        "tsx" => "tsx",
-        "ts" | "mts" | "cts" => "typescript",
-        "yaml" | "yml" => "yaml",
-        _ => "plaintext",
+    let extension =
+        path.extension().and_then(|ext| ext.to_str()).unwrap_or_default().to_ascii_lowercase();
+    let name = match extension.as_str() {
+        "zsh" => "bash",
+        "h" => "c",
+        "cc" | "cxx" | "hpp" | "hh" | "hxx" => "cpp",
+        "patch" => "diff",
+        "htm" => "html",
+        "mjs" | "cjs" | "jsx" => "javascript",
+        "pyi" => "python",
+        "mts" | "cts" => "typescript",
+        other => other,
+    };
+    match Language::from_str(name) {
+        Language::Plain => "plaintext",
+        language => language.name(),
     }
 }
 

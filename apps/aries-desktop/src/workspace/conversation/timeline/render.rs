@@ -1,5 +1,5 @@
 use gpui_kit::IntoElement;
-use gpui_kit::component::scroll::Scrollbar;
+use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::v_flex;
 
@@ -47,8 +47,8 @@ impl Timeline {
             .min_h_0()
             .py_1()
             .relative()
-            .child(
-                div().w_full().h_full().child(
+            .child({
+                let viewport = div().relative().size_full().child(
                     list(timeline, move |index, _, cx| {
                         view.update(cx, |this, cx| {
                             this.with_timeline(|timeline, conversation, session_id| {
@@ -123,9 +123,9 @@ impl Timeline {
                     })
                     .size_full()
                     .px_8(),
-                ),
-            )
-            .child(Scrollbar::vertical(&self.list).id("timeline-scrollbar"))
+                );
+                viewport.vertical_scrollbar(&self.list)
+            })
             .when(has_user_anchors, |timeline| timeline.child(self.user_anchors.clone()))
             .when(!self.list.is_following_tail(), |el| {
                 el.child(

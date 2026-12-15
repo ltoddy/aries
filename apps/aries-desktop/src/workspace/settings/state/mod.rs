@@ -3,13 +3,14 @@ use std::sync::Arc;
 
 use aries_settings::SettingLoader;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::searchable_list::{SearchableListItem, SearchableVec};
 use gpui_kit::component::select::{Select, SelectEvent, SelectState};
+use gpui_kit::component::sidebar::{SidebarItem, SidebarMenu, SidebarMenuItem};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme, Disableable, Selectable, Sizable, Theme};
+use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Theme};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use tokio::runtime::Handle;

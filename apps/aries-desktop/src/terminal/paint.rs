@@ -4,8 +4,8 @@ use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor, Rgb};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    Bounds, Context, Font, FontFeatures, Hsla, Pixels, TextAlign, TextRun, Window, fill, point, px,
-    rgb, size,
+    App, Bounds, Context, Font, FontFeatures, Hsla, Pixels, TextAlign, TextRun, Window, fill,
+    point, px, rgb, size,
 };
 
 use crate::terminal::{PaintedGrid, TerminalView};
@@ -68,13 +68,17 @@ fn color(value: Color, colors: &Colors, foreground: Hsla, background: Hsla, bold
     }
 }
 
-pub fn cell_width(window: &Window, font_size: Pixels) -> Pixels {
+fn terminal_font(cx: &App) -> Font {
+    gpui_kit::font(cx.theme().mono_font_family.clone())
+}
+
+pub fn cell_width(window: &Window, font_size: Pixels, cx: &App) -> Pixels {
     window
         .text_system()
         .shape_line(
             "M".into(),
             font_size,
-            &[TextRun { len: 1, font: gpui_kit::font("Menlo"), ..TextRun::default() }],
+            &[TextRun { len: 1, font: terminal_font(cx), ..TextRun::default() }],
             None,
         )
         .width()
@@ -218,7 +222,8 @@ pub fn paint(
     view.cursor_bounds = Some(cursor_bounds);
     let cursor_color =
         color(Color::Named(NamedColor::Cursor), &colors, foreground, background, false);
-    let mut ascii_font = gpui_kit::font("Menlo");
+    let font = terminal_font(cx);
+    let mut ascii_font = font.clone();
     ascii_font.features = FontFeatures(std::sync::Arc::new(
         ["calt", "liga", "clig", "dlig"].map(|tag| (tag.to_owned(), 0)).to_vec(),
     ));
@@ -332,7 +337,7 @@ pub fn paint(
             let ascii = cell.c.is_ascii_graphic()
                 && extra.is_none()
                 && !cell.flags.contains(Flags::WIDE_CHAR);
-            let mut font = if ascii { ascii_font.clone() } else { gpui_kit::font("Menlo") };
+            let mut font = if ascii { ascii_font.clone() } else { font.clone() };
             if cell.flags.contains(Flags::BOLD) {
                 font = font.bold();
             }
@@ -406,12 +411,8 @@ pub fn paint(
             run.paint(font_size, window, cx);
         }
         if !view.preedit.is_empty() {
-            let run = TextRun {
-                len: view.preedit.len(),
-                font: gpui_kit::font("Menlo"),
-                color: foreground,
-                ..TextRun::default()
-            };
+            let run =
+                TextRun { len: view.preedit.len(), font, color: foreground, ..TextRun::default() };
             let line = window.text_system().shape_line(
                 view.preedit.clone().into(),
                 font_size,

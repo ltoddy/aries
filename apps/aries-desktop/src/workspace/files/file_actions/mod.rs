@@ -2,6 +2,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::component::WindowExt;
+use gpui_kit::component::dialog::DialogId;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -137,24 +138,41 @@ impl FileActionError {
 
 struct FileActionForm {
     revision: u64,
+    dialog_id: DialogId,
+    focus_scope: Option<FocusHandle>,
     command: FileCommand,
     prepared: Option<PreparedAction>,
     input: Option<Entity<InputState>>,
     _subscription: Option<Subscription>,
-    dialog_focus: Option<FocusHandle>,
-    completed: bool,
 }
 
 impl FileActionForm {
-    fn new(revision: u64, command: FileCommand, input: Option<Entity<InputState>>) -> Self {
+    fn open(
+        revision: u64,
+        command: FileCommand,
+        input: Option<Entity<InputState>>,
+        window: &mut Window,
+        cx: &mut Context<FileActions>,
+    ) -> Self {
+        let owner = cx.weak_entity();
+        let dialog_id = window.open_dialog(cx, move |dialog, _, cx| {
+            let Some(entity) = owner.upgrade() else {
+                return dialog.on_ok(|_, _, _| false);
+            };
+            entity.read(cx).render_dialog(dialog, owner.clone(), revision, cx)
+        });
+        let focus_scope = window.focused(cx);
+        if let Some(input) = &input {
+            input.update(cx, |input, cx| input.focus(window, cx));
+        }
         Self {
             revision,
+            dialog_id,
+            focus_scope,
             command,
             prepared: None,
             input,
             _subscription: None,
-            dialog_focus: None,
-            completed: false,
         }
     }
 }
@@ -195,80 +213,51 @@ impl FileActions {
         {
             input.update(cx, |input, cx| input.set_value(name, window, cx));
         }
-        let mut form = FileActionForm::new(revision, command.clone(), input.clone());
-        if let Some(input) = &input {
+        let mut form = FileActionForm::open(revision, command.clone(), input, window, cx);
+        if let Some(input) = &form.input {
             form._subscription =
                 Some(cx.subscribe_in(input, window, move |_, _, event, window, cx| {
-                    let enter = matches!(event, InputEvent::PressEnter { .. });
-                    let change = matches!(event, InputEvent::Change);
-                    if !enter && !change {
-                        return;
-                    }
-                    let owner = cx.weak_entity();
-                    window.defer(cx, move |window, cx| {
-                        let _ = owner.update(cx, |this, cx| {
-                            if this.form.as_ref().is_none_or(|form| form.revision != revision) {
-                                return;
+                    let enter = match event {
+                        InputEvent::PressEnter { .. } => true,
+                        InputEvent::Change => false,
+                        _ => return,
+                    };
+                    cx.defer_in(window, move |this, window, cx| {
+                        let Some(input) = this
+                            .form
+                            .as_ref()
+                            .filter(|form| form.revision == revision)
+                            .and_then(|form| form.input.as_ref())
+                        else {
+                            return;
+                        };
+                        if enter {
+                            if input.focus_handle(cx).is_focused(window) {
+                                this.confirm(revision, window, cx);
                             }
-                            if enter {
-                                if this.confirm(revision, window, cx) {
-                                    window.close_dialog(cx);
-                                }
-                            } else if !this.is_busy() {
-                                this.error = this
-                                    .form
-                                    .as_ref()
-                                    .and_then(|form| form.input.as_ref())
-                                    .and_then(|input| {
-                                        validate_basename(&input.read(cx).value()).err()
-                                    })
-                                    .map(|error| error.to_string());
-                                window.refresh();
-                                cx.notify();
-                            }
-                        });
+                        } else if !this.is_busy() {
+                            this.error = validate_basename(&input.read(cx).value())
+                                .err()
+                                .map(|error| error.to_string());
+                            window.refresh();
+                            cx.notify();
+                        }
                     });
                 }));
         }
         self.form = Some(form);
-        let owner = cx.weak_entity();
-        window.open_dialog(cx, move |dialog, _, cx| {
-            let Some(entity) = owner.upgrade() else {
-                return dialog.on_ok(|_, _, _| false);
-            };
-            entity.read(cx).render_dialog(dialog, owner.clone(), revision, cx)
-        });
-        if let Some(form) = &mut self.form {
-            form.dialog_focus = window.focused(cx);
-        }
-        if let Some(input) = input {
-            let owner = cx.weak_entity();
-            window.on_next_frame(move |window, cx| {
-                if owner.upgrade().is_some_and(|owner| {
-                    owner.read(cx).form.as_ref().is_some_and(|form| {
-                        form.revision == revision
-                            && form.dialog_focus.as_ref().is_some_and(|focus| {
-                                focus.is_focused(window) || focus.contains_focused(window, cx)
-                            })
-                    })
-                }) {
-                    input.update(cx, |input, cx| input.focus(window, cx));
-                }
-            });
-        }
         let task = cx.background_spawn(async move { PreparedAction::new(command) });
         self.task = Some(cx.spawn_in(window, async move |owner, cx| {
-            let result = task.await;
-            let mut result = Some(result);
-            let delivered = owner.update_in(cx, |this, window, cx| {
+            let mut result = Some(task.await);
+            let _ = owner.update_in(cx, |this, window, cx| {
                 if let Some(result) = result.take() {
                     this.prepared(revision, result, cx);
                     window.refresh();
                 }
             });
-            if delivered.is_err() {
+            if let Some(result) = result {
                 let _ = owner.update(cx, |this, cx| {
-                    if let Some(result) = result.take() {
+                    if this.revision == revision {
                         this.prepared(revision, result, cx);
                         this.form = None;
                     }
@@ -279,33 +268,22 @@ impl FileActions {
     }
 
     pub fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.submitted {
-            return false;
-        }
-        if self.form.is_none() {
-            return !self.is_busy();
-        }
-        let owns_focus =
-            self.form.as_ref().and_then(|form| form.dialog_focus.as_ref()).is_some_and(|focus| {
-                focus.is_focused(window) || focus.contains_focused(window, cx)
-            });
-        if !owns_focus && window.has_active_dialog(cx) {
-            return false;
-        }
-        self.clear_form(cx);
-        if owns_focus {
-            window.close_dialog(cx);
-        }
-        true
+        self.dismiss_form(self.revision, window, cx) && !window.has_active_dialog(cx)
     }
 
-    fn clear_form(&mut self, cx: &mut Context<Self>) {
+    fn dismiss_form(&mut self, revision: u64, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.submitted || self.revision != revision {
+            return false;
+        }
+        let Some(form) = self.form.take() else {
+            return !self.is_busy();
+        };
         self.revision = self.revision.wrapping_add(1);
         self.task = None;
-        self.form = None;
         self.error = None;
-        self.submitted = false;
+        window.close_dialog_by_id(form.dialog_id, cx);
         cx.notify();
+        true
     }
 
     fn prepared(
@@ -330,20 +308,20 @@ impl FileActions {
         cx.notify();
     }
 
-    fn confirm(&mut self, revision: u64, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.is_busy() {
-            return false;
+    fn confirm(&mut self, revision: u64, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_busy() || !window.has_active_dialog(cx) {
+            return;
         }
         let Some(form) = self.form.as_ref().filter(|form| form.revision == revision) else {
-            return false;
+            return;
         };
-        if form.completed {
-            self.clear_form(cx);
-            return true;
+        if !form.focus_scope.as_ref().is_some_and(|scope| scope.contains_focused(window, cx)) {
+            return;
         }
         let Some(prepared) = form.prepared.clone() else {
-            return false;
+            return;
         };
+        let dialog_id = form.dialog_id;
         let name = form.input.as_ref().map(|input| input.read(cx).value().to_string());
         if let Some(name) = &name
             && let Err(error) = validate_basename(name)
@@ -351,31 +329,24 @@ impl FileActions {
             self.error = Some(error.to_string());
             window.refresh();
             cx.notify();
-            return false;
+            return;
         }
         self.error = None;
         self.submitted = true;
         let task = cx.background_spawn(async move { prepared.execute(name.as_deref()) });
         self.task = Some(cx.spawn_in(window, async move |owner, cx| {
-            let result = task.await;
-            let mut result = Some(result);
-            let delivered = owner.update_in(cx, |this, window, cx| {
+            let mut result = Some(task.await);
+            let _ = owner.update_in(cx, |this, window, cx| {
                 if let Some(result) = result.take() {
-                    let owns_focus =
-                        this.form.as_ref().and_then(|form| form.dialog_focus.as_ref()).is_some_and(
-                            |focus| focus.is_focused(window) || focus.contains_focused(window, cx),
-                        );
-                    let success = this.finished(revision, result, cx);
-                    if success && owns_focus {
-                        this.form = None;
-                        window.close_dialog(cx);
+                    if this.finished(revision, result, cx) {
+                        window.close_dialog_by_id(dialog_id, cx);
                     }
                     window.refresh();
                 }
             });
-            if delivered.is_err() {
+            if let Some(result) = result {
                 let _ = owner.update(cx, |this, cx| {
-                    if let Some(result) = result.take() {
+                    if this.revision == revision {
                         this.finished(revision, result, cx);
                         this.form = None;
                     }
@@ -384,7 +355,6 @@ impl FileActions {
         }));
         window.refresh();
         cx.notify();
-        false
     }
 
     fn finished(
@@ -400,9 +370,7 @@ impl FileActions {
         self.submitted = false;
         let success = match result {
             Ok(event) => {
-                if let Some(form) = &mut self.form {
-                    form.completed = true;
-                }
+                self.form = None;
                 cx.emit(event);
                 true
             },

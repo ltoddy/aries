@@ -368,10 +368,11 @@ impl WorkspaceView {
             self.retarget_file_tab(id, target, window, cx);
             self.sync_file_directory(cx);
         }
-        if self
-            .file_confirmation
-            .as_ref()
-            .is_some_and(|confirmation| confirmation.id == id && confirmation.saving_requested)
+        if let Some(confirmation) = &self.file_confirmation
+            && confirmation.operation.tab_id() == Some(id)
+            && self.pending_file_operations.front() == Some(&confirmation.operation)
+            && confirmation.saving_requested
+            && let Some(dialog_id) = confirmation.dialog_id
             && let Some(view) = self.file_view(id).cloned()
             && !view.read(cx).is_saving()
         {
@@ -379,7 +380,7 @@ impl WorkspaceView {
                 if view.read(cx).is_dirty() {
                     view.update(cx, |view, cx| view.save(window, cx));
                 } else {
-                    self.finish_file_confirmation(id, window, cx);
+                    self.finish_file_confirmation(dialog_id, window, cx);
                     return;
                 }
             } else if let Some(confirmation) = &mut self.file_confirmation {

@@ -2,8 +2,8 @@ use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{EditorState, Escape, Search};
+use gpui_kit::component::{ActiveTheme, WindowExt};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use url::Url;
@@ -20,11 +20,21 @@ use self::document::{FileDocument, ImageDocument, ReadFileError};
 use self::status::{EditorStatus, file_language};
 
 const FILE_VIEW_CONTEXT: &str = "FileView";
+const FILE_PREVIEW_CONTEXT: &str = "FileView previewable";
 const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 const AUTO_SAVE_DELAY: Duration = Duration::from_millis(500);
 const UTF8_BOM: &[u8] = &[0xef, 0xbb, 0xbf];
 
-actions!(file_view, [FindFile, CloseFile, CopyFile, NextMatch, PreviousMatch, SaveFile]);
+actions!(
+    file_view,
+    [FindFile, CloseFile, CopyFile, NextMatch, PreviousMatch, SaveFile, PreviewFile]
+);
+
+impl PreviewFile {
+    pub fn new() -> Self {
+        Self
+    }
+}
 
 impl SaveFile {
     pub fn new() -> Self {
@@ -239,16 +249,41 @@ impl Focusable for FileView {
     }
 }
 
+impl FileView {
+    fn preview_path(&self, window: &Window) -> Option<&Path> {
+        let FileLoadState::Failed(error) = &self.state else { return None };
+        let path = self.target.as_ref()?.path();
+        (error.can_open_externally() && path.is_absolute() && window.can_preview_files())
+            .then_some(path)
+    }
+
+    fn preview_file(&mut self, action: &PreviewFile, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(path) = self.preview_path(window)
+            && self.focus_handle.contains_focused(window, cx)
+            && !window.has_active_prompt()
+            && !window.has_active_dialog(cx)
+            && !window.has_active_sheet(cx)
+        {
+            window.preview_file(path, action);
+        } else {
+            cx.propagate();
+        }
+    }
+}
+
 impl Render for FileView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(target) = self.target.as_ref() else {
             return Empty.into_any_element();
         };
         let path = SharedString::from(target.path().display().to_string());
+        let can_preview = self.preview_path(window).is_some();
+        let key_context = if can_preview { FILE_PREVIEW_CONTEXT } else { FILE_VIEW_CONTEXT };
         div()
             .id("file-view")
-            .key_context(FILE_VIEW_CONTEXT)
+            .key_context(key_context)
             .track_focus(&self.focus_handle)
+            .when(can_preview, |view| view.on_action(cx.listener(Self::preview_file)))
             .capture_action(cx.listener(|this, _: &Search, window, cx| {
                 this.search(window, cx);
                 cx.stop_propagation();
@@ -270,7 +305,7 @@ impl Render for FileView {
             .flex_col()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(div().flex_1().min_w_0().min_h_0().child(self.render_content(cx)))
+            .child(div().flex_1().min_w_0().min_h_0().child(self.render_content(window, cx)))
             .when_some(
                 self.save_error()
                     .or(self.refresh_error.as_deref())

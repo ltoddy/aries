@@ -2,6 +2,7 @@ use agent_client_protocol::v1::schema::{
     ForkSessionRequest, SessionCapabilities, SessionId, SessionInfo, SetSessionTitleRequest,
 };
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::dialog::{DialogClose, DialogId};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme, Disableable, WindowExt};
@@ -34,13 +35,19 @@ impl SessionOperation {
 pub struct RenameSession {
     session: SessionInfo,
     input: Entity<InputState>,
+    dialog_id: DialogId,
     error: Option<String>,
     _subscription: Subscription,
 }
 
 impl RenameSession {
-    fn new(session: SessionInfo, input: Entity<InputState>, subscription: Subscription) -> Self {
-        Self { session, input, error: None, _subscription: subscription }
+    fn new(
+        session: SessionInfo,
+        input: Entity<InputState>,
+        dialog_id: DialogId,
+        subscription: Subscription,
+    ) -> Self {
+        Self { session, input, dialog_id, error: None, _subscription: subscription }
     }
 }
 
@@ -205,7 +212,8 @@ impl SessionView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.session_management_capabilities(&session.session_id, cx).title.is_none()
+        if self.management.rename.is_some()
+            || self.session_management_capabilities(&session.session_id, cx).title.is_none()
             || !self.management_available(&session.session_id, cx)
         {
             return;
@@ -214,8 +222,8 @@ impl SessionView {
         input.update(cx, |input, cx| {
             input.set_value(session.title.clone().unwrap_or_default(), window, cx)
         });
-        let subscription = cx.subscribe_in(&input, window, |this, _, event, _, cx| match event {
-            InputEvent::PressEnter { .. } => this.confirm_session_rename(cx),
+        let subscription = cx.subscribe(&input, |this, input, event, cx| match event {
+            InputEvent::PressEnter { .. } => this.confirm_session_rename(input.entity_id(), cx),
             InputEvent::Change => {
                 if let Some(rename) = &mut this.management.rename {
                     rename.error = None;
@@ -224,20 +232,21 @@ impl SessionView {
             },
             _ => {},
         });
-        self.management.rename = Some(RenameSession::new(session, input.clone(), subscription));
+        let input_id = input.entity_id();
         let owner = cx.weak_entity();
-        window.open_dialog(cx, move |dialog, _, cx| {
+        let dialog_id = window.open_dialog(cx, move |dialog, _, cx| {
             let Some(view) = owner.upgrade() else {
                 return dialog;
             };
             let this = view.read(cx);
-            let Some(rename) = &this.management.rename else {
+            let Some(rename) =
+                this.management.rename.as_ref().filter(|r| r.input.entity_id() == input_id)
+            else {
                 return dialog;
             };
             let pending = this.management.is_pending();
             let confirm = owner.clone();
             let cancel = owner.clone();
-            let close = owner.clone();
             let ok = owner.clone();
             dialog
                 .title(text::rename())
@@ -245,16 +254,10 @@ impl SessionView {
                 .overlay_closable(false)
                 .close_button(!pending)
                 .on_ok(move |_, _, cx| {
-                    let _ = ok.update(cx, |this, cx| this.confirm_session_rename(cx));
+                    let _ = ok.update(cx, |this, cx| this.confirm_session_rename(input_id, cx));
                     false
                 })
-                .on_cancel(move |_, _, cx| owner_cancel(&cancel, cx))
-                .on_close(move |_, _, cx| {
-                    let _ = close.update(cx, |this, cx| {
-                        this.management.rename = None;
-                        cx.notify();
-                    });
-                })
+                .on_cancel(move |_, _, cx| owner_cancel(&cancel, input_id, cx))
                 .child(
                     div()
                         .flex()
@@ -272,17 +275,11 @@ impl SessionView {
                         .justify_end()
                         .gap_2()
                         .child(
-                            Button::new("cancel-session-rename")
-                                .label(text::cancel())
-                                .disabled(pending)
-                                .on_click({
-                                    let cancel = owner.clone();
-                                    move |_, window, cx| {
-                                        if owner_cancel(&cancel, cx) {
-                                            window.close_dialog(cx);
-                                        }
-                                    }
+                            div().id("cancel-session-rename").flex_shrink_0().child(
+                                DialogClose::new().trigger(|button| {
+                                    button.label(text::cancel()).disabled(pending)
                                 }),
+                            ),
                         )
                         .child(
                             Button::new("confirm-session-rename")
@@ -292,22 +289,23 @@ impl SessionView {
                                     pending || rename.input.read(cx).value().trim().is_empty(),
                                 )
                                 .on_click(move |_, _, cx| {
-                                    let _ = confirm
-                                        .update(cx, |this, cx| this.confirm_session_rename(cx));
+                                    let _ = confirm.update(cx, |this, cx| {
+                                        this.confirm_session_rename(input_id, cx)
+                                    });
                                 }),
                         ),
                 )
         });
-        window.on_next_frame(move |window, cx| {
-            input.update(cx, |input, cx| input.focus(window, cx));
-        });
+        self.management.rename = Some(RenameSession::new(session, input, dialog_id, subscription));
         cx.notify();
     }
-    fn confirm_session_rename(&mut self, cx: &mut Context<Self>) {
+    fn confirm_session_rename(&mut self, input_id: EntityId, cx: &mut Context<Self>) {
         if self.management.is_pending() {
             return;
         }
-        let Some(rename) = &mut self.management.rename else {
+        let Some(rename) =
+            self.management.rename.as_mut().filter(|r| r.input.entity_id() == input_id)
+        else {
             return;
         };
         let title = rename.input.read(cx).value();
@@ -394,8 +392,9 @@ impl SessionView {
                                 host.update(cx, |host, cx| host.sync_session_title(&id, title, cx));
                         });
                     }
-                    self.management.rename = None;
-                    window.close_dialog(cx);
+                    if let Some(rename) = self.management.rename.take() {
+                        window.close_dialog_by_id(rename.dialog_id, cx);
+                    }
                     None
                 },
                 Err(error) => Some(crate::error::details(error)),
@@ -477,13 +476,14 @@ impl SessionView {
     }
 }
 
-fn owner_cancel(owner: &WeakEntity<SessionView>, cx: &mut App) -> bool {
+fn owner_cancel(owner: &WeakEntity<SessionView>, input_id: EntityId, cx: &mut App) -> bool {
     owner.upgrade().is_none_or(|view| {
         view.update(cx, |this, cx| {
-            if this.management.is_pending() {
+            if this.management.is_pending()
+                || this.management.rename.take_if(|r| r.input.entity_id() == input_id).is_none()
+            {
                 return false;
             }
-            this.management.rename = None;
             cx.notify();
             true
         })

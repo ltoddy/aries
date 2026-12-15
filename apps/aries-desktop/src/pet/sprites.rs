@@ -149,8 +149,4 @@ impl Sprites {
     pub fn frame(&self, clip: Clip, frame: usize) -> Arc<RenderImage> {
         self.clips[clip.slot][frame].clone()
     }
-
-    pub fn frames(&self) -> impl Iterator<Item = &Arc<RenderImage>> {
-        self.clips.iter().flatten()
-    }
 }

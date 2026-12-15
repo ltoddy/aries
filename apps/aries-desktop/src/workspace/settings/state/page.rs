@@ -3,7 +3,7 @@ use crate::workspace::settings::state::*;
 use crate::workspace::settings::ui::settings_row_chrome;
 
 impl Render for SettingsState {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.weak_entity();
         let page = self.page;
         let appearance = self.settings.appearance();
@@ -21,7 +21,7 @@ impl Render for SettingsState {
         let theme_view = view.clone();
         let retry = view.clone();
         let pet_switch = view.clone();
-        let navigation = div().flex().flex_col().gap_1().children(
+        let navigation = SidebarMenu::new().p_2().gap_1().children(
             [
                 SettingsPage::Appearance,
                 SettingsPage::Profile,
@@ -31,24 +31,18 @@ impl Render for SettingsState {
             ]
             .into_iter()
             .map(|target| {
-                let view = view.clone();
-                Button::new(target.id())
-                    .ghost()
-                    .small()
-                    .label(target.label())
-                    .when(page == target, |button| button.font_weight(FontWeight::SEMIBOLD))
-                    .w_full()
-                    .justify_start()
-                    .selected(page == target)
-                    .on_click(move |_, _, cx| {
-                        let _ = view.update(cx, |this, cx| {
-                            this.page = target;
-                            if target == SettingsPage::Models {
-                                this.models.update(cx, |models, cx| models.open(cx));
-                            }
-                            cx.notify();
-                        });
-                    })
+                SidebarMenuItem::new(target.label())
+                    .id(target.id())
+                    .active(page == target)
+                    .max_h_6()
+                    .py_0()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.page = target;
+                        if target == SettingsPage::Models {
+                            this.models.update(cx, |models, cx| models.open(cx));
+                        }
+                        cx.notify();
+                    }))
             }),
         );
         let page_content = div()
@@ -329,7 +323,7 @@ impl Render for SettingsState {
                                 .flex_shrink_0()
                                 .bg(cx.theme().sidebar)
                                 .rounded_l(cx.theme().radius_tokens().lg)
-                                .child(div().p_2().child(navigation))
+                                .child(navigation.render("settings-page-menu", window, cx))
                                 .overflow_y_scrollbar()
                                 .id("settings-navigation"),
                         )

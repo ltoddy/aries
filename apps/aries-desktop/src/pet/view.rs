@@ -462,19 +462,10 @@ impl PetView {
             self.mover = None;
             self.x11_drag = None;
         }
-        let sprites = self.sprites.take();
+        self.sprites = None;
         if let Some(handle) = self.window.take() {
             cx.defer(move |cx| {
-                if let Err(error) = handle.update(cx, |_, window, _| {
-                    if let Some(sprites) = sprites {
-                        for image in sprites.frames() {
-                            if let Err(error) = window.drop_image(image.clone()) {
-                                tracing::debug!(%error, "无法释放宠物图片");
-                            }
-                        }
-                    }
-                    window.remove_window();
-                }) {
+                if let Err(error) = handle.update(cx, |_, window, _| window.remove_window()) {
                     PetView::report(PetError::window(error.to_string()));
                 }
             });
@@ -696,7 +687,10 @@ impl Render for PetView {
                 if this.press.is_none() {
                     return;
                 }
-                if this.anchored {
+                let manual_drag = this.anchored;
+                #[cfg(target_os = "linux")]
+                let manual_drag = manual_drag || this.x11_drag.is_some();
+                if manual_drag {
                     this.drag(event, window, cx);
                     return;
                 }
@@ -930,7 +924,7 @@ async fn open_pet_window(
     cx: &AsyncApp,
 ) -> Result<OpenedWindow, PetError> {
     #[cfg(target_os = "linux")]
-    if wayland_session() {
+    if cx.update(|cx| cx.compositor_name() == "Wayland") {
         let revision = content.read_with(cx, |this, _| this.open_revision);
         let desktop = cx.update(|cx| Position::desktop(saved, cx))?;
         let options = layer_shell_options(&desktop);
@@ -969,11 +963,6 @@ fn build_pet_window(
         _window.set_native_titlebar_visibility(false);
         content
     }
-}
-
-#[cfg(target_os = "linux")]
-fn wayland_session() -> bool {
-    std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("WAYLAND_SOCKET").is_some()
 }
 
 #[cfg(target_os = "linux")]

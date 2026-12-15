@@ -7,9 +7,12 @@ use gpui_kit::*;
 use url::Url;
 
 use crate::i18n::tools as text;
+use crate::workspace::files::PreviewFile;
 use crate::workspace::files::file_view::document::{FileContent, read_file, save_document};
 use crate::workspace::files::file_view::status::{EditorStatus, editor_tab_size, file_language};
-use crate::workspace::files::file_view::{AUTO_SAVE_DELAY, FileLoadState, FileView, OpenFile};
+use crate::workspace::files::file_view::{
+    AUTO_SAVE_DELAY, FILE_PREVIEW_CONTEXT, FileLoadState, FileView, OpenFile,
+};
 use crate::workspace::settings::typography;
 
 impl FileView {
@@ -417,7 +420,7 @@ impl FileView {
         cx.open_url(url.as_str());
     }
 
-    pub fn render_content(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn render_content(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         match &self.state {
             FileLoadState::Text => Editor::new(&self.editor)
                 .appearance(false)
@@ -468,7 +471,22 @@ impl FileView {
                 .child(text::reading_file())
                 .into_any_element(),
             FileLoadState::Failed(error) => {
-                let mut actions = div().flex().gap_2();
+                let mut actions = div().flex().flex_wrap().gap_2();
+                if self.preview_path(window).is_some() {
+                    actions = actions.child(
+                        Button::new("file-view-quick-look")
+                            .small()
+                            .label(text::quick_look())
+                            .tooltip_with_action(
+                                text::quick_look(),
+                                &PreviewFile::new(),
+                                Some(FILE_PREVIEW_CONTEXT),
+                            )
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.preview_file(&PreviewFile::new(), window, cx);
+                            })),
+                    );
+                }
                 if error.can_open_externally() {
                     actions = actions.child(
                         Button::new("file-view-open-external")

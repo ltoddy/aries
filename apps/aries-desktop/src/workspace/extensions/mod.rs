@@ -15,7 +15,12 @@ mod render;
 
 const ENTRY_HEIGHT: f32 = 6.5;
 type Label = fn() -> &'static str;
-const CATEGORIES: [Label; 4] = [text::skills, text::commands, text::hooks, text::agents];
+const CATEGORIES: [(&str, Label); 4] = [
+    ("skills", text::skills),
+    ("commands", text::commands),
+    ("hooks", text::hooks),
+    ("agents", text::agents),
+];
 const CATEGORY_ICONS: [IconName; 4] =
     [IconName::BookOpen, IconName::Terminal, IconName::Zap, IconName::Bot];
 const CATEGORY_DESCRIPTIONS: [Label; 4] = [
@@ -81,6 +86,11 @@ impl ExtensionsView {
             editor: None,
             _editor_subscription: None,
         }
+    }
+
+    fn category_label(&self) -> &'static str {
+        let (_, label) = CATEGORIES[self.category];
+        label()
     }
 
     pub fn open(

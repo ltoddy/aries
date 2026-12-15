@@ -72,7 +72,7 @@ fn walk_node(node: tree_sitter::Node, source: impl AsRef<[u8]>, commands: &mut V
     }
 
     for i in 0..node.child_count() {
-        if let Some(child) = node.child(i as u32) {
+        if let Some(child) = node.child(i) {
             walk_node(child, source, commands);
         }
     }
