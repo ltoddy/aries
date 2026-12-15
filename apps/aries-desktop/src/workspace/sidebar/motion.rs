@@ -4,7 +4,6 @@ use std::path::Path;
 use agent_client_protocol::v1::schema::{SessionId, SessionInfo};
 use gpui_kit::base::motion::{self, Transition};
 use gpui_kit::component::ActiveTheme;
-use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 #[derive(Clone)]

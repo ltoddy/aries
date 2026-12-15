@@ -64,6 +64,7 @@ struct PetView {
     workspace: WeakEntity<WorkspaceView>,
     main_window: AnyWindowHandle,
     window: Option<AnyWindowHandle>,
+    open_revision: u64,
     sprites: Option<Sprites>,
     sessions: Vec<PetSession>,
     completions: HashMap<EntityId, u64>,
@@ -149,6 +150,7 @@ impl PetView {
         let quit = App::on_app_quit(cx, move |cx| {
             let saved = weak.upgrade().and_then(|view| {
                 view.update(cx, |this, _| {
+                    this.open_revision = this.open_revision.wrapping_add(1);
                     this.timer = None;
                     this.sleep_task = None;
                     this.save_task = None;
@@ -167,6 +169,7 @@ impl PetView {
             workspace: workspace.downgrade(),
             main_window,
             window: None,
+            open_revision: 0,
             sprites: None,
             sessions,
             completions,
@@ -423,15 +426,19 @@ impl PetView {
         }
         self.scale = scale;
         self.font_size = font_size;
-        if self.window.is_none() {
+        if self.sprites.is_none() {
             cx.notify();
             return;
         }
+        let revision = self.open_revision;
         let view = cx.weak_entity();
         cx.defer(move |cx| {
             let Some(view) = view.upgrade() else {
                 return;
             };
+            if view.read(cx).open_revision != revision {
+                return;
+            }
             view.update(cx, |this, cx| this.hide(cx));
             if let Err(error) = show(&view, cx) {
                 view.update(cx, |this, cx| this.hide(cx));
@@ -441,6 +448,7 @@ impl PetView {
     }
 
     fn hide(&mut self, cx: &mut Context<Self>) {
+        self.open_revision = self.open_revision.wrapping_add(1);
         self.timer = None;
         self.sleep_task = None;
         self.usage_task = None;
@@ -665,6 +673,9 @@ impl PetView {
 
 impl Render for PetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.window != Some(window.window_handle()) {
+            return div();
+        }
         let frame = if cx.reduce_motion() { 0 } else { self.frame };
         let sprite = self.sprites.as_ref().map(|sprites| sprites.frame(self.clip, frame));
         let cell = Position::cell(self.scale);
@@ -765,12 +776,12 @@ impl Render for PetView {
 }
 
 fn show(view: &Entity<PetView>, cx: &mut App) -> Result<(), PetError> {
-    if view.read(cx).window.is_some() {
+    if view.read(cx).sprites.is_some() {
         return Ok(());
     }
     let sprites = Sprites::load()?;
     let saved = view.read(cx).position.clone();
-    view.update(cx, |this, cx| {
+    let revision = view.update(cx, |this, cx| {
         this.sprites = Some(sprites);
         this.transient = false;
         this.pending_completion = None;
@@ -778,11 +789,39 @@ fn show(view: &Entity<PetView>, cx: &mut App) -> Result<(), PetError> {
         this.frame = 0;
         this.schedule_sleep(cx);
         cx.notify();
+        this.open_revision
     });
     let content = view.clone();
-    let mut configuration = Ok(());
-    let opened = open_pet_window(saved.as_ref(), &content, &mut configuration, cx);
-    let (handle, desktop, placement) = opened?;
+    cx.spawn(async move |cx| {
+        if content.read_with(cx, |this, _| this.open_revision != revision) {
+            return;
+        }
+        let opened = open_pet_window(saved.as_ref(), &content, cx).await;
+        cx.update(|cx| {
+            if content.read(cx).open_revision != revision {
+                if let Ok((handle, _, _)) = opened {
+                    let _ = handle.update(cx, |_, window, _| window.remove_window());
+                }
+                return;
+            }
+            if let Err(error) = opened.and_then(|opened| finish_open(&content, saved, opened, cx)) {
+                content.update(cx, |this, cx| this.hide(cx));
+                PetView::report(error);
+            }
+        });
+    })
+    .detach();
+    Ok(())
+}
+
+type OpenedWindow = (AnyWindowHandle, Option<Desktop>, Option<Placement>);
+
+fn finish_open(
+    view: &Entity<PetView>,
+    saved: Option<Position>,
+    (handle, desktop, placement): OpenedWindow,
+    cx: &mut App,
+) -> Result<(), PetError> {
     let anchored = desktop.is_some();
     #[cfg(target_os = "linux")]
     let mover = if anchored {
@@ -809,13 +848,13 @@ fn show(view: &Entity<PetView>, cx: &mut App) -> Result<(), PetError> {
             this.x11_drag = None;
         }
     });
-    configuration?;
     let close_weak = view.downgrade();
     let visibility_weak = view.downgrade();
     let display_weak = view.downgrade();
     let entity = view.clone();
     let (subscriptions, initial_visibility) = handle
         .update(cx, |_, window, cx| {
+            native::configure(window)?;
             window.on_window_should_close(cx, move |_, cx| {
                 let weak = close_weak.clone();
                 cx.defer(move |cx| {
@@ -865,9 +904,9 @@ fn show(view: &Entity<PetView>, cx: &mut App) -> Result<(), PetError> {
                     });
                 });
             });
-            (vec![visibility, bounds, display], window.visibility())
+            Ok::<_, PetError>((vec![visibility, bounds, display], window.visibility()))
         })
-        .map_err(|error| PetError::window(error.to_string()))?;
+        .map_err(|error| PetError::window(error.to_string()))??;
     view.update(cx, |this, cx| {
         this.window_subscriptions = subscriptions;
         this.visible = initial_visibility.is_visible();
@@ -885,50 +924,38 @@ fn show(view: &Entity<PetView>, cx: &mut App) -> Result<(), PetError> {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
-fn open_pet_window(
+async fn open_pet_window(
     saved: Option<&Position>,
     content: &Entity<PetView>,
-    configuration: &mut Result<(), PetError>,
-    cx: &mut App,
-) -> Result<(AnyWindowHandle, Option<Desktop>, Option<Placement>), PetError> {
+    cx: &AsyncApp,
+) -> Result<OpenedWindow, PetError> {
+    #[cfg(target_os = "linux")]
     if wayland_session() {
-        let desktop = Position::desktop(saved, cx)?;
+        let revision = content.read_with(cx, |this, _| this.open_revision);
+        let desktop = cx.update(|cx| Position::desktop(saved, cx))?;
         let options = layer_shell_options(&desktop);
-        if let Ok(handle) =
-            cx.open_window(options, build_pet_window(content.clone(), configuration))
-        {
-            return Ok((AnyWindowHandle::from(handle), Some(desktop), None));
+        match cx.open_window(options, build_pet_window(content.clone())).await {
+            Ok(handle) => return Ok((AnyWindowHandle::from(handle), Some(desktop), None)),
+            Err(error) if content.read_with(cx, |this, _| this.open_revision != revision) => {
+                return Err(PetError::window(error.to_string()));
+            },
+            Err(_) => {},
         }
     }
-    let (handle, placement) = open_popup(saved, content, configuration, cx)?;
+    let (handle, placement) = open_popup(saved, content, cx).await?;
     Ok((handle, None, Some(placement)))
 }
 
-#[cfg(not(target_os = "linux"))]
-fn open_pet_window(
+async fn open_popup(
     saved: Option<&Position>,
     content: &Entity<PetView>,
-    configuration: &mut Result<(), PetError>,
-    cx: &mut App,
-) -> Result<(AnyWindowHandle, Option<Desktop>, Option<Placement>), PetError> {
-    let (handle, placement) = open_popup(saved, content, configuration, cx)?;
-    Ok((handle, None, Some(placement)))
-}
-
-fn open_popup(
-    saved: Option<&Position>,
-    content: &Entity<PetView>,
-    configuration: &mut Result<(), PetError>,
-    cx: &mut App,
+    cx: &AsyncApp,
 ) -> Result<(AnyWindowHandle, Placement), PetError> {
-    let scale = content.read(cx).scale;
-    let placement = Position::bounds(saved, scale, cx)?;
+    let scale = content.read_with(cx, |this, _| this.scale);
+    let placement = cx.update(|cx| Position::bounds(saved, scale, cx))?;
     let handle = cx
-        .open_window(
-            window_options(&placement, scale),
-            build_pet_window(content.clone(), configuration),
-        )
+        .open_window(window_options(&placement, scale), build_pet_window(content.clone()))
+        .await
         .map(AnyWindowHandle::from)
         .map_err(|error| PetError::window(error.to_string()))?;
     Ok((handle, placement))
@@ -936,12 +963,10 @@ fn open_popup(
 
 fn build_pet_window(
     content: Entity<PetView>,
-    configuration: &mut Result<(), PetError>,
-) -> impl FnOnce(&mut Window, &mut App) -> Entity<PetView> + '_ {
-    move |window, _| {
-        *configuration = native::configure(window);
+) -> impl FnOnce(&mut Window, &mut App) -> Entity<PetView> {
+    move |_window, _| {
         #[cfg(target_os = "macos")]
-        window.set_native_titlebar_visibility(false);
+        _window.set_native_titlebar_visibility(false);
         content
     }
 }
@@ -997,6 +1022,13 @@ fn window_options(placement: &Placement, scale: f32) -> WindowOptions {
 const PET_APP_ID: &str = "aries-pet";
 
 fn restore_display(view: &Entity<PetView>, cx: &mut App) {
+    if view.read(cx).window.is_none() && view.read(cx).sprites.is_some() {
+        view.update(cx, |this, cx| this.hide(cx));
+        if let Err(error) = show(view, cx) {
+            PetView::report(error);
+        }
+        return;
+    }
     if view.read(cx).window.is_none() || view.read(cx).anchored {
         return;
     }
@@ -1056,7 +1088,7 @@ fn apply_visibility(visible: bool, cx: &mut App) {
     let Some(view) = cx.try_global::<PetState>().map(|state| state.view.clone()) else {
         return;
     };
-    if view.read(cx).window.is_some() == visible {
+    if view.read(cx).sprites.is_some() == visible {
         return;
     }
     if visible {

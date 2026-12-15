@@ -22,17 +22,21 @@ impl Setup {
         Self { loader, runtime, nickname }
     }
 
-    pub fn open(self, cx: &mut App, on_saved: impl FnOnce(&mut App) + 'static) {
-        let opened = gpui_kit::open_window(window_options(cx), cx, |window, cx| {
+    pub fn open(self, cx: &mut App, on_saved: impl FnOnce(AnyWindowHandle, &mut App) + 'static) {
+        let window = gpui_kit::open_window(window_options(cx), cx, |window, cx| {
             cx.new(|cx| SetupView::new(self, Box::new(on_saved), window, cx))
         });
-        match opened {
-            Ok(_) => cx.activate(true),
-            Err(source) => {
-                error::log("无法打开首次配置窗口", source.as_ref());
-                cx.quit();
-            },
-        }
+        cx.spawn(async move |cx| {
+            let opened = window.await;
+            cx.update(|cx| match opened {
+                Ok(_) => cx.activate(true),
+                Err(source) => {
+                    error::log("无法打开首次配置窗口", source.as_ref());
+                    cx.quit();
+                },
+            });
+        })
+        .detach();
     }
 }
 
@@ -52,7 +56,7 @@ fn window_options(cx: &mut App) -> WindowOptions {
     }
 }
 
-type OnSaved = Box<dyn FnOnce(&mut App)>;
+type OnSaved = Box<dyn FnOnce(AnyWindowHandle, &mut App)>;
 
 struct SetupView {
     loader: SettingLoader,
@@ -146,8 +150,7 @@ impl SetupView {
             let _ = view.update_in(cx, |view, window, cx| match result {
                 Ok(()) => {
                     if let Some(on_saved) = view.on_saved.take() {
-                        on_saved(cx);
-                        window.remove_window();
+                        on_saved(window.window_handle(), cx);
                     }
                 },
                 Err(message) => {

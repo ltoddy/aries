@@ -1,6 +1,5 @@
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::i18n::conversation as text;

@@ -5,7 +5,6 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, Icon};
-use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::i18n::conversation as text;
