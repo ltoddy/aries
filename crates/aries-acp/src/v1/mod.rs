@@ -6,6 +6,7 @@ pub mod logout;
 pub mod mcp;
 pub mod prompt;
 pub mod provider;
+pub mod quota;
 pub mod session;
 
 use std::sync::Arc;
@@ -23,10 +24,11 @@ use self::initialize::initialize;
 use self::logout::logout;
 use self::prompt::prompt;
 use self::provider::{disable_provider, list_providers, set_provider};
+use self::quota::quota_status;
 use self::session::{
     archive_session, close_session, delete_session, fork_session, list_session, load_session,
-    new_session, resume_session, session_options, session_status, set_session_config_option,
-    set_session_mode, set_session_title, unarchive_session,
+    new_session, resume_session, rewind_session, session_options, session_status,
+    set_session_config_option, set_session_mode, set_session_title, unarchive_session,
 };
 
 pub async fn run(
@@ -47,6 +49,7 @@ pub async fn run(
         .on_receive_request(authenticate, on_receive_request!())
         .on_receive_request(auth_status, on_receive_request!())
         .on_receive_request(logout, on_receive_request!())
+        .on_receive_request(quota_status, on_receive_request!())
         .on_receive_request(list_providers, on_receive_request!())
         .on_receive_request(set_provider, on_receive_request!())
         .on_receive_request(disable_provider, on_receive_request!())
@@ -78,6 +81,7 @@ pub async fn run(
             },
             on_receive_request!(),
         )
+        .on_receive_request(rewind_session, on_receive_request!())
         .on_receive_request(
             {
                 let registry = registry.clone();
