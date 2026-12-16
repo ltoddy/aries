@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
     AgentAuthCapabilities, AgentCapabilities, AuthMethod, AuthMethodTerminal,
@@ -7,7 +9,7 @@ use agent_client_protocol::v1::schema::{
     SessionCapabilities, SessionCloseCapabilities, SessionDeleteCapabilities,
     SessionForkCapabilities, SessionListCapabilities, SessionOptionsCapabilities,
     SessionResumeCapabilities, SessionStatusCapabilities, SessionSystemPromptCapabilities,
-    SessionTitleCapabilities,
+    SessionSystemPromptModeCapabilities, SessionTitleCapabilities,
 };
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Client, Error};
@@ -25,13 +27,16 @@ pub async fn initialize(
         .prompt_capabilities(
             PromptCapabilities::new().image(true).audio(true).embedded_context(true),
         )
-        .mcp_capabilities(McpCapabilities::new().http(true).sse(true))
+        .mcp_capabilities(McpCapabilities::new().http(true).sse(true).acp(true))
         .session_capabilities(
             SessionCapabilities::new()
                 .list(SessionListCapabilities::new())
                 .delete(SessionDeleteCapabilities::new())
                 .additional_directories(SessionAdditionalDirectoriesCapabilities::new())
-                .system_prompt(SessionSystemPromptCapabilities::new())
+                .system_prompt(
+                    SessionSystemPromptCapabilities::new()
+                        .mode(SessionSystemPromptModeCapabilities::new()),
+                )
                 .fork(SessionForkCapabilities::new())
                 .archive(SessionArchiveCapabilities::new())
                 .status(SessionStatusCapabilities::new())
@@ -50,7 +55,8 @@ pub async fn initialize(
     let auth_methods = vec![AuthMethod::Terminal(
         AuthMethodTerminal::new("aries", "Set up Aries")
             .description("Configure your model provider and API key in a terminal")
-            .args(vec!["setup".to_owned()]),
+            .args(vec!["setup".to_owned()])
+            .env(HashMap::new()),
     )];
     let info = Implementation::new("Aries", "0.0.1").title("Aries Agent");
 

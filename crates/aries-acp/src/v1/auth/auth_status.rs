@@ -10,6 +10,6 @@ pub async fn auth_status(
 ) -> Result<(), Error> {
     info!("Received auth status request {req:?}");
 
-    let resp = AuthStatusResponse::new(AuthState::NotRequired);
+    let resp = AuthStatusResponse::new(AuthState::NotRequired).accounts(vec![]);
     responder.respond(resp)
 }

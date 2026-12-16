@@ -63,7 +63,9 @@ fn model_option(setting: &Setting) -> SessionConfigOption {
         if active == Some(model.key()) {
             current = key.clone();
         }
-        options.push(SessionConfigSelectOption::new(key.clone(), key));
+        let description =
+            format!("Use {} through {} for this session.", model.model, model.provider);
+        options.push(SessionConfigSelectOption::new(key.clone(), key).description(description));
     }
 
     SessionConfigOption::select(
@@ -77,11 +79,20 @@ fn model_option(setting: &Setting) -> SessionConfigOption {
 }
 
 fn thought_level_option(current: Effort) -> SessionConfigOption {
-    let efforts =
-        [Effort::Minimal, Effort::Low, Effort::Medium, Effort::High, Effort::XHigh, Effort::Max];
+    let efforts = [
+        (Effort::Minimal, "Prioritize a quick response for straightforward requests."),
+        (Effort::Low, "Use light reasoning for routine tasks."),
+        (Effort::Medium, "Balance reasoning depth and response time."),
+        (Effort::High, "Spend more time reasoning through complex tasks."),
+        (Effort::XHigh, "Allow extra reasoning for difficult multi-step problems."),
+        (Effort::Max, "Use the model's highest reasoning effort when depth matters most."),
+    ];
     let options = efforts
-        .iter()
-        .map(|e| SessionConfigSelectOption::new(e.as_str(), e.as_str()))
+        .into_iter()
+        .map(|(effort, description)| {
+            SessionConfigSelectOption::new(effort.as_str(), effort.as_str())
+                .description(description)
+        })
         .collect::<Vec<_>>();
 
     SessionConfigOption::select(
@@ -95,11 +106,17 @@ fn thought_level_option(current: Effort) -> SessionConfigOption {
 }
 
 fn sandbox_mode_option(current: SandboxMode) -> SessionConfigOption {
-    let modes = [SandboxMode::ReadOnly, SandboxMode::WorkspaceWrite, SandboxMode::Unrestricted];
+    let modes = [
+        (SandboxMode::ReadOnly, "Request read-only access to workspace files for commands."),
+        (SandboxMode::WorkspaceWrite, "Allow commands to read and modify workspace files."),
+        (SandboxMode::Unrestricted, "Run commands without sandbox restrictions."),
+    ];
 
     let options = modes
-        .iter()
-        .map(|e| SessionConfigSelectOption::new(e.as_str(), e.as_str()))
+        .into_iter()
+        .map(|(mode, description)| {
+            SessionConfigSelectOption::new(mode.as_str(), mode.as_str()).description(description)
+        })
         .collect::<Vec<_>>();
 
     SessionConfigOption::select(

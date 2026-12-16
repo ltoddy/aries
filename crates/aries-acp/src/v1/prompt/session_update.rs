@@ -1,3 +1,4 @@
+use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
     AudioContent, BlobResourceContents, CompactionStatus, CompactionUpdate, Content, ContentBlock,
     ContentChunk, Diff, EmbeddedResource, EmbeddedResourceResource, ImageContent, MessageId, Plan,
@@ -30,7 +31,8 @@ impl SessionUpdates {
     pub fn new(event: AgentEvent) -> Self {
         match event {
             AgentEvent::Notification(text) => Self(vec![SessionUpdate::AgentMessageChunk(
-                ContentChunk::new(ContentBlock::from(text)),
+                ContentChunk::new(ContentBlock::Text(TextContent::new(text).annotations(None)))
+                    .message_id(None),
             )]),
             AgentEvent::StreamItem(stream_item) => match *stream_item {
                 MultiTurnStreamItem::StreamAssistantItem(v) => {
@@ -42,9 +44,18 @@ impl SessionUpdates {
                 MultiTurnStreamItem::CompletionCall(call) => Self(Self::from_completion_call(call)),
                 MultiTurnStreamItem::FinalResponse(res) => Self(Self::from_prompt_response(res)),
                 MultiTurnStreamItem::ToolExecutionCommitted { tool_call } => {
+                    let fields = ToolCallUpdateFields::new()
+                        .kind(None)
+                        .status(ToolCallStatus::Completed)
+                        .title(None)
+                        .name(None)
+                        .content(None)
+                        .locations(None)
+                        .raw_input(None)
+                        .raw_output(None);
                     Self(vec![SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
                         tool_call.id.to_string(),
-                        ToolCallUpdateFields::new().status(ToolCallStatus::Completed),
+                        fields,
                     ))]) // TODO 需要考虑工具调用失败的情况
                 },
                 MultiTurnStreamItem::ModelTurnRetried { turn: _ } => Default::default(),
@@ -88,27 +99,38 @@ impl SessionUpdates {
 
     fn from_user_content(content: UserContent) -> Vec<SessionUpdate> {
         let block = match content {
-            UserContent::Text(text) => ContentBlock::from(text.text),
+            UserContent::Text(text) => {
+                ContentBlock::Text(TextContent::new(text.text).annotations(None))
+            },
             UserContent::ToolResult(tool_result) => return Self::from_tool_result(tool_result),
             UserContent::Image(image) => Self::from_image(image),
             UserContent::Audio(audio) => Self::from_audio(audio),
             UserContent::Video(video) => Self::from_video(video),
             UserContent::Document(document) => Self::from_document(document),
         };
-        vec![SessionUpdate::UserMessageChunk(ContentChunk::new(block))]
+        vec![SessionUpdate::UserMessageChunk(ContentChunk::new(block).message_id(None))]
     }
 
     fn from_assistant_content(content: AssistantContent) -> Vec<SessionUpdate> {
         match content {
             AssistantContent::Text(text) => vec![SessionUpdate::AgentMessageChunk(
-                ContentChunk::new(ContentBlock::from(text.text)),
+                ContentChunk::new(ContentBlock::Text(
+                    TextContent::new(text.text).annotations(None),
+                ))
+                .message_id(None),
             )],
             AssistantContent::ToolCall(tool_call) => vec![Self::from_tool_call(tool_call)],
             AssistantContent::Reasoning(reasoning) => vec![SessionUpdate::AgentThoughtChunk(
-                ContentChunk::new(ContentBlock::from(reasoning.text)),
+                ContentChunk::new(ContentBlock::Text(
+                    TextContent::new(reasoning.text).annotations(None),
+                ))
+                .message_id(None),
             )],
             AssistantContent::Image(_) => vec![SessionUpdate::AgentMessageChunk(
-                ContentChunk::new(ContentBlock::from("[image]")),
+                ContentChunk::new(ContentBlock::Text(
+                    TextContent::new("[image]").annotations(None),
+                ))
+                .message_id(None),
             )],
             AssistantContent::Opaque(_) => vec![],
             _ => vec![],
@@ -120,14 +142,20 @@ impl SessionUpdates {
             Item::Event(event) => match event {
                 StreamEvent::Start { part: _, kind: _, name: _ } => {},
                 StreamEvent::Text { part: _, text } => {
-                    return vec![SessionUpdate::AgentMessageChunk(ContentChunk::new(
-                        ContentBlock::from(text),
-                    ))];
+                    return vec![SessionUpdate::AgentMessageChunk(
+                        ContentChunk::new(ContentBlock::Text(
+                            TextContent::new(text).annotations(None),
+                        ))
+                        .message_id(None),
+                    )];
                 },
                 StreamEvent::Reasoning { part: _, text } => {
-                    return vec![SessionUpdate::AgentThoughtChunk(ContentChunk::new(
-                        ContentBlock::from(text),
-                    ))];
+                    return vec![SessionUpdate::AgentThoughtChunk(
+                        ContentChunk::new(ContentBlock::Text(
+                            TextContent::new(text).annotations(None),
+                        ))
+                        .message_id(None),
+                    )];
                 },
                 StreamEvent::Arguments { part: _, json: _ } => {},
                 StreamEvent::End { part: _, content } => match content {
@@ -149,7 +177,7 @@ impl SessionUpdates {
 
     fn from_completion_call(call: CompletionCall) -> Vec<SessionUpdate> {
         let total_tokens = call.usage.total_tokens.unwrap_or_default();
-        vec![SessionUpdate::UsageUpdate(UsageUpdate::new(total_tokens, 0))]
+        vec![SessionUpdate::UsageUpdate(UsageUpdate::new(total_tokens, 0).cost(None))]
     }
 
     fn from_tool_result(tool_result: ToolResult) -> Vec<SessionUpdate> {
@@ -162,8 +190,15 @@ impl SessionUpdates {
             return vec![Self::from_plan_entries(plan.items)];
         }
 
-        let fields =
-            ToolCallUpdateFields::new().status(ToolCallStatus::Completed).raw_output(raw_output);
+        let fields = ToolCallUpdateFields::new()
+            .kind(None)
+            .status(ToolCallStatus::Completed)
+            .title(None)
+            .name(None)
+            .content(None)
+            .locations(None)
+            .raw_input(None)
+            .raw_output(raw_output);
 
         vec![SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
             ToolCallId::new(tool_result.call.to_string()),
@@ -175,27 +210,37 @@ impl SessionUpdates {
         let mime_type = image.media_type.as_ref().map(MimeType::to_mime_type);
         match (image.data, mime_type) {
             (DocumentSourceKind::Base64(data), Some(mime_type)) => {
-                ContentBlock::Image(ImageContent::new(data, mime_type))
+                ContentBlock::Image(ImageContent::new(data, mime_type).annotations(None).uri(None))
             },
-            (DocumentSourceKind::Raw(bytes), Some(mime_type)) => {
-                ContentBlock::Image(ImageContent::new(STANDARD.encode(bytes), mime_type))
-            },
-            (DocumentSourceKind::Url(uri), mime_type) => ContentBlock::ResourceLink(
-                ResourceLink::new("image", uri).mime_type(mime_type.map(str::to_owned)),
+            (DocumentSourceKind::Raw(bytes), Some(mime_type)) => ContentBlock::Image(
+                ImageContent::new(STANDARD.encode(bytes), mime_type).annotations(None).uri(None),
             ),
-            (DocumentSourceKind::FileId(id), _) => {
-                ContentBlock::from(format!("[image: provider file ID {id}]"))
-            },
-            (DocumentSourceKind::Unknown, _) => ContentBlock::from("[image: source unavailable]"),
+            (DocumentSourceKind::Url(uri), mime_type) => ContentBlock::ResourceLink(
+                ResourceLink::new("image", uri)
+                    .annotations(None)
+                    .description(None)
+                    .mime_type(mime_type.map(str::to_owned))
+                    .size(None)
+                    .title(None),
+            ),
+            (DocumentSourceKind::FileId(id), _) => ContentBlock::Text(
+                TextContent::new(format!("[image: provider file ID {id}]")).annotations(None),
+            ),
+            (DocumentSourceKind::Unknown, _) => ContentBlock::Text(
+                TextContent::new("[image: source unavailable]").annotations(None),
+            ),
             (DocumentSourceKind::Base64(data), None) => ContentBlock::Resource(
                 EmbeddedResource::new(EmbeddedResourceResource::BlobResourceContents(
-                    BlobResourceContents::new(data, "urn:aries:image"),
-                )),
+                    BlobResourceContents::new(data, "urn:aries:image").mime_type(None),
+                ))
+                .annotations(None),
             ),
             (DocumentSourceKind::Raw(bytes), None) => ContentBlock::Resource(
                 EmbeddedResource::new(EmbeddedResourceResource::BlobResourceContents(
-                    BlobResourceContents::new(STANDARD.encode(bytes), "urn:aries:image"),
-                )),
+                    BlobResourceContents::new(STANDARD.encode(bytes), "urn:aries:image")
+                        .mime_type(None),
+                ))
+                .annotations(None),
             ),
         }
     }
@@ -204,45 +249,56 @@ impl SessionUpdates {
         let mime_type = audio.media_type.as_ref().map(MimeType::to_mime_type);
         match (audio.data, mime_type) {
             (DocumentSourceKind::Base64(data), Some(mime_type)) => {
-                ContentBlock::Audio(AudioContent::new(data, mime_type))
+                ContentBlock::Audio(AudioContent::new(data, mime_type).annotations(None))
             },
-            (DocumentSourceKind::Raw(bytes), Some(mime_type)) => {
-                ContentBlock::Audio(AudioContent::new(STANDARD.encode(bytes), mime_type))
-            },
-            (DocumentSourceKind::Url(uri), mime_type) => ContentBlock::ResourceLink(
-                ResourceLink::new("audio", uri).mime_type(mime_type.map(str::to_owned)),
+            (DocumentSourceKind::Raw(bytes), Some(mime_type)) => ContentBlock::Audio(
+                AudioContent::new(STANDARD.encode(bytes), mime_type).annotations(None),
             ),
-            (DocumentSourceKind::FileId(id), _) => {
-                ContentBlock::from(format!("[audio: provider file ID {id}]"))
-            },
-            (DocumentSourceKind::Unknown, _) => ContentBlock::from("[audio: source unavailable]"),
+            (DocumentSourceKind::Url(uri), mime_type) => ContentBlock::ResourceLink(
+                ResourceLink::new("audio", uri)
+                    .annotations(None)
+                    .description(None)
+                    .mime_type(mime_type.map(str::to_owned))
+                    .size(None)
+                    .title(None),
+            ),
+            (DocumentSourceKind::FileId(id), _) => ContentBlock::Text(
+                TextContent::new(format!("[audio: provider file ID {id}]")).annotations(None),
+            ),
+            (DocumentSourceKind::Unknown, _) => ContentBlock::Text(
+                TextContent::new("[audio: source unavailable]").annotations(None),
+            ),
             (DocumentSourceKind::Base64(data), None) => ContentBlock::Resource(
                 EmbeddedResource::new(EmbeddedResourceResource::BlobResourceContents(
-                    BlobResourceContents::new(data, "urn:aries:audio"),
-                )),
+                    BlobResourceContents::new(data, "urn:aries:audio").mime_type(None),
+                ))
+                .annotations(None),
             ),
             (DocumentSourceKind::Raw(bytes), None) => ContentBlock::Resource(
                 EmbeddedResource::new(EmbeddedResourceResource::BlobResourceContents(
-                    BlobResourceContents::new(STANDARD.encode(bytes), "urn:aries:audio"),
-                )),
+                    BlobResourceContents::new(STANDARD.encode(bytes), "urn:aries:audio")
+                        .mime_type(None),
+                ))
+                .annotations(None),
             ),
         }
     }
 
     fn from_video(_video: Video) -> ContentBlock {
-        ContentBlock::from("[video]")
+        ContentBlock::Text(TextContent::new("[video]").annotations(None))
     }
 
     fn from_document(document: DocumentContent) -> ContentBlock {
         let mime_type = document.media_type.as_ref().map(MimeType::to_mime_type);
         let source = match document.data {
             DocumentData::Text(text) => {
-                return ContentBlock::Resource(EmbeddedResource::new(
-                    EmbeddedResourceResource::TextResourceContents(
+                return ContentBlock::Resource(
+                    EmbeddedResource::new(EmbeddedResourceResource::TextResourceContents(
                         TextResourceContents::new(text, "urn:aries:document")
                             .mime_type(mime_type.map(str::to_owned)),
-                    ),
-                ));
+                    ))
+                    .annotations(None),
+                );
             },
             DocumentData::File(source) => source,
         };
@@ -251,22 +307,33 @@ impl SessionUpdates {
             DocumentSourceKind::Raw(bytes) => STANDARD.encode(bytes),
             DocumentSourceKind::Url(uri) => {
                 return ContentBlock::ResourceLink(
-                    ResourceLink::new("document", uri).mime_type(mime_type.map(str::to_owned)),
+                    ResourceLink::new("document", uri)
+                        .annotations(None)
+                        .description(None)
+                        .mime_type(mime_type.map(str::to_owned))
+                        .size(None)
+                        .title(None),
                 );
             },
             DocumentSourceKind::FileId(id) => {
-                return ContentBlock::from(format!("[document: provider file ID {id}]"));
+                return ContentBlock::Text(
+                    TextContent::new(format!("[document: provider file ID {id}]"))
+                        .annotations(None),
+                );
             },
             DocumentSourceKind::Unknown => {
-                return ContentBlock::from("[document: source unavailable]");
+                return ContentBlock::Text(
+                    TextContent::new("[document: source unavailable]").annotations(None),
+                );
             },
         };
-        ContentBlock::Resource(EmbeddedResource::new(
-            EmbeddedResourceResource::BlobResourceContents(
+        ContentBlock::Resource(
+            EmbeddedResource::new(EmbeddedResourceResource::BlobResourceContents(
                 BlobResourceContents::new(data, "urn:aries:document")
                     .mime_type(mime_type.map(str::to_owned)),
-            ),
-        ))
+            ))
+            .annotations(None),
+        )
     }
 
     fn from_plan_entries(entries: Vec<update_plan::PlanEntry>) -> SessionUpdate {
@@ -279,7 +346,7 @@ impl SessionUpdates {
         let mut updates = vec![];
         if let Some(completion) = res.completion_calls.last() {
             let total_tokens = completion.usage.total_tokens.unwrap_or_default();
-            updates.push(SessionUpdate::UsageUpdate(UsageUpdate::new(total_tokens, 0)));
+            updates.push(SessionUpdate::UsageUpdate(UsageUpdate::new(total_tokens, 0).cost(None)));
         }
         updates
     }
@@ -313,7 +380,11 @@ impl SessionUpdates {
 
         SessionUpdate::CompactionUpdate(
             CompactionUpdate::new(compaction.id, status)
-                .summary(vec![ContentBlock::from(compaction.summary)]),
+                .summary(vec![ContentBlock::Text(
+                    TextContent::new(compaction.summary).annotations(None),
+                )])
+                .error(MaybeUndefined::default())
+                .meta(MaybeUndefined::default()),
         )
     }
 
@@ -321,7 +392,12 @@ impl SessionUpdates {
         SessionUpdate::SubagentUpdate(
             SubagentUpdate::new(subagent_update.session_id)
                 .title(subagent_update.title)
-                .description(subagent_update.description),
+                .description(subagent_update.description)
+                .capabilities(MaybeUndefined::default())
+                .state(MaybeUndefined::default())
+                .cwd(MaybeUndefined::default())
+                .additional_directories(MaybeUndefined::default())
+                .meta(MaybeUndefined::default()),
         )
     }
 
@@ -331,40 +407,34 @@ impl SessionUpdates {
                 .sender_session_id(SessionId::new(message.sender_session_id))
                 .recipient_session_id(SessionId::new(message.recipient_session_id))
                 .sender_message_id(MessageId::new(message.sender_message_id))
-                .recipient_message_id(MessageId::new(message.recipient_message_id)),
+                .recipient_message_id(MessageId::new(message.recipient_message_id))
+                .content(MaybeUndefined::default())
+                .meta(MaybeUndefined::default()),
         )
     }
 
     fn from_session_message_chunk(chunk: aries_communicate::SessionMessageChunk) -> SessionUpdate {
-        let content: ContentBlock = match chunk.content {
+        let text = match chunk.content {
             MultiTurnStreamItem::StreamAssistantItem(item) => match item {
                 Item::Event(event) => match event {
-                    StreamEvent::Text { part: _, text } => {
-                        ContentBlock::Text(TextContent::new(text))
-                    },
-                    StreamEvent::Reasoning { part: _, text } => {
-                        ContentBlock::Text(TextContent::new(text))
-                    },
-                    StreamEvent::End { part: _, content: _ } => {
-                        ContentBlock::Text(TextContent::new("\n"))
-                    },
-                    _ => ContentBlock::Text(TextContent::new("")),
+                    StreamEvent::Text { text, .. } | StreamEvent::Reasoning { text, .. } => text,
+                    StreamEvent::End { .. } => "\n".to_owned(),
+                    _ => String::new(),
                 },
-                Item::Unknown(payload) => {
-                    ContentBlock::Text(TextContent::new(payload.value().to_string()))
-                },
+                Item::Unknown(payload) => payload.value().to_string(),
             },
             MultiTurnStreamItem::ToolCall { tool_call } => {
                 let (title, _) = parse_tool_call(&tool_call.function);
-                ContentBlock::Text(TextContent::new(format!("\n{title}\n")))
+                format!("\n{title}\n")
             },
             // MultiTurnStreamItem::ToolExecutionCommitted { .. } => {},
             // MultiTurnStreamItem::ToolResult { .. } => {},
             // MultiTurnStreamItem::CompletionCall(_) => {},
             // MultiTurnStreamItem::ModelTurnRetried { .. } => {},
             // MultiTurnStreamItem::FinalResponse(_) => {},
-            _ => ContentBlock::Text(TextContent::new("")),
+            _ => String::new(),
         };
+        let content = ContentBlock::Text(TextContent::new(text).annotations(None));
 
         SessionUpdate::SessionMessageChunk(SessionMessageChunk::new(chunk.message_id, content))
     }
@@ -386,7 +456,14 @@ fn parse_tool_call(function: &ToolFunction) -> (String, Vec<ToolCallContent>) {
     let default_title = format!("{name}: {arguments}");
     match name.as_str() {
         agent::NAME => serde_json::from_value::<agent::AgentArgs>(arguments)
-            .map(|args| (args.title(), vec![ToolCallContent::Content(Content::new(args.prompt))]))
+            .map(|args| {
+                (
+                    args.title(),
+                    vec![ToolCallContent::Content(Content::new(ContentBlock::Text(
+                        TextContent::new(args.prompt).annotations(None),
+                    )))],
+                )
+            })
             .unwrap_or_else(|_| (default_title, vec![])),
         bash::NAME => serde_json::from_value::<bash::BashArgs>(arguments)
             .map(|args| (args.title(), vec![]))
@@ -440,7 +517,12 @@ fn parse_tool_call(function: &ToolFunction) -> (String, Vec<ToolCallContent>) {
             .unwrap_or_else(|_| (default_title, vec![])),
         write::NAME => serde_json::from_value::<write::WriteArgs>(arguments)
             .map(|args| {
-                (args.title(), vec![ToolCallContent::Diff(Diff::new(args.file_path, args.content))])
+                (
+                    args.title(),
+                    vec![ToolCallContent::Diff(
+                        Diff::new(args.file_path, args.content).old_text(None),
+                    )],
+                )
             })
             .unwrap_or_else(|_| (default_title, vec![])),
         webfetch::NAME => serde_json::from_value::<webfetch::WebFetchArgs>(arguments)
@@ -486,29 +568,29 @@ fn locations(t: &ToolFunction) -> Vec<ToolCallLocation> {
     match t.name.as_str() {
         read::NAME => {
             if let Ok(args) = serde_json::from_value::<read::ReadArgs>(arguments) {
-                return vec![ToolCallLocation::new(args.location())];
+                return vec![ToolCallLocation::new(args.location()).line(None)];
             }
         },
         write::NAME => {
             if let Ok(args) = serde_json::from_value::<write::WriteArgs>(arguments) {
-                return vec![ToolCallLocation::new(args.location())];
+                return vec![ToolCallLocation::new(args.location()).line(None)];
             }
         },
         edit::NAME => {
             if let Ok(args) = serde_json::from_value::<edit::EditArgs>(arguments) {
-                return vec![ToolCallLocation::new(args.location())];
+                return vec![ToolCallLocation::new(args.location()).line(None)];
             }
         },
         multiedit::NAME => {
             if let Ok(args) = serde_json::from_value::<multiedit::MultiEditArgs>(arguments) {
-                return vec![ToolCallLocation::new(args.location())];
+                return vec![ToolCallLocation::new(args.location()).line(None)];
             }
         },
         glob::NAME => {
             if let Ok(args) = serde_json::from_value::<glob::GlobArgs>(arguments)
                 && let Some(base_dir) = args.base_dir
             {
-                return vec![ToolCallLocation::new(base_dir)];
+                return vec![ToolCallLocation::new(base_dir).line(None)];
             }
         },
         _ => {},

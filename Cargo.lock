@@ -478,6 +478,7 @@ dependencies = [
  "aries-settings",
  "base64 0.23.1",
  "itertools 0.16.0",
+ "jiff 1.1.1",
  "rig",
  "serde_json",
  "thiserror 2.0.21",
