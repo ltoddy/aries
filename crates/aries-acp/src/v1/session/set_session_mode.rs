@@ -26,7 +26,10 @@ pub async fn set_session_mode(
     let _ = match session.set_session_mode(&mode).await {
         Ok(_) => cx.send_notification(SessionNotification::new(
             session.id(),
-            SessionUpdate::Notice(Notice::new(NoticeSeverity::Info, "Session mode updated")),
+            SessionUpdate::Notice(
+                Notice::new(NoticeSeverity::Info, "Session mode updated")
+                    .description(format!("This session now uses the {mode} mode.")),
+            ),
         )),
         Err(err) => return responder.respond_with_internal_error(err.to_string()),
     };

@@ -40,6 +40,6 @@ pub async fn list_session(
         })
         .collect();
 
-    let resp = ListSessionsResponse::new(sessions);
+    let resp = ListSessionsResponse::new(sessions).next_cursor(None);
     responder.respond(resp)
 }

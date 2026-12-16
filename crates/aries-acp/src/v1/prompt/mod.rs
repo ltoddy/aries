@@ -2,6 +2,7 @@ pub mod message;
 pub mod plan;
 pub mod session_update;
 
+use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
     self, PromptRequest, PromptResponse, SessionInfoUpdate, SessionNotification, SessionUpdate,
     StopReason,
@@ -11,6 +12,7 @@ use agent_client_protocol::{Client, Error};
 use aries_communicate::AgentEvent;
 use aries_runtime::registry::SharedRegistry;
 use aries_runtime::session::PromptOutcome;
+use jiff::Timestamp;
 use tracing::{info, instrument};
 
 use self::message::UserMessage;
@@ -49,10 +51,13 @@ pub async fn prompt(
         Err(err) => return responder.respond_with_internal_error(err.to_string()),
     };
 
+    let now = Timestamp::now();
+    let update =
+        SessionInfoUpdate::new().title(MaybeUndefined::default()).updated_at(now.to_string());
     let _ = cx.send_notification(SessionNotification::new(
         session_id,
-        SessionUpdate::SessionInfoUpdate(SessionInfoUpdate::new()),
+        SessionUpdate::SessionInfoUpdate(update),
     ));
 
-    responder.respond(PromptResponse::new(stop_reason))
+    responder.respond(PromptResponse::new(stop_reason).usage(None))
 }

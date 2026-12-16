@@ -28,7 +28,10 @@ pub async fn unarchive_session(
     let _ = match session.unarchive_session().await {
         Ok(_) => cx.send_notification(SessionNotification::new(
             session.id(),
-            SessionUpdate::Notice(Notice::new(NoticeSeverity::Info, "Session unarchived")),
+            SessionUpdate::Notice(
+                Notice::new(NoticeSeverity::Info, "Session unarchived")
+                    .description("You can continue this session or archive it again later."),
+            ),
         )),
         Err(err) => return responder.respond_with_internal_error(err.to_string()),
     };

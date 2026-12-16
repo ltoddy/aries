@@ -42,7 +42,7 @@ pub async fn session_options(
             responder.respond(resp)
         },
         None => {
-            let resp = SessionOptionsResponse::new();
+            let resp = SessionOptionsResponse::new().modes(None).config_options(None);
             responder.respond(resp)
         },
     }

@@ -1,3 +1,4 @@
+use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
     AvailableCommand, AvailableCommandInput, AvailableCommandsUpdate, NewSessionRequest,
     NewSessionResponse, SessionInfoUpdate, SessionNotification, SessionUpdate,
@@ -8,6 +9,7 @@ use agent_client_protocol::{Client, Error};
 use aries_runtime::registry::SharedRegistry;
 use aries_runtime::session::DEFAULT_AGENT_NAME;
 use itertools::Itertools;
+use jiff::Timestamp;
 use tracing::info;
 
 use crate::v1::mcp::McpServers;
@@ -47,9 +49,12 @@ pub async fn new_session(
         SessionUpdate::AvailableCommandsUpdate(AvailableCommandsUpdate::new(available_commands)),
     ));
 
+    let now = Timestamp::now();
     let _ = cx.send_notification(SessionNotification::new(
         session.id(),
-        SessionUpdate::SessionInfoUpdate(SessionInfoUpdate::new()),
+        SessionUpdate::SessionInfoUpdate(
+            SessionInfoUpdate::new().title(MaybeUndefined::default()).updated_at(now.to_string()),
+        ),
     ));
 
     let snapshot = session.snapshot().await;

@@ -28,7 +28,10 @@ pub async fn set_session_title(
     let _ = match session.set_session_title(&req.title).await {
         Ok(_) => cx.send_notification(SessionNotification::new(
             session.id(),
-            SessionUpdate::Notice(Notice::new(NoticeSeverity::Info, "Session title updated")),
+            SessionUpdate::Notice(
+                Notice::new(NoticeSeverity::Info, "Session title updated")
+                    .description(format!("New title: {}", req.title)),
+            ),
         )),
         Err(err) => return responder.respond_with_internal_error(err.to_string()),
     };
