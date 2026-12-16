@@ -142,6 +142,10 @@ impl Timeline {
             let bubble =
                 UserMessage::from_message(index, message, &self.images, p, cx.weak_entity());
             return bubble
+                .when_some(
+                    session_id.zip(conversation.rewind_cursor(index)),
+                    |bubble, (id, cursor)| bubble.with_rewind(id, cursor),
+                )
                 .when(self.is_user_message_expanded(index), UserMessage::expanded)
                 .into_any_element();
         }

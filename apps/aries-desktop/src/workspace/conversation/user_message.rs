@@ -2,14 +2,16 @@ use std::cell::Cell;
 use std::mem;
 use std::rc::Rc;
 
+use agent_client_protocol::v1::schema::{CursorId, SessionId};
+use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, IconName, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::copy::copy_button;
-use crate::i18n::conversation as text;
+use crate::i18n::{conversation as text, session as session_text};
 use crate::workspace::conversation::attachment::Attachment;
 use crate::workspace::conversation::media::MessageImages;
 use crate::workspace::conversation::model::Message;
@@ -30,6 +32,7 @@ pub struct UserMessage {
     attachments: Vec<AnyElement>,
     palette: Palette,
     session: WeakEntity<SessionView>,
+    rewind: Option<(SessionId, CursorId)>,
     expanded: bool,
 }
 
@@ -59,6 +62,11 @@ impl UserMessage {
         UserMessage::new(index, text, attachments, p, session)
     }
 
+    pub fn with_rewind(mut self, session_id: &SessionId, cursor_id: &CursorId) -> Self {
+        self.rewind = Some((session_id.clone(), cursor_id.clone()));
+        self
+    }
+
     pub fn expanded(mut self) -> Self {
         self.expanded = true;
         self
@@ -71,14 +79,20 @@ impl UserMessage {
         palette: Palette,
         session: WeakEntity<SessionView>,
     ) -> Self {
-        Self { index, text, attachments, palette, session, expanded: false }
+        Self { index, text, attachments, palette, session, rewind: None, expanded: false }
     }
 }
 
 impl RenderOnce for UserMessage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { index, text, attachments, palette: p, session, expanded } = self;
+        let Self { index, text, attachments, palette: p, session, rewind, expanded } = self;
         let message = text.clone();
+        let copy = (!message.is_empty()).then(|| {
+            copy_button(("copy-message", index), message.clone(), text::copy_user_message())
+        });
+        let rewind = rewind.map(|(session_id, cursor_id)| {
+            rewind_button(index, session_id, cursor_id, session.clone(), cx)
+        });
         let bubble = div()
             .id(("user-message-bubble", index))
             .min_w_0()
@@ -136,14 +150,14 @@ impl RenderOnce for UserMessage {
         div()
             .id(("message", index))
             .aria_label(text::user_message())
-            .aria_value(message.clone())
+            .aria_value(message)
             .group("user-message")
             .w_full()
             .flex()
             .items_start()
             .justify_end()
             .gap_1()
-            .when(!message.is_empty(), |row| {
+            .when(copy.is_some() || rewind.is_some(), |row| {
                 row.child(
                     div()
                         .h_6()
@@ -155,13 +169,11 @@ impl RenderOnce for UserMessage {
                         .child(
                             div()
                                 .flex()
+                                .gap_1()
                                 .opacity(0.45)
                                 .group_hover("user-message", |this| this.opacity(1.))
-                                .child(copy_button(
-                                    ("copy-message", index),
-                                    message,
-                                    text::copy_user_message(),
-                                )),
+                                .children(rewind)
+                                .children(copy),
                         ),
                 )
             })
@@ -169,6 +181,33 @@ impl RenderOnce for UserMessage {
             .when_some(cx.try_global::<UserAvatar>(), |row, avatar| row.child(avatar.element()))
             .into_any_element()
     }
+}
+
+fn rewind_button(
+    index: usize,
+    session_id: SessionId,
+    cursor_id: CursorId,
+    view: WeakEntity<SessionView>,
+    cx: &App,
+) -> Button {
+    let available = view
+        .upgrade()
+        .is_some_and(|view| view.read(cx).is_rewind_available(index, &session_id, &cursor_id));
+    let label = session_text::rewind_from_message();
+    let id = ElementId::from(format!("rewind-message:{session_id}"));
+    Button::new((id, cursor_id.to_string()))
+        .icon(IconName::Rewind)
+        .ghost()
+        .xsmall()
+        .accessibility_label(label)
+        .tooltip(if available { label } else { session_text::rewind_unavailable() })
+        .disabled(!available)
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            let _ = view.update(cx, |this, cx| {
+                this.open_rewind_dialog(index, &session_id, &cursor_id, window, cx);
+            });
+        })
 }
 
 struct PromptPreview {

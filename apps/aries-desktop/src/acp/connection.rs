@@ -137,6 +137,14 @@ impl AgentConnection {
                 ))
                 .await;
             },
+            Command::RewindSession(request) => {
+                self.emit(Event::rewind_finished(
+                    request.session_id,
+                    request.cursor_id,
+                    Err(Error::invalid_request().data(text::session_busy())),
+                ))
+                .await;
+            },
             Command::NewSession(_) | Command::Prompt { .. } | Command::Cancel => {},
         }
     }
@@ -240,6 +248,14 @@ impl AgentConnection {
                         Err(Error::internal_error().data(text::unsupported_fork()))
                     };
                     self.emit(Event::session_forked(session_id, result)).await;
+                },
+                Command::RewindSession(request) => {
+                    let session_id = request.session_id.clone();
+                    let cursor_id = request.cursor_id.clone();
+                    let result = session_management::rewind(&self.client, *request)
+                        .await
+                        .map_err(Error::from);
+                    self.emit(Event::rewind_finished(session_id, cursor_id, result)).await;
                 },
                 Command::Cancel => {},
             }

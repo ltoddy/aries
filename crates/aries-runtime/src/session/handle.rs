@@ -141,8 +141,12 @@ impl SessionHandle {
         self.inner.session.lock().await.session_status()
     }
 
-    pub async fn rewind_session(&self, cursor_id: impl AsRef<str>) -> Result<(), SessionError> {
-        self.inner.session.lock().await.rewind_session(cursor_id).await
+    pub async fn rewind_session(
+        &self,
+        history_keep: usize,
+        context_keep: usize,
+    ) -> Result<(), SessionError> {
+        self.inner.session.lock().await.rewind_session(history_keep, context_keep).await
     }
 
     pub async fn set_session_mode(&self, mode: impl AsRef<str>) -> Result<(), SessionError> {

@@ -69,24 +69,31 @@ impl SessionUpdates {
         }
     }
 
-    pub fn from_history(messages: Vec<Message>) -> Self {
-        let updates = messages.into_iter().flat_map(Self::from_message).collect();
+    pub fn from_history(messages: Vec<(Message, Option<MessageId>)>) -> Self {
+        let updates = messages
+            .into_iter()
+            .flat_map(|(message, message_id)| Self::from_message(message, message_id))
+            .collect();
         Self(updates)
     }
 
-    fn from_message(message: Message) -> Vec<SessionUpdate> {
+    fn from_message(message: Message, message_id: Option<MessageId>) -> Vec<SessionUpdate> {
         match message {
             Message::System { content: _ } => vec![],
-            Message::User { content } => {
-                content.into_iter().flat_map(Self::from_user_content).collect()
-            },
+            Message::User { content } => content
+                .into_iter()
+                .flat_map(|content| Self::from_user_content(content, message_id.clone()))
+                .collect(),
             Message::Assistant(message) => {
                 message.content.into_iter().flat_map(Self::from_assistant_content).collect()
             },
         }
     }
 
-    fn from_user_content(content: UserContent) -> Vec<SessionUpdate> {
+    fn from_user_content(
+        content: UserContent,
+        message_id: Option<MessageId>,
+    ) -> Vec<SessionUpdate> {
         let block = match content {
             UserContent::Text(text) => ContentBlock::from(text.text),
             UserContent::ToolResult(tool_result) => return Self::from_tool_result(tool_result),
@@ -95,7 +102,11 @@ impl SessionUpdates {
             UserContent::Video(video) => Self::from_video(video),
             UserContent::Document(document) => Self::from_document(document),
         };
-        vec![SessionUpdate::UserMessageChunk(ContentChunk::new(block))]
+        let chunk = match message_id {
+            Some(message_id) => ContentChunk::new(block).message_id(message_id),
+            None => ContentChunk::new(block),
+        };
+        vec![SessionUpdate::UserMessageChunk(chunk)]
     }
 
     fn from_assistant_content(content: AssistantContent) -> Vec<SessionUpdate> {

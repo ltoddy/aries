@@ -13,12 +13,22 @@ use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Client, Error};
 use tracing::info;
 
+use crate::v1::cursors::Cursors;
+
 pub async fn initialize(
     req: InitializeRequest,
     responder: Responder<InitializeResponse>,
     _: ConnectionTo<Client>,
+    cursors: &Cursors,
 ) -> Result<(), Error> {
     info!("Received initialize request {req:?}");
+
+    cursors.enable(
+        req.client_capabilities
+            .session
+            .as_ref()
+            .is_some_and(|session| session.cursors.is_some() && session.rewind.is_some()),
+    );
 
     let capabilities = AgentCapabilities::new()
         .load_session(true)

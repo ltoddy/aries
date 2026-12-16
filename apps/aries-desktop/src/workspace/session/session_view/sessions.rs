@@ -1,3 +1,6 @@
+use agent_client_protocol::v1::schema::CursorId;
+use gpui_kit::component::dialog::DialogButtonProps;
+
 use crate::i18n::session as text;
 use crate::workspace::session::session_view::*;
 
@@ -109,6 +112,54 @@ impl SessionView {
             })
             .collect()
     }
+
+    pub fn is_rewind_available(
+        &self,
+        index: usize,
+        session_id: &SessionId,
+        cursor_id: &CursorId,
+    ) -> bool {
+        self.execution.session_id() == Some(session_id)
+            && self.is_session_idle()
+            && self.execution.rewind_cursor(index) == Some(cursor_id)
+    }
+
+    pub fn open_rewind_dialog(
+        &self,
+        index: usize,
+        session_id: &SessionId,
+        cursor_id: &CursorId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.is_rewind_available(index, session_id, cursor_id) {
+            return;
+        }
+        let session_id = session_id.clone();
+        let cursor_id = cursor_id.clone();
+        let view = cx.weak_entity();
+        let confirm = DialogButtonProps::default().ok_variant(ButtonVariant::Danger).on_ok(
+            move |_, window, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    let active = this.tab_host.as_ref().is_none_or(|host| {
+                        host.upgrade().is_some_and(|host| host.read(cx).is_active_session(&view))
+                    });
+                    if active && this.is_rewind_available(index, &session_id, &cursor_id) {
+                        this.execution.request_rewind(&cursor_id, window, cx);
+                    }
+                });
+                true
+            },
+        );
+        window.open_alert_dialog(cx, move |dialog, _, _| {
+            dialog
+                .title(text::rewind_title())
+                .description(text::rewind_description())
+                .confirm()
+                .button_props(confirm.clone().ok_text(text::rewind()).cancel_text(text::cancel()))
+        });
+    }
+
     pub fn delete_old_sessions(
         &mut self,
         cwd: impl AsRef<Path>,

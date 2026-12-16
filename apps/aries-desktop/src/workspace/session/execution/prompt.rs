@@ -117,6 +117,7 @@ impl Execution {
             && !blocked
             && !self.disconnected
             && !self.stopping
+            && !self.is_rewinding()
             && self.loading_session.is_none()
             && !self.creating_session
             && !self.choosing_directory
@@ -124,6 +125,7 @@ impl Execution {
 
     pub fn is_idle(&self, blocked: bool) -> bool {
         !blocked
+            && !self.is_rewinding()
             && !self.conversation.is_busy()
             && self.loading_session.is_none()
             && !self.creating_session
@@ -140,7 +142,10 @@ impl Execution {
         if blocked || self.creating_session || self.choosing_directory {
             return false;
         }
-        separate_tab || (self.loading_session.is_none() && !self.conversation.is_busy())
+        separate_tab
+            || (self.loading_session.is_none()
+                && !self.conversation.is_busy()
+                && !self.is_rewinding())
     }
     pub fn can_send(&self, ui: &SessionParts<'_>, cx: &App) -> bool {
         self.is_prompt_available(

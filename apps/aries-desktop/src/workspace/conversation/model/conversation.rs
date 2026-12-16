@@ -1,10 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
-    AvailableCommand, CompactionStatus, CompactionUpdate, ContentBlock, ContentChunk, MessageId,
-    PlanEntry, SessionConfigOption, SessionId, SessionNotification, SessionUpdate, ToolCall,
-    ToolCallId,
+    AvailableCommand, CompactionStatus, CompactionUpdate, ContentBlock, ContentChunk, CursorAnchor,
+    CursorAnchorPosition, CursorCapabilities, CursorId, MessageId, PlanEntry, SessionConfigOption,
+    SessionId, SessionNotification, SessionUpdate, ToolCall, ToolCallId,
 };
 
 use crate::i18n::conversation as text;
@@ -51,6 +51,9 @@ impl Message {
             .collect();
         Self { role: Role::User, text, updates, compaction: None, tool_call: None, subagent: None }
     }
+    fn user_id(&self) -> Option<&MessageId> {
+        user_chunk(self.updates.last()?)?.message_id.as_ref()
+    }
     pub fn tool_call(&self) -> Option<&ToolCallState> {
         self.tool_call.as_ref()
     }
@@ -83,13 +86,19 @@ impl Message {
     }
 }
 
-#[derive(Debug, Default)]
-struct MessageParticipants {
+#[derive(Debug)]
+struct SubagentMessageRoute {
+    first_seen_at: usize,
     sender: Option<SessionId>,
     recipient: Option<SessionId>,
+    pending: Vec<String>,
 }
 
-impl MessageParticipants {
+impl SubagentMessageRoute {
+    fn new(first_seen_at: usize) -> Self {
+        Self { first_seen_at, sender: None, recipient: None, pending: Vec::new() }
+    }
+
     fn route(&self, parent: &SessionId) -> Option<&SessionId> {
         self.sender
             .as_ref()
@@ -99,19 +108,46 @@ impl MessageParticipants {
 }
 
 #[derive(Debug, Default)]
+struct SessionCursor {
+    anchor: Option<CursorAnchor>,
+    capabilities: Option<CursorCapabilities>,
+}
+
+impl SessionCursor {
+    fn before_user(&self) -> Option<&MessageId> {
+        let CursorAnchor::UserMessage(anchor) = self.anchor.as_ref()? else { return None };
+        (anchor.position == CursorAnchorPosition::Before).then_some(&anchor.message_id)
+    }
+}
+
+#[derive(Debug)]
+struct UserRow {
+    index: usize,
+    confirmed: bool,
+}
+
+impl UserRow {
+    fn new(index: usize) -> Self {
+        Self { index, confirmed: false }
+    }
+}
+
+#[derive(Debug, Default)]
 pub struct Conversation {
     messages: Vec<Message>,
-    busy: bool,
+    local_prompt: Option<usize>,
     error: Option<String>,
     session_title: Option<String>,
     available_commands: Vec<AvailableCommand>,
     config_options: Vec<SessionConfigOption>,
     plan: Vec<PlanEntry>,
     stream: Option<usize>,
+    echo_block: Option<usize>,
+    user_rows: HashMap<MessageId, UserRow>,
+    cursors: HashMap<CursorId, SessionCursor>,
     tools: HashMap<(SessionId, ToolCallId), usize>,
     subagents: HashMap<SessionId, usize>,
-    subagent_message_route: HashMap<(SessionId, MessageId), MessageParticipants>,
-    pending_subagent_chunks: HashMap<(SessionId, MessageId), Vec<String>>,
+    subagent_message_route: HashMap<(SessionId, MessageId), SubagentMessageRoute>,
 }
 
 impl Conversation {
@@ -119,7 +155,7 @@ impl Conversation {
         &self.messages
     }
     pub fn is_busy(&self) -> bool {
-        self.busy
+        self.local_prompt.is_some()
     }
     pub fn is_streaming(&self, index: usize) -> bool {
         self.stream == Some(index)
@@ -149,14 +185,94 @@ impl Conversation {
     }
 
     pub fn begin_turn(&mut self, session_id: &SessionId, content: &[ContentBlock]) -> bool {
-        if self.busy || content.is_empty() {
+        if self.is_busy() || content.is_empty() {
             return false;
         }
         self.end_segment();
+        self.local_prompt = Some(self.messages.len());
         self.messages.push(Message::user(session_id, content));
-        self.busy = true;
+        self.echo_block = Some(0);
         self.error = None;
         true
+    }
+
+    fn record_user_row(&mut self, id: &MessageId, index: usize, confirmed: bool) {
+        let row = self.user_rows.entry(id.clone()).or_insert_with(|| UserRow::new(index));
+        row.confirmed = row.index == index && confirmed;
+    }
+
+    fn user_row(&self, id: &MessageId) -> Option<usize> {
+        self.user_rows.get(id).filter(|row| row.confirmed).map(|row| row.index)
+    }
+
+    pub fn rewind_cursor(&self, index: usize) -> Option<&CursorId> {
+        let id = self.messages.get(index)?.user_id()?;
+        if self.user_row(id) != Some(index) {
+            return None;
+        }
+        self.cursors.iter().find_map(|(cursor, state)| {
+            (state.before_user() == Some(id)
+                && state.capabilities.as_ref().is_some_and(|caps| caps.rewind.is_some()))
+            .then_some(cursor)
+        })
+    }
+
+    pub fn rewind_to(&mut self, cursor: &CursorId) -> bool {
+        let Some(index) = self
+            .cursors
+            .get(cursor)
+            .and_then(SessionCursor::before_user)
+            .and_then(|id| self.user_row(id))
+        else {
+            return false;
+        };
+        self.messages.truncate(index);
+        self.user_rows.retain(|_, row| row.index < index);
+        self.cursors.retain(|_, state| {
+            state
+                .before_user()
+                .and_then(|id| self.user_rows.get(id))
+                .is_some_and(|row| row.confirmed)
+        });
+        self.tools.retain(|_, row| *row < index);
+        self.subagents.retain(|_, row| *row < index);
+        let mut removed = HashSet::new();
+        self.subagent_message_route.retain(|(parent, id), route| {
+            if route.first_seen_at > index {
+                removed.insert(id.clone());
+                return false;
+            }
+            route.route(parent).is_some_and(|child| self.subagents.contains_key(child))
+        });
+        if !removed.is_empty() {
+            for child in self.messages.iter_mut().filter_map(|message| message.subagent.as_mut()) {
+                child.remove_messages(&removed);
+            }
+        }
+        self.end_segment();
+        self.plan.clear();
+        self.local_prompt = None;
+        self.error = None;
+        true
+    }
+
+    fn match_user_echo(&mut self, notification: &SessionNotification) -> Option<(usize, usize)> {
+        let block = self.echo_block.take()?;
+        let chunk = user_chunk(notification)?;
+        let index = self.local_prompt?;
+        let updates = &self.messages[index].updates;
+        let expected = updates.get(block)?;
+        if expected.session_id != notification.session_id
+            || user_chunk(expected)?.content != chunk.content
+            || (block > 0 && user_chunk(&updates[0])?.message_id != chunk.message_id)
+        {
+            return None;
+        }
+        self.echo_block = (block + 1 < updates.len()).then_some(block + 1);
+        if let Some(id) = &chunk.message_id {
+            self.record_user_row(id, index, self.echo_block.is_none());
+        }
+        Some((index, block))
     }
 
     pub fn format_history_user_messages(&mut self) {
@@ -180,17 +296,37 @@ impl Conversation {
     }
 
     pub fn receive(&mut self, notification: SessionNotification) -> Option<usize> {
-        if let SessionUpdate::ConfigOptionUpdate(update) = notification.update {
-            self.set_config_options(update.config_options);
-            return None;
+        match notification.update {
+            SessionUpdate::CursorUpdate(update) => {
+                let cursor = self.cursors.entry(update.cursor_id).or_default();
+                if cursor.anchor.is_none() {
+                    cursor.anchor = update.anchor;
+                }
+                update.capabilities.update_to(&mut cursor.capabilities);
+            },
+            SessionUpdate::SessionRewound(update) => {
+                self.rewind_to(&update.cursor_id);
+            },
+            SessionUpdate::ConfigOptionUpdate(update) => {
+                self.set_config_options(update.config_options)
+            },
+            SessionUpdate::Plan(update) => self.plan = update.entries,
+            SessionUpdate::AvailableCommandsUpdate(update) => {
+                self.available_commands = update.available_commands
+            },
+            SessionUpdate::SessionInfoUpdate(update) => {
+                update.title.update_to(&mut self.session_title)
+            },
+            SessionUpdate::UsageUpdate(_) | SessionUpdate::Notice(_) => {},
+            _ => return self.receive_message(notification),
         }
-        if let SessionUpdate::Plan(update) = &notification.update {
-            self.plan = update.entries.clone();
-            return None;
-        }
-        if matches!(&notification.update, SessionUpdate::UsageUpdate(_) | SessionUpdate::Notice(_))
-        {
-            return None;
+        None
+    }
+
+    fn receive_message(&mut self, notification: SessionNotification) -> Option<usize> {
+        if let Some((index, block)) = self.match_user_echo(&notification) {
+            self.messages[index].updates[block] = notification;
+            return Some(index);
         }
         if let SessionUpdate::SessionMessage(_) = &notification.update {
             return self.receive_subagent_message(notification);
@@ -207,14 +343,6 @@ impl Conversation {
         ) {
             return Some(self.receive_tool_call(notification));
         }
-        if let SessionUpdate::AvailableCommandsUpdate(update) = notification.update {
-            self.available_commands = update.available_commands;
-            return None;
-        }
-        if let SessionUpdate::SessionInfoUpdate(update) = notification.update {
-            update.title.update_to(&mut self.session_title);
-            return None;
-        }
         if matches!(
             &notification.update,
             SessionUpdate::CompactionUpdate(_) | SessionUpdate::CompactionSummaryChunk(_)
@@ -230,15 +358,22 @@ impl Conversation {
                 ContentBlock::Text(content) => content.text.as_str(),
                 _ => "",
             };
-            if let Some(index) = self.stream
-                && index + 1 == self.messages.len()
-                && self.messages[index].role == role
-                && self.messages[index].updates.last().is_some_and(|previous| {
-                    previous.session_id == notification.session_id
-                        && streamed_content(&previous.update)
-                            .is_some_and(|(_, previous)| previous.message_id == chunk.message_id)
-                })
-            {
+            let replay_row = if role == Role::User && !self.is_busy() {
+                chunk.message_id.as_ref().and_then(|id| self.user_row(id))
+            } else {
+                None
+            };
+            let stream = self.stream.filter(|&index| {
+                index + 1 == self.messages.len()
+                    && self.messages[index].role == role
+                    && self.messages[index].updates.last().is_some_and(|previous| {
+                        previous.session_id == notification.session_id
+                            && streamed_content(&previous.update).is_some_and(|(_, previous)| {
+                                previous.message_id == chunk.message_id
+                            })
+                    })
+            });
+            if let Some(index) = replay_row.or(stream) {
                 self.messages[index].text.push_str(text);
                 self.messages[index].updates.push(notification);
                 return Some(index);
@@ -246,6 +381,11 @@ impl Conversation {
             self.stream = Some(self.messages.len());
             if role == Role::User {
                 self.plan.clear();
+                if let Some(id) = &chunk.message_id {
+                    let confirmed =
+                        self.local_prompt.is_none_or(|row| self.messages[row].user_id().is_some());
+                    self.record_user_row(id, self.messages.len(), confirmed);
+                }
             }
             self.messages.push(Message {
                 role,
@@ -287,15 +427,21 @@ impl Conversation {
         Some(index)
     }
 
+    fn subagent_route(&mut self, parent: &SessionId, id: &MessageId) -> &mut SubagentMessageRoute {
+        self.subagent_message_route
+            .entry((parent.clone(), id.clone()))
+            .or_insert_with(|| SubagentMessageRoute::new(self.messages.len()))
+    }
+
     fn receive_subagent_message(&mut self, notification: SessionNotification) -> Option<usize> {
         let SessionUpdate::SessionMessage(msg) = notification.update else {
             return None;
         };
-        let route_key = (notification.session_id, msg.message_id.clone());
-        let participants = self.subagent_message_route.entry(route_key.clone()).or_default();
-        msg.sender_session_id.update_to(&mut participants.sender);
-        msg.recipient_session_id.update_to(&mut participants.recipient);
-        let subagent_session_id = participants.route(&route_key.0)?.clone();
+        let route = self.subagent_route(&notification.session_id, &msg.message_id);
+        msg.sender_session_id.update_to(&mut route.sender);
+        msg.recipient_session_id.update_to(&mut route.recipient);
+        let subagent_session_id = route.route(&notification.session_id)?.clone();
+        let pending = std::mem::take(&mut route.pending);
         let index = self.ensure_subagent_message(subagent_session_id)?;
         let subagent = self.messages[index].subagent.as_mut()?;
         match msg.content {
@@ -317,10 +463,8 @@ impl Conversation {
             },
             MaybeUndefined::Undefined => {},
         }
-        if let Some(pending) = self.pending_subagent_chunks.remove(&route_key) {
-            for text in pending {
-                subagent.append_chunk(&msg.message_id, &text);
-            }
+        for text in pending {
+            subagent.append_chunk(&msg.message_id, &text);
         }
         Some(index)
     }
@@ -336,14 +480,9 @@ impl Conversation {
         if text.is_empty() {
             return None;
         }
-        let route_key = (notification.session_id, chunk.message_id.clone());
-        let Some(subagent_session_id) = self
-            .subagent_message_route
-            .get(&route_key)
-            .and_then(|participants| participants.route(&route_key.0))
-            .cloned()
-        else {
-            self.pending_subagent_chunks.entry(route_key).or_default().push(text);
+        let route = self.subagent_route(&notification.session_id, &chunk.message_id);
+        let Some(subagent_session_id) = route.route(&notification.session_id).cloned() else {
+            route.pending.push(text);
             return None;
         };
         let index = self.ensure_subagent_message(subagent_session_id)?;
@@ -460,6 +599,7 @@ impl Conversation {
 
     pub fn end_segment(&mut self) {
         self.stream = None;
+        self.echo_block = None;
     }
 
     pub fn finish(&mut self, error: Option<String>) {
@@ -469,7 +609,7 @@ impl Conversation {
                 tool.finish();
             }
         }
-        self.busy = false;
+        self.local_prompt = None;
         self.error = error;
     }
 
@@ -501,6 +641,13 @@ impl Conversation {
                 title
             })
             .unwrap_or_else(|| text::new_conversation().into())
+    }
+}
+
+fn user_chunk(notification: &SessionNotification) -> Option<&ContentChunk> {
+    match &notification.update {
+        SessionUpdate::UserMessageChunk(chunk) => Some(chunk),
+        _ => None,
     }
 }
 

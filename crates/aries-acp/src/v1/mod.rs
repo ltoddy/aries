@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod cancel;
+mod cursors;
 pub mod ext;
 pub mod initialize;
 pub mod logout;
@@ -20,6 +21,7 @@ use tracing::error;
 
 use self::auth::{auth_status, authenticate};
 use self::cancel::{cancel, cancel_request};
+use self::cursors::Cursors;
 use self::initialize::initialize;
 use self::logout::logout;
 use self::prompt::prompt;
@@ -42,10 +44,18 @@ pub async fn run(
             .map_err(|e| agent_client_protocol::Error::internal_error().data(e.to_string()))?,
     ));
 
+    let cursors = Arc::new(Cursors::new());
+
     Agent
         .v1()
         .name("aries")
-        .on_receive_request(initialize, on_receive_request!())
+        .on_receive_request(
+            {
+                let cursors = cursors.clone();
+                async move |req, responder, cx| initialize(req, responder, cx, &cursors).await
+            },
+            on_receive_request!(),
+        )
         .on_receive_request(authenticate, on_receive_request!())
         .on_receive_request(auth_status, on_receive_request!())
         .on_receive_request(logout, on_receive_request!())
@@ -63,7 +73,10 @@ pub async fn run(
         .on_receive_request(
             {
                 let registry = registry.clone();
-                async move |req, responder, cx| load_session(req, responder, cx, &registry).await
+                let cursors = cursors.clone();
+                async move |req, responder, cx| {
+                    load_session(req, responder, cx, &registry, &cursors).await
+                }
             },
             on_receive_request!(),
         )
@@ -84,7 +97,10 @@ pub async fn run(
         .on_receive_request(
             {
                 let registry = registry.clone();
-                async move |req, responder, cx| rewind_session(req, responder, cx, &registry).await
+                let cursors = cursors.clone();
+                async move |req, responder, cx| {
+                    rewind_session(req, responder, cx, &registry, &cursors).await
+                }
             },
             on_receive_request!(),
         )
@@ -173,8 +189,11 @@ pub async fn run(
                     let session_id = req.session_id.to_string();
                     let connection = cx.clone();
                     let registry = registry.clone();
+                    let cursors = cursors.clone();
                     cx.spawn(async move {
-                        if let Err(error) = prompt(req, responder, connection, &registry).await {
+                        if let Err(error) =
+                            prompt(req, responder, connection, &registry, &cursors).await
+                        {
                             error!(%session_id, error = ?error, "Failed to handle prompt request");
                         }
                         Ok(())

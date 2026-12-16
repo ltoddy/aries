@@ -20,7 +20,10 @@ impl SessionView {
             (self.execution.is_disconnected(), ExecutionState::Disconnected),
             (self.execution.is_stopping(), ExecutionState::Stopping),
             (self.deletion.is_busy(), ExecutionState::Deleting),
-            (self.management.is_pending(), ExecutionState::updating()),
+            (
+                self.management.is_pending() || self.execution.is_rewinding(),
+                ExecutionState::updating(),
+            ),
             (self.execution.permission().is_some(), ExecutionState::Permission),
             (self.sidebar.list().is_connecting(), ExecutionState::Connecting),
             (self.execution.is_choosing_directory(), ExecutionState::ChoosingProject),

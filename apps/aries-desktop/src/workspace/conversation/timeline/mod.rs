@@ -97,14 +97,18 @@ impl Timeline {
     pub fn cache_message_images(&mut self, index: usize, conversation: &Conversation) {
         self.images.cache_message_images(index, &conversation.messages()[index]);
     }
-    pub fn rebuild_images(&mut self) {
-        self.images.rebuild_images();
-    }
     pub fn cache_tool_diffs(&mut self, index: usize, conversation: &Conversation, cx: &mut App) {
         self.tool_diffs.cache_tool_diffs(index, conversation, cx);
     }
-    pub fn rebuild_tool_diffs(&mut self, conversation: &Conversation, cx: &mut App) {
+    pub fn show_history(&mut self, conversation: &Conversation, cx: &mut App) {
         self.tool_diffs.rebuild_tool_diffs(conversation, cx);
+        for message in conversation.messages() {
+            if let Some(subagent) = message.subagent() {
+                self.sync_subagent(subagent);
+            }
+        }
+        self.list.reset_with_uniform_height(conversation.messages().len(), px(96.));
+        self.list.scroll_to_end();
     }
     pub fn expand_new_user_message(&mut self, index: usize) {
         let previous = self.auto_expanded_user_message.replace(index);

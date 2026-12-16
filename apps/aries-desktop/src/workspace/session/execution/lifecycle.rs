@@ -18,6 +18,7 @@ impl Execution {
         self.session_id = None;
         self.queued_session_load = None;
         self.pending_updates.clear();
+        self.pending_rewind = None;
         self.session_directory_selected = false;
         self.loading_session = None;
         self.creating_session = false;
@@ -144,17 +145,7 @@ impl Execution {
                 self.session_id = Some(session.session_id);
                 self.tokens = tokens;
                 ui.composer.restore_draft(draft, window, cx);
-                ui.timeline.rebuild_images();
-                ui.timeline.rebuild_tool_diffs(&self.conversation, cx);
-                for message in self.conversation.messages() {
-                    if let Some(subagent) = message.subagent() {
-                        ui.timeline.sync_subagent(subagent);
-                    }
-                }
-                ui.timeline
-                    .list()
-                    .reset_with_uniform_height(self.conversation.messages().len(), px(96.));
-                ui.timeline.list().scroll_to_end();
+                ui.timeline.show_history(&self.conversation, cx);
             },
             Err(error) => {
                 self.conversation.finish(Some(text::load_error(crate::error::details(&error))));

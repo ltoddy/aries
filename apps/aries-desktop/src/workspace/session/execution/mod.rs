@@ -2,8 +2,9 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use agent_client_protocol::v1::schema::{
-    ContentBlock, LoadSessionRequest, LoadSessionResponse, PermissionOptionId, PromptCapabilities,
-    SessionId, SessionInfo, SessionNotification, SessionUpdate, StopReason,
+    ContentBlock, CursorId, LoadSessionRequest, LoadSessionResponse, PermissionOptionId,
+    PromptCapabilities, RewindSessionRequest, SessionId, SessionInfo, SessionNotification,
+    SessionUpdate, StopReason,
 };
 use agent_client_protocol::{AcpAgentConfig, Error};
 use gpui_kit::component::WindowExt;
@@ -35,6 +36,7 @@ pub struct Execution {
     bridge: Option<Bridge>,
     receiver: Option<Task<()>>,
     session_id: Option<SessionId>,
+    pending_rewind: Option<CursorId>,
     queued_session_load: Option<SessionInfo>,
     pending_updates: Vec<SessionNotification>,
     drafts: HashMap<SessionId, Draft>,
@@ -173,6 +175,7 @@ impl Execution {
             bridge: None,
             receiver: None,
             session_id: None,
+            pending_rewind: None,
             queued_session_load: None,
             pending_updates: Vec::new(),
             drafts: HashMap::new(),
@@ -227,6 +230,35 @@ impl Execution {
     }
     pub fn is_disconnected(&self) -> bool {
         self.disconnected
+    }
+    pub fn is_rewinding(&self) -> bool {
+        self.pending_rewind.is_some()
+    }
+    pub fn rewind_cursor(&self, index: usize) -> Option<&CursorId> {
+        if self.bridge.is_none() || !self.is_prompt_available(false) || self.conversation.is_busy()
+        {
+            return None;
+        }
+        self.conversation.rewind_cursor(index)
+    }
+    pub fn request_rewind(
+        &mut self,
+        cursor_id: &CursorId,
+        window: &mut Window,
+        cx: &mut Context<SessionView>,
+    ) {
+        let (Some(session_id), Some(bridge)) = (&self.session_id, &self.bridge) else { return };
+        if self.conversation.is_busy() || !self.is_prompt_available(false) {
+            return;
+        }
+        let request = RewindSessionRequest::new(session_id.clone(), cursor_id.clone());
+        if let Err(error) = bridge.send(Command::rewind(request)) {
+            crate::error::report(text::rewind_failed(), &error, window, cx);
+            return;
+        }
+        self.with_prompt_queue(PromptQueue::pause);
+        self.pending_rewind = Some(cursor_id.clone());
+        cx.notify();
     }
     pub fn is_stopping(&self) -> bool {
         self.stopping

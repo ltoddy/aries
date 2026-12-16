@@ -3,8 +3,8 @@ use std::time::Duration;
 use agent_client_protocol::Agent;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
-    ArchiveSessionRequest, ForkSessionRequest, ForkSessionResponse, SessionId,
-    SetSessionTitleRequest, UnarchiveSessionRequest,
+    ArchiveSessionRequest, ForkSessionRequest, ForkSessionResponse, RewindSessionRequest,
+    SessionId, SetSessionTitleRequest, UnarchiveSessionRequest,
 };
 
 use crate::acp::requests::RequestError;
@@ -47,6 +47,17 @@ pub async fn unarchive(
     .map_err(|source| RequestError::timeout(text::restore_timeout(), source))?
     .map(|_| ())
     .map_err(RequestError::from)
+}
+
+pub async fn rewind(
+    connection: &ConnectionTo<Agent>,
+    request: RewindSessionRequest,
+) -> Result<(), RequestError> {
+    tokio::time::timeout(Duration::from_secs(30), connection.send_request(request).block_task())
+        .await
+        .map_err(|source| RequestError::timeout(text::rewind_timeout(), source))?
+        .map(|_| ())
+        .map_err(RequestError::from)
 }
 
 pub async fn fork(

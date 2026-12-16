@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use agent_client_protocol::v1::schema::{MessageId, SessionId, StateUpdate, SubagentUpdate};
 
 use crate::i18n::conversation as text;
@@ -62,6 +64,10 @@ impl SubagentState {
         } else {
             self.messages.push(SubagentMessage { message_id, text });
         }
+    }
+
+    pub fn remove_messages(&mut self, ids: &HashSet<MessageId>) {
+        self.messages.retain(|message| !ids.contains(&message.message_id));
     }
 
     pub fn append_chunk(&mut self, message_id: &MessageId, text: &str) {

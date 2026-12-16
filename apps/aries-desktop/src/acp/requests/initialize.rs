@@ -7,7 +7,7 @@ use agent_client_protocol::v1::schema::{
     AgentCapabilities, BooleanConfigOptionCapabilities, ClientCapabilities,
     ClientSessionCapabilities, CompactionCapabilities, FileSystemCapabilities, Implementation,
     InitializeRequest, NoticeCapabilities, PlanCapabilities, SessionConfigOptionsCapabilities,
-    SubagentCapabilities,
+    SessionCursorsCapabilities, SessionRewindCapabilities, SubagentCapabilities,
 };
 
 use crate::acp::requests::RequestError;
@@ -27,6 +27,8 @@ pub async fn request(connection: &ConnectionTo<Agent>) -> Result<AgentCapabiliti
                             .terminal(true)
                             .session(
                                 ClientSessionCapabilities::new()
+                                    .cursors(SessionCursorsCapabilities::new())
+                                    .rewind(SessionRewindCapabilities::new())
                                     .config_options(
                                         SessionConfigOptionsCapabilities::new()
                                             .boolean(BooleanConfigOptionCapabilities::new()),

@@ -40,6 +40,22 @@ impl Execution {
             Event::SessionTitleSet { .. }
             | Event::SessionArchived { .. }
             | Event::SessionForked { .. } => {},
+            Event::RewindFinished { session_id, cursor_id, result } => {
+                if self.session_id.as_ref() == Some(&session_id)
+                    && self.pending_rewind.as_ref() == Some(&cursor_id)
+                {
+                    self.pending_rewind = None;
+                    match result {
+                        Err(error) => {
+                            crate::error::report(text::rewind_failed(), &error, window, cx)
+                        },
+                        Ok(()) => window.push_notification(
+                            Notification::warning(text::rewind_out_of_sync()),
+                            cx,
+                        ),
+                    }
+                }
+            },
             Event::SessionsDeleted(result) => self.finish_deletion(ui, result, window, cx),
             Event::SessionLoaded { session_id, result } => {
                 self.finish_session_load(ui, &session_id, result, window, cx);
@@ -62,7 +78,7 @@ impl Execution {
                 }
                 self.conversation.end_segment();
                 for notification in std::mem::take(&mut self.pending_updates) {
-                    self.receive_update(ui, notification, cx);
+                    self.receive_update(ui, notification, window, cx);
                 }
                 if let Some(options) = response.config_options {
                     self.conversation.set_config_options(options);
@@ -96,7 +112,7 @@ impl Execution {
                 {
                     self.pending_updates.push(*notification);
                 } else {
-                    self.receive_update(ui, *notification, cx);
+                    self.receive_update(ui, *notification, window, cx);
                 }
             },
             Event::Permission(permission) => {
@@ -159,6 +175,7 @@ impl Execution {
         }
         self.stopping = false;
         self.disconnected = true;
+        self.pending_rewind = None;
         self.load_supported = false;
         self.loading_session = None;
         self.creating_session = false;
@@ -170,9 +187,33 @@ impl Execution {
         &mut self,
         ui: &mut SessionParts<'_>,
         notification: SessionNotification,
-        cx: &mut App,
+        window: &mut Window,
+        cx: &mut Context<SessionView>,
     ) {
         if self.session_id.as_ref() != Some(&notification.session_id) {
+            return;
+        }
+        if let SessionUpdate::SessionRewound(rewound) = &notification.update {
+            let requested = self.pending_rewind.as_ref() == Some(&rewound.cursor_id);
+            if requested {
+                self.pending_rewind = None;
+            }
+            if self.conversation.rewind_to(&rewound.cursor_id) {
+                self.with_prompt_queue(PromptQueue::pause);
+                self.tokens = None;
+                ui.timeline.reset();
+                ui.timeline.show_history(&self.conversation, cx);
+                if requested
+                    && ui.tab_host.as_ref().is_none_or(|host| {
+                        host.upgrade()
+                            .is_some_and(|host| host.read(cx).is_active_session(&cx.weak_entity()))
+                    })
+                {
+                    ui.composer.input().update(cx, |input, cx| input.focus(window, cx));
+                }
+            } else {
+                window.push_notification(Notification::warning(text::rewind_out_of_sync()), cx);
+            }
             return;
         }
         if let SessionUpdate::UsageUpdate(usage) = &notification.update {

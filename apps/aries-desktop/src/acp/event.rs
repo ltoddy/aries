@@ -1,6 +1,6 @@
 use agent_client_protocol::Error;
 use agent_client_protocol::v1::schema::{
-    ForkSessionResponse, LoadSessionResponse, NewSessionResponse, PromptCapabilities,
+    CursorId, ForkSessionResponse, LoadSessionResponse, NewSessionResponse, PromptCapabilities,
     SessionCapabilities, SessionConfigId, SessionConfigOption, SessionId, SessionInfo,
     SessionNotification, StopReason,
 };
@@ -27,6 +27,11 @@ pub enum Event {
     SessionForked {
         session_id: SessionId,
         result: Result<ForkSessionResponse, Error>,
+    },
+    RewindFinished {
+        session_id: SessionId,
+        cursor_id: CursorId,
+        result: Result<(), Error>,
     },
     Sessions(Result<Vec<SessionInfo>, Error>),
     SessionsDeleted(DeletionReport),
@@ -80,6 +85,14 @@ impl Event {
         result: Result<(), Error>,
     ) -> Self {
         Self::SessionArchived { session_id, archived, result }
+    }
+
+    pub fn rewind_finished(
+        session_id: SessionId,
+        cursor_id: CursorId,
+        result: Result<(), Error>,
+    ) -> Self {
+        Self::RewindFinished { session_id, cursor_id, result }
     }
 
     pub fn session_forked(
