@@ -5,7 +5,7 @@ pub mod session_update;
 use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
     self, PromptRequest, PromptResponse, SessionInfoUpdate, SessionNotification, SessionUpdate,
-    StopReason,
+    StopReason, Usage,
 };
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Client, Error};
@@ -45,9 +45,24 @@ pub async fn prompt(
     };
 
     let result = session.prompt(prompt, callback).await;
-    let stop_reason = match result {
-        Ok(PromptOutcome::Completed(_)) => StopReason::EndTurn,
-        Ok(PromptOutcome::Cancelled(_)) => StopReason::Cancelled,
+    let (stop_reason, usage) = match result {
+        Ok(PromptOutcome::Completed(final_res)) => {
+            let usage = final_res.usage();
+            let total_tokens = usage.total_tokens.unwrap_or(0);
+            let input_tokens = usage.input_tokens.unwrap_or(0);
+            let output_tokens = usage.output_tokens.unwrap_or(0);
+            let thought_tokens = usage.reasoning_tokens.unwrap_or(0);
+            let cached_read_tokens = usage.cached_input_tokens.unwrap_or(0);
+            let cached_write_tokens = usage.cache_creation_input_tokens.unwrap_or(0);
+
+            let usage = Usage::new(total_tokens, input_tokens, output_tokens)
+                .thought_tokens(thought_tokens)
+                .cached_read_tokens(cached_read_tokens)
+                .cached_write_tokens(cached_write_tokens);
+
+            (StopReason::EndTurn, Some(usage))
+        },
+        Ok(PromptOutcome::Cancelled(_)) => (StopReason::Cancelled, None),
         Err(err) => return responder.respond_with_internal_error(err.to_string()),
     };
 
@@ -59,5 +74,5 @@ pub async fn prompt(
         SessionUpdate::SessionInfoUpdate(update),
     ));
 
-    responder.respond(PromptResponse::new(stop_reason).usage(None))
+    responder.respond(PromptResponse::new(stop_reason).usage(usage))
 }

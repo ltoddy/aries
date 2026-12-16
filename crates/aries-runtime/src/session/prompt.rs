@@ -43,7 +43,7 @@ impl Session {
             && let Some(input) = text.text.trim().strip_prefix("/")
             && let Some(slash_command) = self.try_execute_slash_command(input).await
         {
-            prompt = Message::user(slash_command);
+            prompt = Message::user(slash_command.trim_start());
         }
 
         let user_input = message_to_simple_text(&prompt);
@@ -105,7 +105,7 @@ impl Session {
             self.compactor.post_compact(completion.usage).await;
         }
 
-        Ok(PromptOutcome::Completed(message_id))
+        Ok(PromptOutcome::Completed(Box::new(final_res)))
     }
 
     async fn summarize_title(&mut self, prompt: impl Into<Message>) {

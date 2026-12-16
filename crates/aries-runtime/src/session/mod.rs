@@ -28,6 +28,7 @@ use aries_init::GlobalContext;
 use aries_persistence::{SessionRepository, SubagentRepository};
 use aries_settings::{ModelConfig, Setting};
 use itertools::Itertools;
+use rig::agent::PromptResponse;
 use rig::completion::{Effort, Message};
 use rig::message::UserContent;
 use rig::tool::rmcp::McpConnection;
@@ -50,7 +51,7 @@ pub use crate::settings::DEFAULT_AGENT_NAME;
 use crate::state::State;
 
 pub enum PromptOutcome {
-    Completed(String),
+    Completed(Box<PromptResponse>),
     Cancelled(String),
 }
 
