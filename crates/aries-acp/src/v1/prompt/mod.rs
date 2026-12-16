@@ -30,7 +30,7 @@ pub async fn prompt(
     let session_id = req.session_id.to_string();
     let prompt = UserMessage::from(req.prompt);
     let callback = async |event: AgentEvent| {
-        SessionUpdates::new(event).into_iter().for_each(|u| {
+        SessionUpdates::from_event(event).into_iter().for_each(|u| {
             let _ = cx.send_notification(SessionNotification::new(session_id.clone(), u));
         });
     };

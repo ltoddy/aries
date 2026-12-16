@@ -1,11 +1,13 @@
+use std::collections::HashMap;
+
 use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
-    AudioContent, BlobResourceContents, CompactionStatus, CompactionUpdate, Content, ContentBlock,
-    ContentChunk, Diff, EmbeddedResource, EmbeddedResourceResource, ImageContent, MessageId, Plan,
-    ResourceLink, SessionId, SessionInfoUpdate, SessionMessage, SessionMessageChunk, SessionUpdate,
-    SubagentUpdate, Terminal, TextContent, TextResourceContents, ToolCall as AcpToolCall,
-    ToolCallContent, ToolCallId, ToolCallLocation, ToolCallStatus, ToolCallUpdate,
-    ToolCallUpdateFields, ToolKind, UsageUpdate,
+    self, AudioContent, BlobResourceContents, CompactionStatus, CompactionUpdate, Content,
+    ContentBlock, ContentChunk, Diff, EmbeddedResource, EmbeddedResourceResource, ImageContent,
+    MessageId, Plan, ResourceLink, SessionId, SessionInfoUpdate, SessionMessage,
+    SessionMessageChunk, SessionUpdate, SubagentUpdate, Terminal, TextContent,
+    TextResourceContents, ToolCallContent, ToolCallId, ToolCallLocation, ToolCallStatus,
+    ToolCallUpdate, ToolCallUpdateFields, ToolKind, UsageUpdate,
 };
 use aries_communicate::AgentEvent;
 use aries_runtime::tools::{
@@ -17,8 +19,8 @@ use base64::engine::general_purpose::STANDARD;
 use rig::agent::{CompletionCall, MultiTurnStreamItem, PromptResponse};
 use rig::completion::Message;
 use rig::message::{
-    AssistantContent, Audio, DocumentContent, DocumentData, DocumentSourceKind, Image, MimeType,
-    ToolCall, ToolFunction, ToolResult, UserContent, Video,
+    AssistantContent, Audio, CallId, DocumentContent, DocumentData, DocumentSourceKind, Image,
+    MimeType, ToolCall, ToolFunction, ToolResult, UserContent, Video,
 };
 use rig::streaming::{Item, StreamEvent};
 
@@ -28,7 +30,9 @@ use crate::v1::prompt::plan::PlanEntry;
 pub struct SessionUpdates(Vec<SessionUpdate>);
 
 impl SessionUpdates {
-    pub fn new(event: AgentEvent) -> Self {
+    pub fn from_event(event: AgentEvent) -> Self {
+        let mut calls = HashMap::<CallId, ToolFunction>::new();
+
         match event {
             AgentEvent::Notification(text) => Self(vec![SessionUpdate::AgentMessageChunk(
                 ContentChunk::new(ContentBlock::Text(TextContent::new(text).annotations(None)))
@@ -36,31 +40,20 @@ impl SessionUpdates {
             )]),
             AgentEvent::StreamItem(stream_item) => match *stream_item {
                 MultiTurnStreamItem::StreamAssistantItem(v) => {
-                    Self(Self::from_stream_assistant_content(v))
+                    Self(Self::from_stream_assistant_content(v, &mut calls))
                 },
                 MultiTurnStreamItem::ToolResult { tool_result } => {
-                    Self(Self::from_tool_result(tool_result))
+                    Self(Self::from_tool_result(tool_result, &mut calls))
                 },
                 MultiTurnStreamItem::CompletionCall(call) => Self(Self::from_completion_call(call)),
                 MultiTurnStreamItem::FinalResponse(res) => Self(Self::from_prompt_response(res)),
                 MultiTurnStreamItem::ToolExecutionCommitted { tool_call } => {
-                    let fields = ToolCallUpdateFields::new()
-                        .kind(None)
-                        .status(ToolCallStatus::Completed)
-                        .title(None)
-                        .name(None)
-                        .content(None)
-                        .locations(None)
-                        .raw_input(None)
-                        .raw_output(None);
-                    Self(vec![SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
-                        tool_call.id.to_string(),
-                        fields,
-                    ))]) // TODO 需要考虑工具调用失败的情况
+                    // TODO 需要考虑工具调用失败的情况
+                    Self(vec![Self::from_tool_call(tool_call, &mut calls)])
                 },
                 MultiTurnStreamItem::ModelTurnRetried { turn: _ } => Default::default(),
                 MultiTurnStreamItem::ToolCall { tool_call } => {
-                    Self(vec![Self::from_tool_call(tool_call)])
+                    Self(vec![Self::from_tool_call(tool_call, &mut calls)])
                 },
                 _ => Default::default(),
             },
@@ -81,28 +74,44 @@ impl SessionUpdates {
     }
 
     pub fn from_history(messages: Vec<Message>) -> Self {
-        let updates = messages.into_iter().flat_map(Self::from_message).collect();
+        let mut calls = HashMap::<CallId, ToolFunction>::new();
+
+        let updates = messages
+            .into_iter()
+            .flat_map(|message| Self::from_message(message, &mut calls))
+            .collect();
         Self(updates)
     }
 
-    fn from_message(message: Message) -> Vec<SessionUpdate> {
+    fn from_message(
+        message: Message,
+        calls: &mut HashMap<CallId, ToolFunction>,
+    ) -> Vec<SessionUpdate> {
         match message {
             Message::System { content: _ } => vec![],
-            Message::User { content } => {
-                content.into_iter().flat_map(Self::from_user_content).collect()
-            },
-            Message::Assistant(message) => {
-                message.content.into_iter().flat_map(Self::from_assistant_content).collect()
-            },
+            Message::User { content } => content
+                .into_iter()
+                .flat_map(|message| Self::from_user_content(message, calls))
+                .collect(),
+            Message::Assistant(message) => message
+                .content
+                .into_iter()
+                .flat_map(|message| Self::from_assistant_content(message, calls))
+                .collect(),
         }
     }
 
-    fn from_user_content(content: UserContent) -> Vec<SessionUpdate> {
+    fn from_user_content(
+        content: UserContent,
+        calls: &mut HashMap<CallId, ToolFunction>,
+    ) -> Vec<SessionUpdate> {
         let block = match content {
             UserContent::Text(text) => {
                 ContentBlock::Text(TextContent::new(text.text).annotations(None))
             },
-            UserContent::ToolResult(tool_result) => return Self::from_tool_result(tool_result),
+            UserContent::ToolResult(tool_result) => {
+                return Self::from_tool_result(tool_result, calls);
+            },
             UserContent::Image(image) => Self::from_image(image),
             UserContent::Audio(audio) => Self::from_audio(audio),
             UserContent::Video(video) => Self::from_video(video),
@@ -111,7 +120,10 @@ impl SessionUpdates {
         vec![SessionUpdate::UserMessageChunk(ContentChunk::new(block).message_id(None))]
     }
 
-    fn from_assistant_content(content: AssistantContent) -> Vec<SessionUpdate> {
+    fn from_assistant_content(
+        content: AssistantContent,
+        calls: &mut HashMap<CallId, ToolFunction>,
+    ) -> Vec<SessionUpdate> {
         match content {
             AssistantContent::Text(text) => vec![SessionUpdate::AgentMessageChunk(
                 ContentChunk::new(ContentBlock::Text(
@@ -119,7 +131,7 @@ impl SessionUpdates {
                 ))
                 .message_id(None),
             )],
-            AssistantContent::ToolCall(tool_call) => vec![Self::from_tool_call(tool_call)],
+            AssistantContent::ToolCall(tool_call) => vec![Self::from_tool_call(tool_call, calls)],
             AssistantContent::Reasoning(reasoning) => vec![SessionUpdate::AgentThoughtChunk(
                 ContentChunk::new(ContentBlock::Text(
                     TextContent::new(reasoning.text).annotations(None),
@@ -137,7 +149,10 @@ impl SessionUpdates {
         }
     }
 
-    fn from_stream_assistant_content(content: Item<StreamEvent>) -> Vec<SessionUpdate> {
+    fn from_stream_assistant_content(
+        content: Item<StreamEvent>,
+        calls: &mut HashMap<CallId, ToolFunction>,
+    ) -> Vec<SessionUpdate> {
         match content {
             Item::Event(event) => match event {
                 StreamEvent::Start { part: _, kind: _, name: _ } => {},
@@ -161,7 +176,7 @@ impl SessionUpdates {
                 StreamEvent::End { part: _, content } => match content {
                     AssistantContent::Text(_text) => {},
                     AssistantContent::ToolCall(tool_call) => {
-                        return vec![Self::from_tool_call(tool_call)];
+                        return vec![Self::from_tool_call(tool_call, calls)];
                     },
                     AssistantContent::Reasoning(_reasoning) => {},
                     AssistantContent::Image(_image) => {},
@@ -180,7 +195,21 @@ impl SessionUpdates {
         vec![SessionUpdate::UsageUpdate(UsageUpdate::new(total_tokens, 0).cost(None))]
     }
 
-    fn from_tool_result(tool_result: ToolResult) -> Vec<SessionUpdate> {
+    fn from_tool_result(
+        tool_result: ToolResult,
+        calls: &mut HashMap<CallId, ToolFunction>,
+    ) -> Vec<SessionUpdate> {
+        let (name, title, content, locations, arguments) = match calls.remove(&tool_result.call) {
+            Some(function) => {
+                let name = function.name.to_string();
+                let (title, content) = parse_tool_call(&function);
+                let locations = locations(&function);
+                let arguments = serde_json::Value::Object(function.arguments);
+                (Some(name), Some(title), Some(content), Some(locations), Some(arguments))
+            },
+            None => (None, None, None, None, None),
+        };
+
         let raw_output = tool_result.content.first().and_then(|content| content.as_json()).cloned();
 
         if tool_result.name.as_str() == update_plan::NAME
@@ -190,14 +219,16 @@ impl SessionUpdates {
             return vec![Self::from_plan_entries(plan.items)];
         }
 
+        let kind = tool_kind(tool_result.name.as_str());
+
         let fields = ToolCallUpdateFields::new()
-            .kind(None)
+            .kind(kind)
             .status(ToolCallStatus::Completed)
-            .title(None)
-            .name(None)
-            .content(None)
-            .locations(None)
-            .raw_input(None)
+            .title(title)
+            .name(name)
+            .content(content)
+            .locations(locations)
+            .raw_input(arguments)
             .raw_output(raw_output);
 
         vec![SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
@@ -351,14 +382,21 @@ impl SessionUpdates {
         updates
     }
 
-    fn from_tool_call(tool_call: ToolCall) -> SessionUpdate {
-        let (title, content) = parse_tool_call(&tool_call.function);
-        let locations = locations(&tool_call.function);
-        let ToolFunction { name, arguments, invalid_arguments: _ } = tool_call.function;
+    fn from_tool_call(
+        tool_call: ToolCall,
+        calls: &mut HashMap<CallId, ToolFunction>,
+    ) -> SessionUpdate {
+        let ToolCall { id, function, native: _ } = tool_call;
+        calls.insert(id.clone(), function.clone());
+
+        let (title, content) = parse_tool_call(&function);
+        let locations = locations(&function);
+        let ToolFunction { name, arguments, invalid_arguments: _ } = function;
         let arguments = serde_json::Value::Object(arguments);
         let kind = tool_kind(name.as_str());
+        let tool_call_id = id.to_string();
 
-        let tc = AcpToolCall::new(ToolCallId::new(tool_call.id.to_string()), title)
+        let tc = schema::ToolCall::new(ToolCallId::new(tool_call_id), title)
             .name(name.as_str().to_owned())
             .kind(kind)
             .status(ToolCallStatus::InProgress)
