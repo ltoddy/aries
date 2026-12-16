@@ -81,7 +81,13 @@ pub async fn run(
             },
             on_receive_request!(),
         )
-        .on_receive_request(rewind_session, on_receive_request!())
+        .on_receive_request(
+            {
+                let registry = registry.clone();
+                async move |req, responder, cx| rewind_session(req, responder, cx, &registry).await
+            },
+            on_receive_request!(),
+        )
         .on_receive_request(
             {
                 let registry = registry.clone();

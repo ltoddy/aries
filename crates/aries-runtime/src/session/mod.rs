@@ -10,6 +10,7 @@ mod hook;
 mod new_session;
 mod prompt;
 mod resume_session;
+mod rewind_session;
 mod session_status;
 mod set_session_config_option;
 mod set_session_mode;

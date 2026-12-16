@@ -3,10 +3,11 @@ use agent_client_protocol::v1::schema::{
     AgentAuthCapabilities, AgentCapabilities, AuthMethod, AuthMethodTerminal,
     AuthStatusCapabilities, Implementation, InitializeRequest, InitializeResponse,
     LogoutCapabilities, McpCapabilities, PromptCapabilities, ProvidersCapabilities,
-    SessionAdditionalDirectoriesCapabilities, SessionArchiveCapabilities, SessionCapabilities,
-    SessionCloseCapabilities, SessionDeleteCapabilities, SessionForkCapabilities,
-    SessionListCapabilities, SessionOptionsCapabilities, SessionResumeCapabilities,
-    SessionStatusCapabilities, SessionSystemPromptCapabilities, SessionTitleCapabilities,
+    QuotaCapabilities, SessionAdditionalDirectoriesCapabilities, SessionArchiveCapabilities,
+    SessionCapabilities, SessionCloseCapabilities, SessionDeleteCapabilities,
+    SessionForkCapabilities, SessionListCapabilities, SessionOptionsCapabilities,
+    SessionResumeCapabilities, SessionStatusCapabilities, SessionSystemPromptCapabilities,
+    SessionTitleCapabilities,
 };
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Client, Error};
@@ -44,7 +45,8 @@ pub async fn initialize(
                 .status(AuthStatusCapabilities::new())
                 .logout(LogoutCapabilities::new()),
         )
-        .providers(ProvidersCapabilities::new());
+        .providers(ProvidersCapabilities::new())
+        .quota(QuotaCapabilities::new());
     let auth_methods = vec![AuthMethod::Terminal(
         AuthMethodTerminal::new("aries", "Set up Aries")
             .description("Configure your model provider and API key in a terminal")

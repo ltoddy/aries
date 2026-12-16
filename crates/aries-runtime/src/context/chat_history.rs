@@ -30,6 +30,13 @@ impl ChatHistory {
         }
     }
 
+    pub async fn overwrite(&self, messages: &[Message]) -> io::Result<()> {
+        tokio_jsonl::write_all(&self.file_path, messages).await.map_err(|err| match err {
+            tokio_jsonl::Error::Io(err) => err,
+            err => io::Error::other(err),
+        })
+    }
+
     pub async fn messages(&self) -> io::Result<Vec<Message>> {
         match tokio_jsonl::read_all(&self.file_path).await {
             Ok(messages) => Ok(messages),

@@ -141,6 +141,10 @@ impl SessionHandle {
         self.inner.session.lock().await.session_status()
     }
 
+    pub async fn rewind_session(&self, cursor_id: impl AsRef<str>) -> Result<(), SessionError> {
+        self.inner.session.lock().await.rewind_session(cursor_id).await
+    }
+
     pub async fn set_session_mode(&self, mode: impl AsRef<str>) -> Result<(), SessionError> {
         let mut session =
             self.inner.session.try_lock().map_err(|_| SessionError::busy(self.id()))?;
