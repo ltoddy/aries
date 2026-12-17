@@ -12,7 +12,7 @@ categories.workspace = true
 [dependencies]
 agent-client-protocol = { workspace = true, features = ["process", "unstable"] }
 alacritty_terminal = { version = "0.26", default-features = false }
-aries-apis = { path = "../../crates/aries-apis" }
+aries-apis.workspace = true
 aries-extension.workspace = true
 aries-init.workspace = true
 aries-ipc = { path = "../../crates/aries-ipc" }

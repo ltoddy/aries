@@ -20,4 +20,6 @@ aries 提供以下子命令：
 
 在终端直接运行 `aries`，未配置模型时会自动进入配置向导。后续通过 `aries model add` / `aries model rm` 增删模型，
 `aries model default` 切换默认模型，
-`aries model list` 查看所有模型。
+`aries model list` 查看已配置的模型。
+
+首次配置和 `aries model add` 都会使用输入的服务地址和 API Key 获取模型列表。用方向键选择模型，按回车确认；如果所需模型不在列表中，或服务商未返回列表，也可以手动输入模型名。
