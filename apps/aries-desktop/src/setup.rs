@@ -64,7 +64,7 @@ struct SetupView {
     runtime: Handle,
     on_saved: Option<OnSaved>,
     nickname: Entity<InputState>,
-    model_form: ModelForm,
+    model_form: Entity<ModelForm>,
     saving: bool,
     error: Option<SharedString>,
     _submit: Vec<Subscription>,
@@ -73,9 +73,9 @@ struct SetupView {
 impl SetupView {
     fn new(setup: Setup, on_saved: OnSaved, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let nickname = cx.new(|cx| InputState::new(window, cx).default_value(setup.nickname));
-        let model_form = ModelForm::new(None, window, cx);
+        let model_form = cx.new(|cx| ModelForm::new(None, setup.runtime.clone(), window, cx));
         let submit = std::iter::once(&nickname)
-            .chain(model_form.inputs())
+            .chain(model_form.read(cx).inputs().iter())
             .map(|input| {
                 cx.subscribe_in(input, window, |_, _, event, window, cx| {
                     if matches!(event, InputEvent::PressEnter { .. }) {
@@ -117,7 +117,7 @@ impl SetupView {
         if nickname.is_empty() {
             return Err(text::nickname_required());
         }
-        let config = self.model_form.draft(cx).map_err(|message| message())?;
+        let config = self.model_form.read(cx).draft(cx).map_err(|message| message())?;
         let mut setting = Setting::new(Some(nickname.to_owned()));
         setting.add_model(config);
         Ok(setting)
@@ -172,11 +172,14 @@ impl Render for SetupView {
             div().flex().flex_col().gap_1().child(div().text_sm().child(text::nickname())).child(
                 Input::new(&self.nickname).aria_label(text::nickname()).disabled(self.saving),
             );
-        let model_form = self.model_form.render(
+        let model_form = self.model_form.read(cx).render(
             self.saving,
             cx,
             cx.listener(|view, ix, window, cx| {
-                view.model_form.set_provider(*ix, window, cx);
+                if view.saving {
+                    return;
+                }
+                view.model_form.update(cx, |form, cx| form.set_provider(*ix, window, cx));
                 view.error = None;
                 cx.notify();
             }),
