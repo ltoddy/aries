@@ -132,8 +132,10 @@ impl State {
         self.inner.write().turns = turns;
     }
 
-    pub fn set_model(&self, model: Model<OpenAiWire>) {
-        self.inner.write().model = model;
+    pub fn set_model(&self, model: Model<OpenAiWire>, context_window: u64) {
+        let mut inner = self.inner.write();
+        inner.model = model;
+        inner.context_window = context_window;
     }
 
     pub fn set_cwd(&self, cwd: impl Into<PathBuf>) {

@@ -261,6 +261,7 @@ impl FileConfirmation {
 
 pub struct WorkspaceView {
     cwd: PathBuf,
+    home_dir: PathBuf,
     backups_dir: PathBuf,
     window: AnyWindowHandle,
     sidebar_pane: Pane,
@@ -375,6 +376,7 @@ impl WorkspaceView {
         });
         Self {
             cwd,
+            home_dir: context.home_dir().to_owned(),
             backups_dir,
             window: window.window_handle(),
             sidebar_pane: Pane::sessions(),

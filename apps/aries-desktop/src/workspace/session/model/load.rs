@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use agent_client_protocol::v1::schema::{
-    SessionId, SessionInfo, SessionNotification, SessionUpdate,
+    SessionId, SessionInfo, SessionNotification, SessionUpdate, UsageUpdate,
 };
 
 use crate::workspace::conversation::model::Conversation;
@@ -10,14 +10,14 @@ use crate::workspace::conversation::model::Conversation;
 pub struct SessionLoad {
     session: SessionInfo,
     conversation: Conversation,
-    tokens: Option<u64>,
+    context_usage: Option<UsageUpdate>,
 }
 
 impl SessionLoad {
     pub fn new(session: SessionInfo) -> Self {
         let mut conversation = Conversation::default();
         conversation.set_title(session.title.clone());
-        Self { session, conversation, tokens: None }
+        Self { session, conversation, context_usage: None }
     }
 
     pub fn set_title(&mut self, title: String) {
@@ -37,14 +37,15 @@ impl SessionLoad {
         if notification.session_id != self.session.session_id {
             return;
         }
-        if let SessionUpdate::UsageUpdate(usage) = &notification.update {
-            self.tokens = Some(usage.used);
+        if let SessionUpdate::UsageUpdate(usage) = notification.update {
+            self.context_usage = Some(usage);
+        } else {
+            let _ = self.conversation.receive(notification);
         }
-        let _ = self.conversation.receive(notification);
     }
 
-    pub fn into_parts(mut self) -> (SessionInfo, Conversation, Option<u64>) {
+    pub fn into_parts(mut self) -> (SessionInfo, Conversation, Option<UsageUpdate>) {
         self.conversation.format_history_user_messages();
-        (self.session, self.conversation, self.tokens)
+        (self.session, self.conversation, self.context_usage)
     }
 }

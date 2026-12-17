@@ -108,6 +108,12 @@ impl Execution {
             },
             Event::Finished(result) => {
                 self.dismiss_permissions();
+                let result = result.map(|response| {
+                    if let Some(usage) = response.usage {
+                        self.conversation.record_turn_usage(usage);
+                    }
+                    response.stop_reason
+                });
                 let automatic = matches!(&result, Ok(StopReason::EndTurn)) && !self.stopping;
                 if automatic || (result.is_err() && !self.stopping) {
                     self.pet_completion += 1;
@@ -175,9 +181,10 @@ impl Execution {
         if self.session_id.as_ref() != Some(&notification.session_id) {
             return;
         }
-        if let SessionUpdate::UsageUpdate(usage) = &notification.update {
-            self.tokens = Some(usage.used);
+        if let SessionUpdate::UsageUpdate(usage) = notification.update {
+            self.context_usage = Some(usage);
             self.pet_usage = self.pet_usage.wrapping_add(1);
+            return;
         }
         if matches!(&notification.update, SessionUpdate::AvailableCommandsUpdate(_)) {
             ui.composer.reset_menu();

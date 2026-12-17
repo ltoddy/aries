@@ -30,7 +30,7 @@ use crate::v1::prompt::plan::PlanEntry;
 pub struct SessionUpdates(Vec<SessionUpdate>);
 
 impl SessionUpdates {
-    pub fn from_event(event: AgentEvent) -> Self {
+    pub fn from_event(event: AgentEvent, context_window: u64) -> Self {
         let mut calls = HashMap::<CallId, ToolFunction>::new();
 
         match event {
@@ -45,8 +45,12 @@ impl SessionUpdates {
                 MultiTurnStreamItem::ToolResult { tool_result } => {
                     Self(Self::from_tool_result(tool_result, &mut calls))
                 },
-                MultiTurnStreamItem::CompletionCall(call) => Self(Self::from_completion_call(call)),
-                MultiTurnStreamItem::FinalResponse(res) => Self(Self::from_prompt_response(res)),
+                MultiTurnStreamItem::CompletionCall(call) => {
+                    Self(Self::from_completion_call(call, context_window))
+                },
+                MultiTurnStreamItem::FinalResponse(res) => {
+                    Self(Self::from_prompt_response(res, context_window))
+                },
                 MultiTurnStreamItem::ToolExecutionCommitted { tool_call } => {
                     // TODO 需要考虑工具调用失败的情况
                     Self(vec![Self::from_tool_call(tool_call, &mut calls)])
@@ -190,9 +194,9 @@ impl SessionUpdates {
         vec![]
     }
 
-    fn from_completion_call(call: CompletionCall) -> Vec<SessionUpdate> {
+    fn from_completion_call(call: CompletionCall, context_window: u64) -> Vec<SessionUpdate> {
         let total_tokens = call.usage.total_tokens.unwrap_or_default();
-        vec![SessionUpdate::UsageUpdate(UsageUpdate::new(total_tokens, 0).cost(None))]
+        vec![SessionUpdate::UsageUpdate(UsageUpdate::new(total_tokens, context_window).cost(None))]
     }
 
     fn from_tool_result(
@@ -373,13 +377,11 @@ impl SessionUpdates {
         SessionUpdate::Plan(plan)
     }
 
-    fn from_prompt_response(res: PromptResponse) -> Vec<SessionUpdate> {
-        let mut updates = vec![];
-        if let Some(completion) = res.completion_calls.last() {
-            let total_tokens = completion.usage.total_tokens.unwrap_or_default();
-            updates.push(SessionUpdate::UsageUpdate(UsageUpdate::new(total_tokens, 0).cost(None)));
-        }
-        updates
+    fn from_prompt_response(mut res: PromptResponse, context_window: u64) -> Vec<SessionUpdate> {
+        res.completion_calls
+            .pop()
+            .map(|call| Self::from_completion_call(call, context_window))
+            .unwrap_or_default()
     }
 
     fn from_tool_call(
