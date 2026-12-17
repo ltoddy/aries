@@ -43,7 +43,7 @@ impl Session {
         loader.save(&setting).await.map_err(SessionError::setting)?;
 
         self.setting = setting;
-        self.state.set_model(model.clone());
+        self.state.set_model(model.clone(), config.context_window);
         self.agent.set_model(model.clone());
 
         self.config = config;

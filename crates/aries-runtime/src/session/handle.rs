@@ -80,6 +80,10 @@ impl SessionHandle {
         self.inner.state.session_id()
     }
 
+    pub fn context_window(&self) -> u64 {
+        self.inner.state.context_window()
+    }
+
     pub fn current_dir(&self) -> PathBuf {
         self.inner.state.cwd()
     }

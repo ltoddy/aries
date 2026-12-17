@@ -29,12 +29,6 @@ pub async fn prompt(
 
     let session_id = req.session_id.to_string();
     let prompt = UserMessage::from(req.prompt);
-    let callback = async |event: AgentEvent| {
-        SessionUpdates::from_event(event).into_iter().for_each(|u| {
-            let _ = cx.send_notification(SessionNotification::new(session_id.clone(), u));
-        });
-    };
-
     let session = {
         let registry = registry.lock().await;
         let Some(session) = registry.session(&session_id) else {
@@ -42,6 +36,14 @@ pub async fn prompt(
                 .respond_with_error(schema::Error::resource_not_found(Some(session_id)).into());
         };
         session
+    };
+
+    let context_window = session.context_window();
+    let callback = |event: AgentEvent| {
+        for update in SessionUpdates::from_event(event, context_window) {
+            let _ = cx.send_notification(SessionNotification::new(session_id.clone(), update));
+        }
+        std::future::ready(())
     };
 
     let result = session.prompt(prompt, callback).await;

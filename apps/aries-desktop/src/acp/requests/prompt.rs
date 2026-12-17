@@ -46,6 +46,6 @@ pub async fn request(
             },
         }
     };
-    connection.emit(Event::Finished(result.map(|response| response.stop_reason))).await;
+    connection.emit(Event::Finished(result)).await;
     Ok(ControlFlow::Continue(()))
 }

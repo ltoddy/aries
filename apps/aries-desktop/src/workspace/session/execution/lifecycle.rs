@@ -22,7 +22,7 @@ impl Execution {
         self.loading_session = None;
         self.creating_session = false;
         self.stopping = false;
-        self.tokens = None;
+        self.context_usage = None;
         ui.configuration.reset();
         ui.timeline.list().reset(0);
         ui.timeline.list().set_follow_mode(FollowMode::Tail);
@@ -129,7 +129,7 @@ impl Execution {
         self.dismiss_permissions();
         match result {
             Ok(response) => {
-                let (session, mut conversation, tokens) = loading.into_parts();
+                let (session, mut conversation, context_usage) = loading.into_parts();
                 conversation.finish(None);
                 if let Some(options) = response.config_options {
                     conversation.set_config_options(options);
@@ -142,7 +142,7 @@ impl Execution {
                 ui.git_panel.set_directory(self.cwd.clone());
                 ui.git_panel.watch_info(cx);
                 self.session_id = Some(session.session_id);
-                self.tokens = tokens;
+                self.context_usage = context_usage;
                 ui.composer.restore_draft(draft, window, cx);
                 ui.timeline.rebuild_images();
                 ui.timeline.rebuild_tool_diffs(&self.conversation, cx);

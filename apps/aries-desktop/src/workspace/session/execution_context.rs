@@ -1,15 +1,17 @@
+use agent_client_protocol::v1::schema::UsageUpdate;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectableText;
-use gpui_kit::base::motion::{self, Transition};
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::progress::ProgressCircle;
 use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::i18n::session as text;
+use crate::workspace::SessionView;
 use crate::workspace::settings::palette::Palette;
-use crate::workspace::{SessionView, number};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExecutionState {
@@ -192,79 +194,62 @@ pub fn render_execution_context(
                     ),
             )
         })
-        .when_some(owner.execution().tokens(), |row, tokens| {
-            row.child(TokenUsage {
-                id: ElementId::NamedChild(
-                    ElementId::from(("usage", cx.entity_id())).into(),
-                    match owner.execution().session_id() {
-                        Some(id) => format!("session:{id}").into(),
-                        None => "no-session".into(),
-                    },
-                ),
-                tokens,
-            })
+        .when_some(owner.execution().context_usage(), |row, usage| {
+            let id = ElementId::NamedChild(
+                ElementId::from(("usage", cx.entity_id())).into(),
+                match owner.execution().session_id() {
+                    Some(id) => format!("session:{id}").into(),
+                    None => "no-session".into(),
+                },
+            );
+            row.child(TokenUsage::new(id, usage))
         })
 }
 
 #[derive(IntoElement)]
 struct TokenUsage {
     id: ElementId,
-    tokens: u64,
+    used: u64,
+    size: u64,
+}
+
+impl TokenUsage {
+    fn new(id: ElementId, usage: &UsageUpdate) -> Self {
+        Self { id, used: usage.used, size: usage.size }
+    }
 }
 
 impl RenderOnce for TokenUsage {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let digits = number::compact(self.tokens);
-        let unit = text::tokens_unit(self.tokens);
-        let duration = cx.theme().motion_tokens().duration_normal;
-        let mut number = div().flex().font_family(cx.theme().mono_font_family.clone());
-        for (ix, digit) in digits.bytes().enumerate() {
-            if !digit.is_ascii_digit() {
-                number = number
-                    .child(div().h_4().line_height(rems(1.)).child(char::from(digit).to_string()));
-                continue;
-            }
-            let place = digits.len() - ix - 1;
-            let position = motion::transition(
-                (self.id.clone(), SharedString::from(format!("digit-{place}"))),
-                f32::from(digit - b'0'),
-                Transition::new(duration),
-                window,
-                cx,
-            );
-            let lower = position.floor();
-            let fraction = position - lower;
-            number = number.child(div().relative().w(rems(0.5)).h_4().overflow_hidden().children(
-                (0..=1).filter_map(|offset| {
-                    let value = lower as u8 + offset;
-                    (value <= 9).then(|| {
-                        div()
-                            .absolute()
-                            .top(rems(f32::from(offset) - fraction))
-                            .left_0()
-                            .w_full()
-                            .h_4()
-                            .line_height(rems(1.))
-                            .text_center()
-                            .child(value.to_string())
-                    })
-                }),
-            ));
-        }
-        div()
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let trigger = div()
             .id(self.id)
-            .flex_shrink_0()
             .ml_auto()
-            .px_2()
-            .py_1()
-            .rounded(cx.theme().radius_full())
-            .bg(cx.theme().muted)
-            .text_color(cx.theme().muted_foreground)
+            .size_6()
+            .flex_shrink_0()
             .flex()
             .items_center()
-            .gap_1()
-            .aria_label(text::token_count(digits, unit))
-            .child(number)
-            .child(unit)
+            .justify_center()
+            .rounded(cx.theme().radius_full())
+            .hover(|style| style.bg(cx.theme().muted));
+        let (trigger, label) = match self.size {
+            0 => {
+                let label = SharedString::from(text::context_tokens_unknown_size(self.used));
+                let trigger = trigger
+                    .role(Role::Image)
+                    .aria_label(label.clone())
+                    .child(Icon::new(IconName::CircleDashed).size_5());
+                (trigger, label)
+            },
+            size => {
+                let percent = self.used as f64 / size as f64 * 100.;
+                let label = SharedString::from(text::context_tokens(self.used, size, percent));
+                let ring = ProgressCircle::new("context-usage-ring")
+                    .large()
+                    .value(percent as f32)
+                    .accessibility_label(label.clone());
+                (trigger.child(ring), label)
+            },
+        };
+        trigger.tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
     }
 }

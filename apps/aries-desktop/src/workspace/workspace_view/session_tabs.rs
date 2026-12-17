@@ -117,7 +117,8 @@ impl WorkspaceView {
         if let Some(view) = self.selected_session_view() {
             view.update(cx, |view, cx| view.new_chat_in_current_directory(window, cx));
         } else {
-            let directory = self.current_directory(cx);
+            let directory =
+                self.selected_file_directory(cx).unwrap_or_else(|| self.home_dir.clone());
             self.sidebar.update(cx, |view, cx| view.new_chat_in_directory(directory, window, cx));
         }
     }

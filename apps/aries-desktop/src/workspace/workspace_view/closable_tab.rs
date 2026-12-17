@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
@@ -82,12 +84,20 @@ impl ClosableTab {
         close: impl FnOnce(Button) -> Button,
         on_close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Stateful<Div> {
-        self.row.child(select(self.select, self.label)).child(close(self.close).on_click(
-            move |event, window, cx| {
-                cx.stop_propagation();
-                on_close(event, window, cx);
-            },
-        ))
+        let on_close = Rc::new(on_close);
+        let close_tab = move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            on_close(event, window, cx);
+        };
+        let close_button = close(self.close).on_click(close_tab.clone());
+        self.row
+            .on_aux_click(move |event, window, cx| {
+                if event.is_middle_click() {
+                    close_tab(event, window, cx);
+                }
+            })
+            .child(select(self.select, self.label))
+            .child(close_button)
     }
 }
 

@@ -141,6 +141,8 @@ messages! {
     token_unit: ("个 token", "tokens"),
     one_token_unit: ("个 token", "token"),
     token_count(count, unit): ("{count} {unit}", "{count} {unit}"),
+    context_tokens(used, size, percent): ("上下文已用 {percent:.1}%（{used} / {size} 个 token）", "Context tokens: {percent:.1}% used ({used} of {size})"),
+    context_tokens_unknown_size(used): ("上下文 token：已用 {used}，容量未知", "Context tokens: {used} used, capacity unknown"),
     today_usage(usage): ("今日用量：{usage}", "Today’s usage: {usage}"),
     open_waiting_session: ("等待授权，打开对应会话", "Awaiting permission. Open session."),
     pet_waiting: ("Aries 宠物：等待输入", "Aries pet: waiting for input"),

@@ -4,7 +4,7 @@ use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
     AvailableCommand, CompactionStatus, CompactionUpdate, ContentBlock, ContentChunk, MessageId,
     PlanEntry, SessionConfigOption, SessionId, SessionNotification, SessionUpdate, ToolCall,
-    ToolCallId,
+    ToolCallId, Usage,
 };
 
 use crate::i18n::conversation as text;
@@ -101,6 +101,7 @@ impl MessageParticipants {
 #[derive(Debug, Default)]
 pub struct Conversation {
     messages: Vec<Message>,
+    latest_usage: Option<(usize, Usage)>,
     busy: bool,
     error: Option<String>,
     session_title: Option<String>,
@@ -117,6 +118,13 @@ pub struct Conversation {
 impl Conversation {
     pub fn messages(&self) -> &[Message] {
         &self.messages
+    }
+    pub fn record_turn_usage(&mut self, usage: Usage) {
+        self.latest_usage = self.messages.len().checked_sub(1).map(|index| (index, usage));
+    }
+    pub fn turn_usage(&self, message_index: usize) -> Option<&Usage> {
+        let (index, usage) = self.latest_usage.as_ref()?;
+        (*index == message_index).then_some(usage)
     }
     pub fn is_busy(&self) -> bool {
         self.busy
@@ -154,6 +162,7 @@ impl Conversation {
         }
         self.end_segment();
         self.messages.push(Message::user(session_id, content));
+        self.latest_usage = None;
         self.busy = true;
         self.error = None;
         true

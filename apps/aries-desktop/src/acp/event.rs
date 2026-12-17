@@ -1,8 +1,8 @@
 use agent_client_protocol::Error;
 use agent_client_protocol::v1::schema::{
     ForkSessionResponse, LoadSessionResponse, NewSessionResponse, PromptCapabilities,
-    SessionCapabilities, SessionConfigId, SessionConfigOption, SessionId, SessionInfo,
-    SessionNotification, StopReason,
+    PromptResponse, SessionCapabilities, SessionConfigId, SessionConfigOption, SessionId,
+    SessionInfo, SessionNotification,
 };
 
 use crate::acp::{DeletionReport, Permission};
@@ -42,7 +42,7 @@ pub enum Event {
     Ready(Box<NewSessionResponse>),
     Update(Box<SessionNotification>),
     Permission(Permission),
-    Finished(Result<StopReason, Error>),
+    Finished(Result<PromptResponse, Error>),
     StopTimedOut,
     Disconnected(String),
 }

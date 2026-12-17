@@ -89,6 +89,7 @@ messages! {
     working: ("正在工作", "Working"),
     work_finished: ("完成工作", "Work finished"),
     work_failures(failures): ("完成工作 · {failures} 个步骤失败", "Work finished · Failed steps: {failures}"),
+    turn_tokens(total, input, output): ("用量：总 token 数：{total} · 输入：{input} · 输出：{output}", "Total tokens: {total} · Input: {input} · Output: {output}"),
     collapse_steps: ("收起工作过程", "Collapse work steps"),
     expand_steps: ("展开工作过程", "Expand work steps"),
     user_message: ("用户消息", "User message"),

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use agent_client_protocol::v1::schema::{
     ContentBlock, LoadSessionRequest, LoadSessionResponse, PermissionOptionId, PromptCapabilities,
-    SessionId, SessionInfo, SessionNotification, SessionUpdate, StopReason,
+    SessionId, SessionInfo, SessionNotification, SessionUpdate, StopReason, UsageUpdate,
 };
 use agent_client_protocol::{AcpAgentConfig, Error};
 use gpui_kit::component::WindowExt;
@@ -47,7 +47,7 @@ pub struct Execution {
     stopping: bool,
     pet_completion: u64,
     pet_usage: u64,
-    tokens: Option<u64>,
+    context_usage: Option<UsageUpdate>,
     choosing_directory: bool,
     session_directory_selected: bool,
     permissions: VecDeque<Permission>,
@@ -185,7 +185,7 @@ impl Execution {
             stopping: false,
             pet_completion: 0,
             pet_usage: 0,
-            tokens: None,
+            context_usage: None,
             choosing_directory: false,
             session_directory_selected: false,
             permissions: VecDeque::new(),
@@ -249,8 +249,8 @@ impl Execution {
     pub fn directory_selected(&self) -> bool {
         self.session_id.is_some() || self.session_directory_selected
     }
-    pub fn tokens(&self) -> Option<u64> {
-        self.tokens
+    pub fn context_usage(&self) -> Option<&UsageUpdate> {
+        self.context_usage.as_ref()
     }
     pub fn permission(&self) -> Option<&Permission> {
         self.permissions.front()
