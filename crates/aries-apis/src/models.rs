@@ -27,7 +27,7 @@ impl OpenAICompatibleClient {
 
 #[derive(Debug, Deserialize)]
 pub struct ListModels {
-    pub object: String,
+    // pub object: String,
     pub data: Vec<Model>,
 }
 

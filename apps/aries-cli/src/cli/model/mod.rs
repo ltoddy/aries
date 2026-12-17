@@ -1,6 +1,7 @@
 pub mod add;
 pub mod default;
 pub mod list;
+mod prompt;
 pub mod rm;
 
 use aries_settings::Setting;
@@ -9,6 +10,7 @@ use clap::Subcommand;
 use self::add::AddModelArgs;
 use self::default::DefaultModelArgs;
 use self::list::ListModelArgs;
+pub use self::prompt::prompt_model;
 use self::rm::RmModelArgs;
 
 #[derive(Subcommand, Debug, Clone)]
