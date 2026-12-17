@@ -1,0 +1,17 @@
+[package]
+name = "aries-apis"
+version = "0.1.0"
+edition = "2024"
+authors.workspace = true
+categories.workspace = true
+description.workspace = true
+keywords.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+
+[dependencies]
+reqwest = { workspace = true, features = ["json"] }
+serde = { workspace = true, features = ["derive"] }
+thiserror.workspace = true
+url.workspace = true

@@ -487,6 +487,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aries-apis"
+version = "0.1.0"
+dependencies = [
+ "reqwest 0.13.5",
+ "serde",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
 name = "aries-cli"
 version = "0.1.0"
 dependencies = [
@@ -534,6 +544,7 @@ version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
  "alacritty_terminal",
+ "aries-apis",
  "aries-extension",
  "aries-init",
  "aries-ipc",
@@ -561,7 +572,6 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "portable-pty",
  "raw-window-handle",
- "reqwest 0.13.5",
  "rustfft",
  "rustix 1.1.6",
  "serde",

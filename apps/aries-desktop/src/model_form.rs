@@ -14,7 +14,6 @@ use tokio::runtime::Handle;
 use tokio::task::JoinSet;
 use url::Url;
 
-use self::discovery::{DiscoveryError, ModelClient};
 use self::suggestions::ModelSuggestions;
 use crate::i18n::settings as text;
 
@@ -133,27 +132,24 @@ impl ModelForm {
         self.lookup_task = cx.spawn_in(window, async move |form, cx| {
             cx.background_executor().timer(Duration::from_millis(500)).await;
             let mut requests = JoinSet::new();
-            requests.spawn_on(
-                async move { ModelClient::new(&endpoint, &key)?.models().await },
-                &runtime,
-            );
+            requests
+                .spawn_on(async move { discovery::fetch_models(endpoint, &key).await }, &runtime);
             let result = requests
                 .join_next()
                 .await
                 .and_then(Result::ok)
-                .unwrap_or(Err(DiscoveryError::RequestFailed));
+                .unwrap_or(Err(text::model_list_unavailable));
             let _ = form.update_in(cx, |form, window, cx| {
-                form.lookup_status = match result {
-                    Ok(models) if models.is_empty() => Some(text::empty_model_list),
+                form.lookup_status = Some(match result {
+                    Ok(models) if models.is_empty() => text::empty_model_list,
                     Ok(models) => {
                         let suggestions = ModelSuggestions::new(models, form.model.clone());
                         form.suggestions =
                             Some(cx.new(|cx| ListState::new(suggestions, window, cx)));
-                        Some(text::model_choice_hint)
+                        text::model_choice_hint
                     },
-                    Err(DiscoveryError::Unauthorized) => Some(text::model_list_unauthorized),
-                    Err(_) => Some(text::model_list_unavailable),
-                };
+                    Err(message) => message,
+                });
                 cx.notify();
             });
         });
