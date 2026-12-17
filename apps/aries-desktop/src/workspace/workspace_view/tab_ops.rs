@@ -127,8 +127,8 @@ impl WorkspaceView {
         let changed_active = active_id != self.active_id();
         if changed_active {
             self.invalidate_file_navigation(cx);
+            self.scroll_active_tab();
         }
-        self.scroll_active_tab();
         self.sync_sidebar_active_session(cx);
         if changed_active {
             self.defer_active_tab_focus(cx);
