@@ -39,20 +39,22 @@ impl PageFocus {
 
 struct ModelDraft {
     original: Option<Arc<ModelConfig>>,
-    form: ModelForm,
+    form: Entity<ModelForm>,
     _submit: Vec<Subscription>,
 }
 
 impl ModelDraft {
     fn new(
         existing: Option<&ModelConfig>,
+        runtime: &Handle,
         window: &mut Window,
         cx: &mut Context<ModelSettings>,
     ) -> Self {
-        let form = ModelForm::new(existing, window, cx);
+        let form = cx.new(|cx| ModelForm::new(existing, runtime.clone(), window, cx));
         let submit = form
+            .read(cx)
             .inputs()
-            .into_iter()
+            .iter()
             .map(|input| {
                 cx.subscribe_in(input, window, |_, _, event, window, cx| {
                     if matches!(event, InputEvent::PressEnter { .. }) {
@@ -221,18 +223,16 @@ impl ModelSettings {
         if key.is_some() && existing.is_none() {
             return;
         }
-        let draft = ModelDraft::new(existing, window, cx);
-        let first = draft.form.inputs()[0].clone();
-        let first_id = first.entity_id();
+        let draft = ModelDraft::new(existing, &self.runtime, window, cx);
+        let form_id = draft.form.entity_id();
         self.draft = Some(draft);
         self.feedback = None;
         cx.on_next_frame(window, move |this, window, cx| {
-            if this
-                .draft
-                .as_ref()
-                .is_some_and(|draft| draft.form.inputs()[0].entity_id() == first_id)
+            if let Some(draft) = &this.draft
+                && draft.form.entity_id() == form_id
             {
-                first.update(cx, |input, cx| input.focus(window, cx));
+                let [endpoint, ..] = draft.form.read(cx).inputs();
+                endpoint.update(cx, |input, cx| input.focus(window, cx));
             }
         });
         cx.notify();
@@ -261,7 +261,7 @@ impl ModelSettings {
         let Some(draft) = &self.draft else {
             return;
         };
-        match draft.form.draft(cx) {
+        match draft.form.read(cx).draft(cx) {
             Ok(config) => {
                 self.persist(ModelChange::save(draft.original.clone(), config), window, cx);
             },
@@ -538,14 +538,15 @@ impl ModelSettings {
             Some(original) => text::edit_model_title(original.unique_key()),
             None => text::add_model().to_owned(),
         };
-        let form = draft.form.render(
+        let form = draft.form.read(cx).render(
             disabled,
             cx,
             cx.listener(|this, ix, window, cx| {
                 if this.progress.is_none()
-                    && let Some(draft) = &mut this.draft
+                    && let Some(draft) = &this.draft
                 {
-                    draft.form.set_provider(*ix, window, cx);
+                    draft.form.update(cx, |form, cx| form.set_provider(*ix, window, cx));
+                    this.feedback = None;
                     cx.notify();
                 }
             }),

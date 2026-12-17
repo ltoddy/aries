@@ -54,6 +54,7 @@ image = { version = "0.25", default-features = false, features = [
 ] }
 jiff.workspace = true
 notify = "9.0"
+reqwest.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 similar.workspace = true
