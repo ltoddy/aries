@@ -131,16 +131,20 @@ impl WorkspaceView {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let tab_width = if self.tab_groups.is_split() { rems(14.) } else { rems(19.) };
+        let gap = rems(0.375);
         let tabs: Vec<_> = group
             .tabs()
             .iter()
             .filter_map(|id| {
                 let tab = self.tab_index(*id).map(|ix| &self.tabs[ix])?;
-                Some(self.render_tab(group, tab, p, cx))
+                Some(self.render_tab(group, tab, tab_width, p, cx))
             })
             .collect();
         let target = group.id();
-        div()
+        let count = tabs.len();
+        let scroll = group.scroll().clone();
+        let strip = div()
             .id(("tab-scroll", target.as_usize()))
             .relative()
             .flex_1()
@@ -148,14 +152,104 @@ impl WorkspaceView {
             .h_full()
             .flex()
             .items_center()
-            .gap_1p5()
+            .gap(gap)
             .overflow_x_scroll()
             .track_scroll(group.scroll())
             .on_drop(cx.listener(move |this, drag: &DragTab, window, cx| {
                 this.move_tab(drag, target, None, window, cx);
             }))
-            .children(tabs)
-            .into_any_element()
+            .children(tabs);
+        if count < 2 {
+            return strip.into_any_element();
+        }
+        canvas(
+            move |bounds, window, cx| {
+                let tab_width = window.pixel_snap(tab_width.to_pixels(window.rem_size()));
+                let gap = window.pixel_snap(gap.to_pixels(window.rem_size()));
+                let content = tab_width * count as f32 + gap * (count - 1) as f32;
+                let gutter = if content > bounds.size.width {
+                    (window.rem_size() * 1.5).min(bounds.size.width / 4.)
+                } else {
+                    Pixels::ZERO
+                };
+                let width = bounds.size.width - gutter * 2.;
+                let height = bounds.size.height;
+                let mut strip = strip.w(width).h(height).into_any_element();
+                strip.prepaint_as_root(
+                    point(bounds.left() + gutter, bounds.top()),
+                    size(width.into(), height.into()),
+                    window,
+                    cx,
+                );
+                let mut parts = vec![strip];
+                let offset = -scroll.offset().x;
+                for (visible, x, delta, id, label, icon) in [
+                    (
+                        offset > Pixels::ZERO,
+                        bounds.left(),
+                        width,
+                        "scroll-tabs-left",
+                        text::scroll_tabs_left(),
+                        IconName::ChevronLeft,
+                    ),
+                    (
+                        offset < scroll.max_offset().x,
+                        bounds.right() - gutter,
+                        -width,
+                        "scroll-tabs-right",
+                        text::scroll_tabs_right(),
+                        IconName::ChevronRight,
+                    ),
+                ] {
+                    if !visible || gutter == Pixels::ZERO {
+                        continue;
+                    }
+                    let scroll = scroll.clone();
+                    let button = Button::new((id, target.as_usize()))
+                        .small()
+                        .ghost()
+                        .w(gutter)
+                        .icon(icon)
+                        .tooltip(label)
+                        .accessibility_label(label)
+                        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        })
+                        .on_click(move |_, window, cx| {
+                            cx.stop_propagation();
+                            let offset = scroll.offset();
+                            let x = (offset.x + delta).clamp(-scroll.max_offset().x, Pixels::ZERO);
+                            scroll.set_offset(point(x, offset.y));
+                            window.refresh();
+                        });
+                    let mut slot = div()
+                        .flex()
+                        .items_center()
+                        .w(gutter)
+                        .h(height)
+                        .child(button)
+                        .into_any_element();
+                    slot.prepaint_as_root(
+                        point(x, bounds.top()),
+                        size(gutter.into(), height.into()),
+                        window,
+                        cx,
+                    );
+                    parts.push(slot);
+                }
+                parts
+            },
+            |_, mut parts, window, cx| {
+                for part in &mut parts {
+                    part.paint(window, cx);
+                }
+            },
+        )
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .into_any_element()
     }
 
     fn with_tab_interactions<E>(
@@ -478,6 +572,7 @@ impl WorkspaceView {
         &self,
         group: &TabGroup,
         tab: &WorkspaceTab,
+        width: Rems,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -489,7 +584,6 @@ impl WorkspaceView {
             .map(|notice| div().text_xs().text_color(p.muted()).child(notice).into_any_element());
         let tab_label = text::switch_tab(&title, &status);
         let drag_title = title.clone();
-        let width = if self.tab_groups.is_split() { rems(15.4) } else { rems(21.) };
         let tab = ClosableTab::document(id, width, p, active, cx).render(
             |button, label| {
                 button

@@ -63,6 +63,8 @@ messages! {
     empty_workspace: ("从侧栏选择会话，或在当前项目开始新的会话。", "Choose a session from the sidebar or start one in this project."),
     workspace_shortcuts: ("⌘N 新建会话 · ⌘B 切换侧栏", "⌘N New session · ⌘B Toggle sidebar"),
     switch_tab(title, status): ("切换到标签 {title} · {status}", "Switch to tab {title} · {status}"),
+    scroll_tabs_left: ("向左滚动标签栏", "Scroll tabs left"),
+    scroll_tabs_right: ("向右滚动标签栏", "Scroll tabs right"),
     close_tab: ("关闭标签", "Close tab"),
     close: ("关闭", "Close"),
     close_other_tabs: ("关闭其他标签", "Close other tabs"),

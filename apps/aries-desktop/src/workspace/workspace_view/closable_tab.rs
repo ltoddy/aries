@@ -23,6 +23,7 @@ impl ClosableTab {
             row: tab
                 .row
                 .w(width)
+                .max_w_full()
                 .bg(if active { p.background() } else { p.background().opacity(0.) })
                 .when(!active, |row| row.hover(move |style| style.bg(p.hover()))),
             select: tab
