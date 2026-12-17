@@ -489,7 +489,7 @@ impl WorkspaceView {
             .map(|notice| div().text_xs().text_color(p.muted()).child(notice).into_any_element());
         let tab_label = text::switch_tab(&title, &status);
         let drag_title = title.clone();
-        let width = if self.tab_groups.is_split() { rems(9.) } else { rems(11.25) };
+        let width = if self.tab_groups.is_split() { rems(15.4) } else { rems(21.) };
         let tab = ClosableTab::document(id, width, p, active, cx).render(
             |button, label| {
                 button

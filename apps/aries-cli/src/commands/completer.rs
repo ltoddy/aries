@@ -37,8 +37,7 @@ pub fn show(prefix: impl AsRef<str>) -> Option<String> {
     let prefix = prefix.as_ref();
     let filtered = BUILTIN_COMMANDS
         .iter()
-        .filter(|(cmd, _, _)| format!("/{cmd}").starts_with(prefix))
-        .map(|(cmd, desc, _)| (cmd, desc))
+        .filter(|(cmd, _)| format!("/{cmd}").starts_with(prefix))
         .collect_vec();
     if filtered.is_empty() {
         return None;
