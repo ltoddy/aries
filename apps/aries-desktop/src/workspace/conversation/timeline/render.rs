@@ -57,7 +57,7 @@ impl Timeline {
                                     .messages()
                                     .get(index)
                                     .is_some_and(|message| message.role() == Role::User);
-                                let gap = if is_user { rems(1.) } else { rems(0.375) };
+                                let gap = if is_user { rems(2.) } else { rems(0.375) };
                                 let slot = layout.slot(index);
                                 let turn = match slot {
                                     Slot::Summary(turn) | Slot::Work(turn) => Some(turn),
@@ -133,7 +133,7 @@ impl Timeline {
                                 }
                                 div()
                                     .w_full()
-                                    .when(is_user && index > 0, |row| row.pt_6())
+                                    .when(is_user && index > 0, |row| row.pt_5())
                                     .pb(gap)
                                     .child(column)
                                     .into_any_element()
@@ -185,8 +185,8 @@ fn render_loading_timeline(width: ChatWidth, cx: &App) -> impl IntoElement {
                     .id("prompt")
                     .self_end()
                     .w(relative(prompt_width))
-                    .mb_2()
-                    .child(skeleton().h_8().rounded(cx.theme().radius_lg)),
+                    .mb_6()
+                    .child(skeleton().h_10().rounded(cx.theme().radius_lg)),
             )
             .child(line("reply-start", 0.8))
             .child(line("reply-end", reply_width))
