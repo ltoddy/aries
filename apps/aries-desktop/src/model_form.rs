@@ -183,7 +183,11 @@ impl ModelForm {
         if api_key.is_empty() {
             return Err(text::key_required);
         }
-        Ok(ModelConfig::new(provider, model, api_key, endpoint))
+        let context_window = self
+            .suggestions
+            .as_ref()
+            .and_then(|list| list.read(cx).delegate().context_window(model));
+        Ok(ModelConfig::new(provider, model, api_key, endpoint, context_window))
     }
 
     pub fn set_provider(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {

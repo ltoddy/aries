@@ -68,7 +68,15 @@ impl Session {
         let agent_definition =
             extensions.find_agent(name).ok_or_else(|| SessionError::agent_not_found(name))?;
 
-        let state = State::new(model, settings, &cwd, session_dir, &id, &transcript_dir);
+        let state = State::new(
+            model,
+            config.context_window,
+            settings,
+            &cwd,
+            session_dir,
+            &id,
+            &transcript_dir,
+        );
         let (notifier, receiver) = Notifier::channel();
 
         let tool_server_handle = ToolServer::new().run();

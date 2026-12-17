@@ -5,8 +5,21 @@ use gpui_kit::*;
 
 use crate::model_form::discovery::Model;
 
+struct ModelSuggestion {
+    id: SharedString,
+    search_key: String,
+    context_window: Option<u64>,
+}
+
+impl ModelSuggestion {
+    fn new(model: Model) -> Self {
+        let search_key = model.id.to_lowercase();
+        Self { id: model.id.into(), search_key, context_window: model.context_window }
+    }
+}
+
 pub struct ModelSuggestions {
-    models: Vec<(SharedString, String)>,
+    models: Vec<ModelSuggestion>,
     filtered: Vec<SharedString>,
     browse_query: Option<String>,
     selected: Option<IndexPath>,
@@ -15,19 +28,17 @@ pub struct ModelSuggestions {
 
 impl ModelSuggestions {
     pub fn new(models: Vec<Model>, input: Entity<InputState>) -> Self {
-        let models = models
-            .into_iter()
-            .map(|model| {
-                let search_key = model.id.to_lowercase();
-                (SharedString::from(model.id), search_key)
-            })
-            .collect();
+        let models = models.into_iter().map(ModelSuggestion::new).collect();
         Self { models, filtered: Vec::new(), browse_query: None, selected: None, input }
+    }
+
+    pub fn context_window(&self, id: &str) -> Option<u64> {
+        self.models.iter().find(|model| model.id.as_ref() == id)?.context_window
     }
 
     pub fn show_all(&mut self, query: &str) {
         self.browse_query = Some(query.to_owned());
-        self.filtered = self.models.iter().map(|(name, _)| name.clone()).collect();
+        self.filtered = self.models.iter().map(|model| model.id.clone()).collect();
     }
 }
 
@@ -45,9 +56,9 @@ impl ListDelegate for ModelSuggestions {
         }
         let search_key = query.to_lowercase();
         self.filtered.clear();
-        for (name, key) in &self.models {
-            if key.contains(&search_key) {
-                self.filtered.push(name.clone());
+        for model in &self.models {
+            if model.search_key.contains(&search_key) {
+                self.filtered.push(model.id.clone());
             }
         }
         Task::ready(())

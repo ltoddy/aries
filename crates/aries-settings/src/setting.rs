@@ -117,6 +117,15 @@ pub struct ModelConfig {
     pub model: String,
     pub api_key: String,
     pub base_url: String,
+    #[serde(default = "default_context_window")]
+    pub context_window: u64,
+}
+
+const KIB: u64 = 1024;
+pub const DEFAULT_CONTEXT_WINDOW: u64 = 500 * KIB;
+
+const fn default_context_window() -> u64 {
+    DEFAULT_CONTEXT_WINDOW
 }
 
 impl ModelConfig {
@@ -125,13 +134,22 @@ impl ModelConfig {
         model: impl Into<String>,
         api_key: impl Into<String>,
         base_url: impl Into<String>,
+        context_window: Option<u64>,
     ) -> Self {
         let provider = match provider.as_str() {
             "openai" => Provider::OpenAI,
             "deepseek" => Provider::DeepSeek,
             _ => provider,
         };
-        Self { provider, model: model.into(), api_key: api_key.into(), base_url: base_url.into() }
+        let context_window = context_window.unwrap_or(DEFAULT_CONTEXT_WINDOW);
+
+        Self {
+            provider,
+            model: model.into(),
+            api_key: api_key.into(),
+            base_url: base_url.into(),
+            context_window,
+        }
     }
 
     pub fn key(&self) -> (&Provider, &str) {

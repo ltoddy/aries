@@ -55,6 +55,7 @@ struct ModelList {
 #[derive(Deserialize)]
 pub struct Model {
     pub id: String,
+    pub context_window: Option<u64>,
 }
 
 fn models_url(endpoint: &str) -> Result<Url, DiscoveryError> {

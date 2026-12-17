@@ -1,27 +1,10 @@
-use rig::catalog::Catalog;
-use rig::providers::registry::{Format, ProviderId};
-
 #[derive(Clone, Copy, Debug)]
 pub struct ContextWindow {
     pub context_window: u64,
 }
 
-const KIB: u64 = 1024;
-const DEFAULT_CONTEXT_WINDOW: u64 = 500 * KIB;
-
 impl ContextWindow {
-    pub fn new(vendor: impl AsRef<str>, model: impl AsRef<str>) -> Self {
-        let vendor = vendor.as_ref();
-        let model = model.as_ref();
-
-        let mut context_window = DEFAULT_CONTEXT_WINDOW;
-        if let Some(provider_id) = ProviderId::new(vendor, Format::OpenAi)
-            && let Some(resolved) = Catalog::builtin().get(provider_id, model)
-            && let Some(context_windows) = resolved.spec.context_window
-        {
-            context_window = context_windows as u64;
-        }
-
+    pub fn new(context_window: u64) -> Self {
         Self { context_window }
     }
 

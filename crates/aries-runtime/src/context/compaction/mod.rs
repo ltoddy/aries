@@ -33,10 +33,7 @@ pub struct ContextCompactor {
 
 impl ContextCompactor {
     pub fn new(state: State, chat_context: ChatContext, notifier: Notifier) -> Self {
-        let model = state.model();
-        let vendor = model.name();
-        let model = model.id().unwrap_or_default();
-        let window = ContextWindow::new(vendor, model);
+        let window = ContextWindow::new(state.context_window());
 
         let breaker = AutoCompactBreaker::new();
 

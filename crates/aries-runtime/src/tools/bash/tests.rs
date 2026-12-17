@@ -13,11 +13,11 @@ fn bash_args(command: &str) -> BashArgs {
 }
 
 fn state(cwd: impl Into<std::path::PathBuf>) -> State {
-    let config = ModelConfig::new(Provider::OpenAI, "test", "test", "http://localhost");
+    let config = ModelConfig::new(Provider::OpenAI, "test", "test", "http://localhost", None);
     let model = crate::create_model(&config).expect("test model should initialize");
     let cwd = cwd.into();
     let session_dir = cwd.join(".aries-test-session");
-    State::new(model, Settings::default(), &cwd, &session_dir, "test", &session_dir)
+    State::new(model, 100000, Settings::default(), &cwd, &session_dir, "test", &session_dir)
 }
 
 async fn tool(cwd: impl Into<std::path::PathBuf>) -> BashTool {
