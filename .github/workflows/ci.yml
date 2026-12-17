@@ -81,7 +81,7 @@ jobs:
 
   lint-desktop:
     name: lint (aries-desktop)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -95,7 +95,7 @@ jobs:
 
   test-desktop:
     name: test (aries-desktop)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v7.0.1
 
