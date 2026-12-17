@@ -1,9 +1,8 @@
+use aries_apis::Model;
 use gpui_kit::component::IndexPath;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::list::{ListDelegate, ListItem, ListState};
 use gpui_kit::*;
-
-use crate::model_form::discovery::Model;
 
 struct ModelSuggestion {
     id: SharedString,

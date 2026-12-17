@@ -3,6 +3,7 @@ members = [
     "apps/aries-cli",
     "apps/aries-desktop",
     "crates/aries-acp",
+    "crates/aries-apis",
     "crates/aries-communicate",
     "crates/aries-extension",
     "crates/aries-filesystem",

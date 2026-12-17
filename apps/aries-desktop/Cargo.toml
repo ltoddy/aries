@@ -12,6 +12,7 @@ categories.workspace = true
 [dependencies]
 agent-client-protocol = { workspace = true, features = ["process", "unstable"] }
 alacritty_terminal = { version = "0.26", default-features = false }
+aries-apis = { path = "../../crates/aries-apis" }
 aries-extension.workspace = true
 aries-init.workspace = true
 aries-ipc = { path = "../../crates/aries-ipc" }
@@ -54,7 +55,6 @@ image = { version = "0.25", default-features = false, features = [
 ] }
 jiff.workspace = true
 notify = "9.0"
-reqwest.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 similar.workspace = true
