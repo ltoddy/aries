@@ -57,11 +57,7 @@ impl SessionPromptHook {
         let cwd = cwd.into();
         let transcript_dir = transcript_dir.into();
         let agent_id = agent_id.into();
-
-        let model = state.model();
-        let vendor = model.name();
-        let model = model.id().unwrap_or_default();
-        let window = ContextWindow::new(vendor, model);
+        let window = ContextWindow::new(state.context_window());
 
         Self {
             executor,

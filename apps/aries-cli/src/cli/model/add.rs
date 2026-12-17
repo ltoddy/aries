@@ -66,5 +66,5 @@ fn prompt_model() -> Result<ModelConfig, dialoguer::Error> {
         .with_prompt("model name")
         .allow_empty(false)
         .interact_text()?;
-    Ok(ModelConfig::new(provider, model, api_key, base_url))
+    Ok(ModelConfig::new(provider, model, api_key, base_url, None))
 }

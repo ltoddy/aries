@@ -66,7 +66,15 @@ impl Session {
                 .await;
         let hooks_executor = Arc::new(HooksExecutor::new(extensions.hooks.clone()));
 
-        let state = State::new(model, settings, &cwd, session_dir, &id, &transcript_dir);
+        let state = State::new(
+            model,
+            config.context_window,
+            settings,
+            &cwd,
+            session_dir,
+            &id,
+            &transcript_dir,
+        );
         let hook = SessionPromptHook::new(
             state.clone(),
             hooks_executor.clone(),

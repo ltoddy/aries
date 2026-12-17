@@ -19,6 +19,7 @@ struct Inner {
     settings: Settings,
     turns: MaxTurn,
     model: Model<OpenAiWire>,
+    context_window: u64,
     cwd: PathBuf,
     session_dir: PathBuf,
     session_id: String,
@@ -28,6 +29,7 @@ struct Inner {
 impl Inner {
     fn new(
         model: Model<OpenAiWire>,
+        context_window: u64,
         settings: Settings,
         cwd: impl Into<PathBuf>,
         session_dir: impl Into<PathBuf>,
@@ -43,6 +45,7 @@ impl Inner {
             settings,
             turns: MaxTurn::default(),
             model,
+            context_window,
             cwd,
             session_dir,
             session_id,
@@ -54,13 +57,22 @@ impl Inner {
 impl State {
     pub fn new(
         model: Model<OpenAiWire>,
+        context_window: u64,
         settings: Settings,
         cwd: impl Into<PathBuf>,
         session_dir: impl Into<PathBuf>,
         session_id: impl Into<String>,
         transcript_dir: impl Into<PathBuf>,
     ) -> Self {
-        let inner = Inner::new(model, settings, cwd, session_dir, session_id, transcript_dir);
+        let inner = Inner::new(
+            model,
+            context_window,
+            settings,
+            cwd,
+            session_dir,
+            session_id,
+            transcript_dir,
+        );
         Self { inner: Arc::new(RwLock::new(inner)) }
     }
 
@@ -82,6 +94,10 @@ impl State {
 
     pub fn model(&self) -> Model<OpenAiWire> {
         self.inner.read().model.clone()
+    }
+
+    pub fn context_window(&self) -> u64 {
+        self.inner.read().context_window
     }
 
     pub fn cwd(&self) -> PathBuf {
