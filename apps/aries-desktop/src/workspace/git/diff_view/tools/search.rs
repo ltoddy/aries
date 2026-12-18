@@ -21,112 +21,85 @@ impl GitDiffView {
             input.focus_handle(cx).focus(window, cx);
         }
         self.update_search(cx);
-        cx.notify();
     }
 
     pub fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search_open = false;
-        self.search_revision = self.search_revision.wrapping_add(1);
-        self.search_task = None;
-        self.search_loading = false;
-        self.matches.clear();
-        self.match_index = None;
-        self.decorations.clear();
-        self.state.focus_handle(cx).focus(window, cx);
+        self.clear_search_results();
+        self.highlight_split_matches(cx);
+        self.focus(window, cx);
         cx.notify();
     }
 
     pub fn update_search(&mut self, cx: &mut Context<Self>) {
-        self.search_revision = self.search_revision.wrapping_add(1);
-        self.search_task = None;
-        self.matches.clear();
-        self.match_index = None;
-        self.decorations.clear();
-        self.search_loading = false;
+        self.clear_search_results();
+        self.highlight_split_matches(cx);
+        cx.notify();
         if !self.search_open {
             return;
         }
-        let Some(model) = self.model.clone() else {
-            return;
-        };
         let query =
             self.search_input.as_ref().map(|input| input.read(cx).value()).unwrap_or_default();
         if query.is_empty() {
-            cx.notify();
             return;
         }
-        let Some(file) = self.state.read(cx).files().first() else {
+        let Some(file) = self.state.read(cx).files().first().cloned() else {
             return;
         };
-        let path = file.path().clone();
         let revision = self.search_revision;
+        let target_revision = self.revision;
         self.search_loading = true;
         self.search_task = Some(cx.spawn(async move |view, cx| {
             let matches = cx
                 .background_spawn(async move {
-                    let mut matches = Vec::new();
-                    for line in model.source_lines() {
-                        if !line.content().contains(query.as_str()) {
-                            continue;
-                        }
-                        let (side, number) = match (line.original_line(), line.modified_line()) {
-                            (_, Some(number)) => (DiffSide::Modified, number),
-                            (Some(number), _) => (DiffSide::Original, number),
-                            _ => continue,
-                        };
-                        matches.push(DiffLinePosition::new(path.clone(), side, number as usize));
-                    }
-                    matches
+                    file.source_lines()
+                        .filter(|(_, text)| text.contains(query.as_str()))
+                        .map(|(position, _)| position)
+                        .collect()
                 })
                 .await;
             let _ = view.update(cx, |this, cx| {
-                if this.search_revision != revision {
+                if this.search_revision != revision || this.revision != target_revision {
                     return;
                 }
                 this.search_loading = false;
                 this.matches = matches;
                 this.match_index = (!this.matches.is_empty()).then_some(0);
-                this.update_decorations(cx);
                 this.reveal_match(cx);
                 cx.notify();
             });
         }));
-        cx.notify();
     }
 
-    pub fn update_decorations(&mut self, cx: &App) {
-        self.decorations = self
-            .matches
-            .iter()
-            .take(if self.matches.len() <= 128 { self.matches.len() } else { 0 })
-            .map(|position| {
-                DiffDecoration::new(DiffLineRange::new(
-                    position.path().clone(),
-                    position.side(),
-                    position.line(),
-                    position.line(),
-                ))
-                .with_background(cx.theme().primary.opacity(0.18))
-            })
-            .collect();
-        if let Some(position) = self.match_index.and_then(|index| self.matches.get(index)) {
-            self.decorations.push(
-                DiffDecoration::new(DiffLineRange::new(
-                    position.path().clone(),
-                    position.side(),
-                    position.line(),
-                    position.line(),
-                ))
-                .with_background(cx.theme().primary.opacity(0.4)),
-            );
+    pub fn line_decorations(&self, cx: &App) -> Vec<DiffDecoration> {
+        if !self.search_open {
+            return Vec::new();
         }
+        let mut decorations = Vec::new();
+        let highlight = |position: &DiffLinePosition, opacity| {
+            let range = DiffLineRange::new(
+                position.path().clone(),
+                position.side(),
+                position.line(),
+                position.line(),
+            );
+            DiffDecoration::new(range).with_background(cx.theme().primary.opacity(opacity))
+        };
+        if self.matches.len() <= 128 {
+            decorations.extend(self.matches.iter().map(|position| highlight(position, 0.18)));
+        }
+        if let Some(position) = self.match_index.and_then(|index| self.matches.get(index)) {
+            decorations.push(highlight(position, 0.4));
+        }
+        decorations
     }
 
     pub fn reveal_match(&mut self, cx: &mut Context<Self>) {
+        self.highlight_split_matches(cx);
         if let Some(position) = self.match_index.and_then(|index| self.matches.get(index)).cloned()
         {
             self.set_location(position.clone(), cx);
-            self.state.update(cx, |state, cx| state.scroll_to_line(position, cx));
+            self.reveal_position(position, cx);
         }
     }
 
@@ -138,7 +111,6 @@ impl GitDiffView {
         let current = self.match_index.unwrap_or(0);
         self.match_index =
             Some(if backwards { (current + count - 1) % count } else { (current + 1) % count });
-        self.update_decorations(cx);
         self.reveal_match(cx);
         cx.notify();
     }

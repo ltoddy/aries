@@ -1,19 +1,22 @@
+use std::path::Path;
 use std::time::Instant;
 
-use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, Selectable, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable, Selectable, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::i18n::tools as text;
 use crate::workspace::SessionView;
+use crate::workspace::files::{file_icon, git_status_marker};
 use crate::workspace::git::index::IndexAction;
 use crate::workspace::git::motion::GitRow;
 use crate::workspace::git::panel::GitPanel;
-use crate::workspace::git::repository::{ChangeGroup, ChangedFile};
+use crate::workspace::git::repository::ChangeGroup;
 
 pub struct GitChangeList<'a> {
     panel: &'a GitPanel,
@@ -78,6 +81,40 @@ impl<'a> GitChangeList<'a> {
     }
 }
 
+fn render_file_label(path: &Path, selected: bool, cx: &App) -> Div {
+    let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
+    let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty());
+    div()
+        .flex()
+        .items_baseline()
+        .gap_1p5()
+        .w_full()
+        .min_w_0()
+        .text_left()
+        .child(
+            div()
+                .min_w_0()
+                .when(parent.is_some(), |name| name.max_w(relative(0.75)))
+                .truncate()
+                .text_ellipsis_middle()
+                .text_sm()
+                .when(selected, |name| name.font_weight(FontWeight::SEMIBOLD))
+                .child(name),
+        )
+        .when_some(parent, |label, parent| {
+            label.child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_ellipsis_start()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(parent.display().to_string()),
+            )
+        })
+}
+
 fn render_git_change_row(
     row: &GitRow,
     view: &Entity<SessionView>,
@@ -93,7 +130,7 @@ fn render_git_change_row(
         .pending_index()
         .is_some_and(|(path, action)| path == file.path() && *action == group.action());
     let path = SharedString::from(file.path().to_string_lossy().into_owned());
-    let status = ChangedFile::status_kind(file.status());
+    let status = file.entry_status();
     let action = group.action();
     let action_label = match action {
         IndexAction::Stage => text::stage(),
@@ -108,46 +145,49 @@ fn render_git_change_row(
     let selected = conversation.diff().read(cx).is_selected(file.path(), group);
     div()
         .id(path.clone())
-        .h_8()
+        .h_7()
         .w_full()
         .min_w_0()
         .flex()
         .items_center()
         .gap_1()
         .px_1()
-        .rounded(cx.theme().radius_tokens().md)
-        .when(selected, |row| row.bg(cx.theme().foreground.opacity(0.115)))
-        .opacity(row.visibility().sample(now))
-        .when(!row.is_exiting() && !busy, |row| {
-            row.hover(|style| {
-                style.bg(cx.theme().foreground.opacity(if selected { 0.115 } else { 0.07 }))
-            })
+        .rounded(cx.theme().radius_tokens().sm)
+        .border_1()
+        .border_color(cx.theme().transparent)
+        .when(selected, |row| {
+            row.bg(cx.theme().list_active).border_color(cx.theme().list_active_border)
         })
-        .aria_label(format!("{path} · {status}"))
-        .child(
+        .opacity(row.visibility().sample(now))
+        .hover(|style| {
+            if !selected && !row.is_exiting() && !busy {
+                style.bg(cx.theme().list_hover)
+            } else {
+                style
+            }
+        })
+        .aria_label(format!("{path} · {}", status.label()))
+        .child(if loading {
             div()
-                .id("file-status")
-                .opacity(row.status().sample(now))
+                .size_6()
                 .flex_shrink_0()
-                .text_color(cx.theme().muted_foreground)
-                .child(Icon::new(ChangedFile::status_icon(file.status())).size_4())
-                .tooltip(move |window, cx| Tooltip::new(status.label()).build(window, cx)),
-        )
-        .child(
-            Button::new("index-action")
-                .flex_shrink_0()
-                .ghost()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(Spinner::new().small())
+                .into_any_element()
+        } else {
+            Checkbox::new("index-action")
                 .small()
                 .size_6()
-                .loading(loading)
-                .icon(match action {
-                    IndexAction::Stage => IconName::Plus,
-                    IndexAction::Unstage => IconName::Minus,
-                })
+                .flex_shrink_0()
+                .items_center()
+                .justify_center()
+                .checked(group == ChangeGroup::Staged)
                 .accessibility_label(text::index_action(action_label, target.display()))
                 .tooltip(action_label)
-                .disabled((busy && !loading) || row.is_exiting() || file.status().is_conflicted())
-                .on_click(move |_, window, cx| {
+                .disabled(busy || row.is_exiting() || file.status().is_conflicted())
+                .on_change(move |_, window, cx| {
                     view.update(cx, |this, cx| {
                         if this.directory() == directory {
                             this.with_git_panel(|panel| {
@@ -155,8 +195,9 @@ fn render_git_change_row(
                             });
                         }
                     });
-                }),
-        )
+                })
+                .into_any_element()
+        })
         .child(
             Button::new("file-path")
                 .ghost()
@@ -165,13 +206,14 @@ fn render_git_change_row(
                 .min_w_0()
                 .px_0()
                 .selected(selected)
+                .aria_selected(selected)
                 .bg(cx.theme().transparent)
                 .text_color(cx.theme().foreground)
-                .when(selected, |button| button.font_weight(FontWeight::MEDIUM))
                 .disabled(row.is_exiting())
                 .accessibility_label(text::view_diff(&path, group.title()))
-                .tooltip(&path)
-                .child(div().w_full().truncate().text_left().child(path))
+                .tooltip(path)
+                .icon(file_icon(file.path()))
+                .child(render_file_label(file.path(), selected, cx))
                 .on_click(move |_, window, cx| {
                     diff_view.update(cx, |this, cx| {
                         if this.directory() == diff_directory {
@@ -181,6 +223,12 @@ fn render_git_change_row(
                         }
                     });
                 }),
+        )
+        .child(
+            git_status_marker(Some(status), cx)
+                .id("file-status")
+                .opacity(row.status().sample(now))
+                .tooltip(move |window, cx| Tooltip::new(status.label()).build(window, cx)),
         )
         .child(
             div().flex_shrink_0().opacity(row.lines().sample(now)).child(file.lines().render(cx)),

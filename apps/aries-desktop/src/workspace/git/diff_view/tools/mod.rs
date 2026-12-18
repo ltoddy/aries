@@ -138,11 +138,10 @@ impl GitDiffView {
         if !snapshot.is_current(self) {
             return false;
         }
-        self.state.update(cx, |state, cx| {
-            state.set_selected_lines(None, cx);
-            state.set_selected_lines(snapshot.range.clone(), cx);
-        });
-        self.selection_changed(cx);
+        if self.split().is_none() {
+            self.state.update(cx, |state, cx| state.set_selected_lines(snapshot.range.clone(), cx));
+        }
+        self.update_line_selection(snapshot.range.clone(), cx);
         self.current_block = snapshot.block;
         self.location = snapshot.location.clone();
         cx.notify();
@@ -158,14 +157,17 @@ impl GitDiffView {
         self.current_block = None;
         self.location = None;
         self.search_open = false;
+        self.clear_search_results();
+        self.backups.clear();
+        self.backup_task = None;
+    }
+
+    fn clear_search_results(&mut self) {
         self.search_revision = self.search_revision.wrapping_add(1);
         self.search_task = None;
         self.search_loading = false;
         self.matches.clear();
         self.match_index = None;
-        self.decorations.clear();
-        self.backups.clear();
-        self.backup_task = None;
     }
 
     pub fn load_backups(&mut self, window: &mut Window, cx: &mut Context<Self>) {

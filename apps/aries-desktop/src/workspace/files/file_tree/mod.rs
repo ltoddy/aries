@@ -22,9 +22,9 @@ use ignore::WalkBuilder;
 use thiserror::Error;
 
 use crate::i18n::{Language, tools as text};
-use crate::workspace::files::OpenFile;
 use crate::workspace::files::file_actions::{FileActionEvent, FileActions, FileCommand};
 use crate::workspace::files::git_status::TreeGitStatus;
+use crate::workspace::files::{OpenFile, file_icon};
 
 mod actions;
 mod render;
@@ -151,61 +151,14 @@ impl DiskEntry {
         if self.symlink {
             return IconName::Link;
         }
-        let name = self.path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
         if self.directory {
-            return match name {
+            return match self.path.file_name().and_then(|name| name.to_str()).unwrap_or_default() {
                 "src" | "source" | "sources" => IconName::FolderCode,
                 "test" | "tests" | "__tests__" => IconName::FlaskConical,
                 _ => IconName::Folder,
             };
         }
-        if name == ".env" || name.starts_with(".env.") {
-            return IconName::FileKey;
-        }
-        if matches!(
-            name,
-            "Dockerfile"
-                | "Containerfile"
-                | "Cargo.lock"
-                | "package-lock.json"
-                | "yarn.lock"
-                | "pnpm-lock.yaml"
-        ) {
-            return IconName::Package;
-        }
-        if matches!(name, "Makefile" | "Justfile" | "justfile") {
-            return IconName::FileTerminal;
-        }
-        if matches!(name, ".gitignore" | ".gitattributes" | ".editorconfig") {
-            return IconName::FileCog;
-        }
-        match self
-            .path
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .unwrap_or_default()
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "rs" | "java" | "kt" | "kts" | "c" | "h" | "cpp" | "hpp" | "cc" | "cs" | "go"
-            | "py" | "rb" | "swift" | "js" | "jsx" | "ts" | "tsx" | "vue" | "svelte" | "html"
-            | "htm" | "css" | "scss" | "sass" | "less" => IconName::FileCode,
-            "json" | "jsonc" | "json5" => IconName::FileBraces,
-            "toml" | "yaml" | "yml" | "ini" | "conf" | "config" | "xml" | "properties" => {
-                IconName::FileCog
-            },
-            "md" | "mdx" | "txt" | "rst" | "log" => IconName::FileText,
-            "sh" | "bash" | "zsh" | "fish" | "ps1" | "bat" | "cmd" => IconName::FileTerminal,
-            "svg" | "png" | "jpg" | "jpeg" | "gif" | "webp" | "ico" | "bmp" | "avif" => {
-                IconName::FileImage
-            },
-            "csv" | "tsv" | "xls" | "xlsx" => IconName::FileSpreadsheet,
-            "zip" | "tar" | "gz" | "bz2" | "xz" | "7z" | "rar" | "jar" => IconName::FileArchive,
-            "pem" | "key" | "crt" | "cer" => IconName::FileKey,
-            "mp3" | "wav" | "ogg" | "flac" | "m4a" => IconName::Music,
-            "mp4" | "mov" | "webm" | "mkv" => IconName::Film,
-            _ => IconName::File,
-        }
+        file_icon(&self.path)
     }
 }
 

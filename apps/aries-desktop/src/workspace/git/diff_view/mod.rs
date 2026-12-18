@@ -5,8 +5,7 @@ use std::sync::Arc;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::diff::{
-    DiffDecoration, DiffFile, DiffFileStatus, DiffLinePosition, DiffLineRange, DiffMode, DiffSide,
-    DiffState,
+    DiffFile, DiffFileStatus, DiffLinePosition, DiffLineRange, DiffMode, DiffSide, DiffState,
 };
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenuItem};
@@ -15,6 +14,8 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Selectable, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use self::continuous::document::{ContinuousDocument, DISPLAY_CONTEXT_LINES};
+use self::continuous::{ContinuousDiff, ContinuousSelection};
 use crate::error::details;
 use crate::i18n::tools as text;
 use crate::workspace::SessionView;
@@ -26,9 +27,9 @@ use crate::workspace::git::repository::{
     ChangeGroup, GitInfo, PATCH_CONTEXT_LINES, read_file_diff,
 };
 
+mod continuous;
+mod header;
 mod tools;
-
-const DISPLAY_CONTEXT_LINES: u32 = 1_000_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiffTarget {
@@ -77,6 +78,8 @@ pub struct GitDiffView {
     target: Option<DiffTarget>,
     targets: Vec<DiffTarget>,
     state: Entity<DiffState>,
+    window: Option<AsyncWindowContext>,
+    continuous: Option<(Entity<ContinuousDiff>, Subscription)>,
     preferred_mode: DiffMode,
     patch: Arc<String>,
     display_patch: Arc<String>,
@@ -96,7 +99,6 @@ pub struct GitDiffView {
     search_loading: bool,
     matches: Vec<DiffLinePosition>,
     match_index: Option<usize>,
-    decorations: Vec<DiffDecoration>,
     backups: Vec<DiscardBackupEntry>,
     backup_task: Option<Task<()>>,
     loading: bool,
@@ -121,7 +123,7 @@ impl GitDiffView {
     ) -> Self {
         let directory = directory.as_ref().to_path_buf();
         let backups_dir = backups_dir.as_ref().to_path_buf();
-        let state = cx.new(|cx| DiffState::new(Vec::new(), cx));
+        let state = cx.new(|cx| DiffState::new(Vec::new(), cx).with_context_lines(None));
         let subscription = cx.observe(&state, |this, _, cx| {
             this.selection_changed(cx);
             cx.notify();
@@ -133,6 +135,8 @@ impl GitDiffView {
             target: None,
             targets: Vec::new(),
             state,
+            window: None,
+            continuous: None,
             preferred_mode: DiffMode::Split,
             patch: Arc::new(String::new()),
             display_patch: Arc::new(String::new()),
@@ -152,7 +156,6 @@ impl GitDiffView {
             search_loading: false,
             matches: Vec::new(),
             match_index: None,
-            decorations: Vec::new(),
             backups: Vec::new(),
             backup_task: None,
             loading: false,
@@ -173,13 +176,23 @@ impl GitDiffView {
         self.target.as_ref()
     }
 
+    fn split(&self) -> Option<&Entity<ContinuousDiff>> {
+        self.continuous
+            .as_ref()
+            .filter(|_| self.preferred_mode == DiffMode::Split)
+            .map(|(view, _)| view)
+    }
+
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
-        let handle = self.state.read(cx).focus_handle(cx);
-        handle.focus(window, cx);
+        let focus = self
+            .split()
+            .map_or_else(|| self.state.focus_handle(cx), |split| split.focus_handle(cx));
+        focus.focus(window, cx);
     }
 
     pub fn is_focused(&self, window: &Window, cx: &App) -> bool {
-        self.state.read(cx).focus_handle(cx).is_focused(window)
+        self.state.focus_handle(cx).is_focused(window)
+            || self.split().is_some_and(|split| split.read(cx).is_focused(window, cx))
     }
 
     pub fn is_selected(&self, path: impl AsRef<Path>, group: ChangeGroup) -> bool {
@@ -214,7 +227,7 @@ impl GitDiffView {
             self.previous_focus = window.focused(cx);
         }
         self.open_target(path.into(), group, window, cx);
-        self.state.focus_handle(cx).focus(window, cx);
+        self.focus(window, cx);
     }
 
     fn open_target(
@@ -224,6 +237,7 @@ impl GitDiffView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.window = Some(window.to_async(cx));
         if !self.is_selected(&path, group) {
             self.target = Some(DiffTarget::new(path, group));
             self.reset(cx);
@@ -243,6 +257,7 @@ impl GitDiffView {
         self.patch = Arc::new(String::new());
         self.display_patch = Arc::new(String::new());
         self.error = None;
+        self.continuous = None;
         self.reset_tools();
         self.state.update(cx, |state, cx| state.set_files(Vec::new(), cx));
         cx.notify();
@@ -266,7 +281,8 @@ impl GitDiffView {
     }
 
     fn reload(&mut self, show_loading: bool, cx: &mut Context<Self>) {
-        let Some(target) = self.target.clone() else {
+        let (Some(target), Some(mut window_context)) = (self.target.clone(), self.window.clone())
+        else {
             return;
         };
         if self.loading {
@@ -306,10 +322,21 @@ impl GitDiffView {
                     } else {
                         DiffPatch::parse(&patch).map(|model| Some(Arc::new(model)))
                     };
-                    Ok(Some((Arc::new(patch), Arc::new(display_patch), files, model)))
+                    let document = match files.as_slice() {
+                        [file] if !requires_unified_view(file) => {
+                            ContinuousDocument::from_patch(&display_patch)
+                                .filter(|doc| {
+                                    doc.row_count(DiffSide::Original) > 0
+                                        && doc.row_count(DiffSide::Modified) > 0
+                                })
+                                .map(Arc::new)
+                        },
+                        _ => None,
+                    };
+                    Ok(Some((Arc::new(patch), Arc::new(display_patch), files, model, document)))
                 })
                 .await;
-            let _ = view.update(cx, |this, cx| {
+            let _ = view.update_in(&mut window_context, |this, window, cx| {
                 if this.revision != revision {
                     return;
                 }
@@ -318,19 +345,8 @@ impl GitDiffView {
                 let mut changed = false;
                 match result {
                     Ok(result) => {
-                        if let Some((patch, display_patch, files, model)) = result {
-                            let mode = if files
-                                .first()
-                                .is_some_and(|file| file.status() == DiffFileStatus::Added)
-                            {
-                                DiffMode::Unified
-                            } else {
-                                this.preferred_mode
-                            };
-                            this.state.update(cx, |state, cx| {
-                                state.set_files(files, cx);
-                                state.set_mode(mode, cx);
-                            });
+                        if let Some((patch, display_patch, files, model, document)) = result {
+                            this.set_document(files, document, window, cx);
                             this.patch = patch;
                             this.display_patch = display_patch;
                             match model {
@@ -349,11 +365,16 @@ impl GitDiffView {
                                         Some(text::partial_unavailable(details(&error)));
                                 },
                             }
-                            this.location = None;
+                            let location = this.location.take();
                             this.selection_snapshot = None;
                             this.selected_scope = None;
                             this.selected_count = 0;
-                            this.selection_changed(cx);
+                            if let Some(position) = location.filter(|_| this.model.is_some()) {
+                                this.set_location(position.clone(), cx);
+                                this.reveal_position(position, cx);
+                            } else if this.current_block.is_some() {
+                                this.choose_block(0, cx);
+                            }
                             this.update_search(cx);
                             changed = true;
                         }
@@ -368,7 +389,7 @@ impl GitDiffView {
                 if std::mem::take(&mut this.pending) {
                     this.reload(spinner, cx);
                 }
-                if changed {
+                if changed || !this.loading {
                     cx.notify();
                 }
             });
@@ -429,30 +450,6 @@ impl GitDiffView {
 
     pub fn group_targets(&self, group: ChangeGroup) -> impl Iterator<Item = &DiffTarget> {
         self.targets.iter().filter(move |target| target.group == group)
-    }
-
-    pub fn adjacent_target(&self, offset: isize) -> Option<&DiffTarget> {
-        let target = self.target.as_ref()?;
-        let ix = self.group_targets(target.group).position(|candidate| candidate == target);
-        let ix = match ix {
-            Some(ix) => ix.checked_add_signed(offset)?,
-            None if offset > 0 => 0,
-            None => return None,
-        };
-        self.group_targets(target.group).nth(ix)
-    }
-
-    pub fn switch_file(&mut self, target: DiffTarget, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.is_open() || self.controls_busy(cx) || !self.targets.contains(&target) {
-            return;
-        }
-        self.open(target.path, target.group, window, cx);
-    }
-
-    pub fn move_file(&mut self, offset: isize, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(target) = self.adjacent_target(offset).cloned() {
-            self.switch_file(target, window, cx);
-        }
     }
 
     pub fn open_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -532,19 +529,94 @@ impl GitDiffView {
         .detach();
     }
 
-    pub fn is_added_file(&self, cx: &App) -> bool {
-        self.state
-            .read(cx)
-            .files()
-            .first()
-            .is_some_and(|file| file.status() == DiffFileStatus::Added)
+    fn set_document(
+        &mut self,
+        files: Vec<DiffFile>,
+        document: Option<Arc<ContinuousDocument>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let focused = self.is_focused(window, cx);
+        self.continuous = document.zip(files.first()).map(|(doc, file)| {
+            let split = cx.new(|cx| ContinuousDiff::new(doc, file, window, cx));
+            let sub = cx.subscribe(
+                &split,
+                |this, origin, selection: &Option<ContinuousSelection>, cx| {
+                    if this.split() == Some(&origin) && this.error.is_none() {
+                        this.set_split_selection(selection.as_ref(), cx);
+                    }
+                },
+            );
+            (split, sub)
+        });
+        self.state.update(cx, |state, cx| state.set_files(files, cx));
+        self.sync_split_context(cx);
+        if focused {
+            self.focus(window, cx);
+        }
     }
 
-    pub fn set_mode(&mut self, mode: DiffMode, cx: &mut Context<Self>) {
-        if self.is_added_file(cx) {
+    fn sync_split_context(&self, cx: &mut App) {
+        if let Some(split) = self.split() {
+            let lines = self.state.read(cx).context_lines();
+            split.update(cx, |split, cx| split.set_context(lines, cx));
+        }
+    }
+
+    fn highlight_split_matches(&self, cx: &mut App) {
+        if let Some(split) = self.split() {
+            let active = self.match_index.and_then(|index| self.matches.get(index));
+            split.update(cx, |split, cx| split.highlight_matches(&self.matches, active, cx));
+        }
+    }
+
+    fn reveal_position(&self, position: DiffLinePosition, cx: &mut Context<Self>) {
+        if let Some(split) = self.split() {
+            split.update(cx, |split, cx| split.reveal(&position, cx));
+        } else {
+            self.state.update(cx, |state, cx| state.scroll_to_line(position, cx));
+        }
+    }
+
+    fn set_split_selection(
+        &mut self,
+        selection: Option<&ContinuousSelection>,
+        cx: &mut Context<Self>,
+    ) {
+        self.update_line_selection(selection.and_then(ContinuousSelection::lines).cloned(), cx);
+        if let Some(selection) = selection {
+            self.set_location(selection.position().clone(), cx);
+        } else {
+            self.current_block = None;
+            self.location = None;
+            cx.notify();
+        }
+    }
+
+    pub fn set_mode(&mut self, mode: DiffMode, window: &mut Window, cx: &mut Context<Self>) {
+        if self.continuous.is_none() || self.preferred_mode == mode {
             return;
         }
         self.preferred_mode = mode;
-        self.state.update(cx, |state, cx| state.set_mode(mode, cx));
+        self.state.update(cx, |state, cx| state.set_selected_lines(None, cx));
+        self.update_line_selection(None, cx);
+        self.sync_split_context(cx);
+        self.highlight_split_matches(cx);
+        if let Some(position) = self.location.clone() {
+            self.reveal_position(position, cx);
+        }
+        self.focus(window, cx);
+        cx.notify();
     }
+}
+
+fn requires_unified_view(file: &DiffFile) -> bool {
+    file.is_binary()
+        || matches!(
+            file.status(),
+            DiffFileStatus::Added
+                | DiffFileStatus::Deleted
+                | DiffFileStatus::Conflicted
+                | DiffFileStatus::Unchanged
+        )
 }

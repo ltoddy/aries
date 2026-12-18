@@ -1,6 +1,7 @@
 use gpui_kit::component::tree::TreeEntry;
 
 use crate::workspace::files::file_tree::*;
+use crate::workspace::files::git_status_marker;
 
 fn render_file_entry_row(
     entry: &TreeEntry,
@@ -88,14 +89,7 @@ fn render_file_entry_row(
                         .child(Icon::new(icon).small()),
                 )
                 .child(div().flex_1().min_w_0().truncate().text_color(color).child(label))
-                .child(
-                    div()
-                        .w_4()
-                        .flex_shrink_0()
-                        .text_center()
-                        .text_color(color)
-                        .child(status.map_or("", |status| status.marker())),
-                )
+                .child(git_status_marker(status, cx))
                 .context_menu(move |menu, _, cx| {
                     let Some(view) = menu_view.upgrade() else {
                         return menu;

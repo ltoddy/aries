@@ -5,9 +5,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::UniformListScrollHandle;
 use gpui_kit::base::motion::Easing;
 
-use crate::workspace::git::repository::{
-    ChangeGroup, ChangedFile, FileChange, GitInfo, GitSummary,
-};
+use crate::workspace::git::repository::{ChangeGroup, FileChange, GitInfo, GitSummary};
 
 #[derive(Clone)]
 pub struct Fade {
@@ -186,9 +184,7 @@ impl GitMotion {
                     row.visibility.retarget(1.0, now, duration, easing.clone());
                 }
                 if animate {
-                    if ChangedFile::status_kind(row.file.status())
-                        != ChangedFile::status_kind(file.status())
-                    {
+                    if row.file.entry_status() != file.entry_status() {
                         row.status.retarget(1.0, now, short, easing.clone());
                     }
                     if row.file.lines() != file.lines() {
