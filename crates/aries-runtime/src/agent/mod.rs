@@ -36,12 +36,12 @@ impl AriesAgent {
         let stream = self.inner.prompt(prompt).history(history).stream();
         tokio::pin!(stream);
 
-        let mut final_res = PromptResponse::new("", Default::default());
+        let mut prompt_res = PromptResponse::new("", Default::default());
         while let Some(chunk) = stream.next().await {
             match chunk {
                 Ok(item) => {
                     if let MultiTurnStreamItem::FinalResponse(ref res) = item {
-                        final_res = res.clone();
+                        prompt_res = res.clone();
                     }
 
                     self.notifier.send_stream_item(item);
@@ -50,7 +50,7 @@ impl AriesAgent {
             }
         }
 
-        Ok(final_res)
+        Ok(prompt_res)
     }
 
     pub fn set_model(&mut self, model: Model<OpenAiWire>) {

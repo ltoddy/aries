@@ -91,10 +91,10 @@ impl CompactAgent {
         let stream = self.inner.prompt(compressed_prompt).stream();
         pin!(stream);
 
-        let mut final_res = PromptResponse::new("", Default::default());
+        let mut prompt_res = PromptResponse::new("", Default::default());
         while let Some(chunk) = stream.next().await {
             match chunk {
-                Ok(MultiTurnStreamItem::FinalResponse(res)) => final_res = res,
+                Ok(MultiTurnStreamItem::FinalResponse(res)) => prompt_res = res,
                 Ok(_) => {},
                 Err(err) => {
                     if let PromptError::Provider(
@@ -118,7 +118,7 @@ impl CompactAgent {
             }
         }
 
-        let output = final_res.output();
+        let output = prompt_res.output();
         let summary = output.trim();
         if summary.is_empty() {
             return CompactOutcome::empty();

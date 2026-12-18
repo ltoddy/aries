@@ -19,9 +19,6 @@ pub struct StopFailureHookInput {
     pub error: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_details: Option<String>,
-    /// The rendered error text shown in the conversation.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_assistant_message: Option<String>,
 }
 
 impl StopFailureHookInput {
@@ -44,11 +41,6 @@ impl StopFailureHookInput {
 
     pub fn error_details(mut self, error_details: impl Into<String>) -> Self {
         self.error_details = Some(error_details.into());
-        self
-    }
-
-    pub fn last_assistant_message(mut self, last_assistant_message: impl Into<String>) -> Self {
-        self.last_assistant_message = Some(last_assistant_message.into());
         self
     }
 }

@@ -1,4 +1,4 @@
-use rig::completion::Message;
+use rig::message::UserContent;
 use rig::{Agent, AgentBuilder};
 use toasty::Db;
 
@@ -37,7 +37,7 @@ impl TitleAgent {
         Self { inner }
     }
 
-    pub async fn title(&self, prompt: impl Into<Message>) -> Option<String> {
+    pub async fn title(&self, prompt: Vec<UserContent>) -> Option<String> {
         let resp = self.inner.prompt(prompt).await.ok()?;
         let output = resp.output();
         let output = output.trim();
