@@ -15,7 +15,7 @@ use aries_runtime::session::PromptOutcome;
 use jiff::Timestamp;
 use tracing::{info, instrument};
 
-use self::message::UserMessage;
+use self::message::into_user_contents;
 use self::session_update::SessionUpdates;
 
 #[instrument(name = "acp.prompt", skip_all, fields(session_id = %req.session_id))]
@@ -28,7 +28,6 @@ pub async fn prompt(
     info!(content_blocks = req.prompt.len(), "Received prompt request");
 
     let session_id = req.session_id.to_string();
-    let prompt = UserMessage::new(req.prompt);
     let session = {
         let registry = registry.lock().await;
         let Some(session) = registry.session(&session_id) else {
@@ -46,8 +45,7 @@ pub async fn prompt(
         std::future::ready(())
     };
 
-    // TODO: 这里使用了 prompt.0 这个设计比较丑陋, 下个 commit 重新设计一下类型之间的转换.
-    let result = session.prompt(prompt.0, callback).await;
+    let result = session.prompt(into_user_contents(req.prompt), callback).await;
     let (stop_reason, usage) = match result {
         Ok(PromptOutcome::Completed(final_res)) => {
             let usage = final_res.usage();
