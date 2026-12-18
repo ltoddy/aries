@@ -1,11 +1,12 @@
 pub mod message;
 pub mod plan;
 pub mod session_update;
+pub mod usage;
 
 use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
     self, PromptRequest, PromptResponse, SessionInfoUpdate, SessionNotification, SessionUpdate,
-    StopReason, Usage,
+    StopReason,
 };
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Client, Error};
@@ -17,6 +18,7 @@ use tracing::{info, instrument};
 
 use self::message::into_user_contents;
 use self::session_update::SessionUpdates;
+use self::usage::into_acp_usage;
 
 #[instrument(name = "acp.prompt", skip_all, fields(session_id = %req.session_id))]
 pub async fn prompt(
@@ -48,20 +50,7 @@ pub async fn prompt(
     let result = session.prompt(into_user_contents(req.prompt), callback).await;
     let (stop_reason, usage) = match result {
         Ok(PromptOutcome::Completed(final_res)) => {
-            let usage = final_res.usage();
-            let total_tokens = usage.total_tokens.unwrap_or(0);
-            let input_tokens = usage.input_tokens.unwrap_or(0);
-            let output_tokens = usage.output_tokens.unwrap_or(0);
-            let thought_tokens = usage.reasoning_tokens.unwrap_or(0);
-            let cached_read_tokens = usage.cached_input_tokens.unwrap_or(0);
-            let cached_write_tokens = usage.cache_creation_input_tokens.unwrap_or(0);
-
-            let usage = Usage::new(total_tokens, input_tokens, output_tokens)
-                .thought_tokens(thought_tokens)
-                .cached_read_tokens(cached_read_tokens)
-                .cached_write_tokens(cached_write_tokens);
-
-            (StopReason::EndTurn, Some(usage))
+            (StopReason::EndTurn, Some(into_acp_usage(final_res.usage())))
         },
         Ok(PromptOutcome::Cancelled(_)) => (StopReason::Cancelled, None),
         Err(err) => return responder.respond_with_internal_error(err.to_string()),
