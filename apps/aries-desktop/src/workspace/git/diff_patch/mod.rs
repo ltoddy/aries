@@ -155,10 +155,6 @@ impl SourceLine {
         self.modified_line
     }
 
-    pub fn content(&self) -> &str {
-        &self.content
-    }
-
     pub fn has_no_newline(&self) -> bool {
         self.no_newline
     }

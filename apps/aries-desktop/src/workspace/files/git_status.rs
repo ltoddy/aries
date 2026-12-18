@@ -4,7 +4,8 @@ use std::{fs, io};
 
 use git2::{ErrorCode, Repository, Status, StatusOptions};
 use gpui_kit::component::ActiveTheme;
-use gpui_kit::{App, Hsla};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{App, Div, Hsla, ParentElement, Styled, div};
 use thiserror::Error;
 
 use crate::i18n::tools as text;
@@ -89,7 +90,7 @@ impl EntryGitStatus {
         }
     }
 
-    fn from_status(status: Status) -> Option<Self> {
+    pub fn from_status(status: Status) -> Option<Self> {
         if status.is_conflicted() {
             Some(Self::conflicted())
         } else if status.intersects(Status::INDEX_RENAMED | Status::WT_RENAMED) {
@@ -123,6 +124,15 @@ impl EntryGitStatus {
             Self::Ignored => 1,
         }
     }
+}
+
+pub fn git_status_marker(status: Option<EntryGitStatus>, cx: &App) -> Div {
+    div()
+        .w_4()
+        .flex_shrink_0()
+        .text_center()
+        .text_sm()
+        .when_some(status, |slot, status| slot.text_color(status.color(cx)).child(status.marker()))
 }
 
 #[derive(Debug, Error)]

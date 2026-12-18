@@ -2,7 +2,16 @@ use crate::workspace::git::diff_view::tools::*;
 
 impl GitDiffView {
     pub fn selection_changed(&mut self, cx: &mut Context<Self>) {
-        let selection = self.state.read(cx).selected_lines();
+        if self.split().is_none() {
+            self.update_line_selection(self.state.read(cx).selected_lines(), cx);
+        }
+    }
+
+    pub fn update_line_selection(
+        &mut self,
+        selection: Option<DiffLineRange>,
+        cx: &mut Context<Self>,
+    ) {
         if self.selection_snapshot == selection {
             return;
         }
@@ -36,16 +45,10 @@ impl GitDiffView {
     }
 
     pub fn set_location(&mut self, position: DiffLinePosition, cx: &mut Context<Self>) {
-        if let Some(model) = &self.model
-            && let Ok(endpoint) = endpoint(position.side(), position.line())
-            && let Some(source) = model.source_position(endpoint)
-        {
-            self.current_block = model
-                .blocks()
-                .iter()
-                .find(|block| block.contains(source))
-                .map(|block| block.index());
-        }
+        self.current_block = self.model.as_ref().and_then(|model| {
+            let source = model.source_position(endpoint(position.side(), position.line()).ok()?)?;
+            model.blocks().iter().find(|block| block.contains(source)).map(ChangeBlock::index)
+        });
         self.location = Some(position);
         cx.notify();
     }
@@ -220,7 +223,7 @@ impl GitDiffView {
         let position = DiffLinePosition::new(file.path().clone(), side, number as usize);
         self.current_block = Some(index);
         self.location = Some(position.clone());
-        self.state.update(cx, |state, cx| state.scroll_to_line(position, cx));
+        self.reveal_position(position, cx);
         cx.notify();
     }
 
@@ -229,8 +232,12 @@ impl GitDiffView {
         if count == 0 {
             return;
         }
-        let current = self.current_block.unwrap_or(0);
-        let next = if backwards { (current + count - 1) % count } else { (current + 1) % count };
+        let next = match (self.current_block, backwards) {
+            (Some(current), true) => (current + count - 1) % count,
+            (Some(current), false) => (current + 1) % count,
+            (None, true) => count - 1,
+            (None, false) => 0,
+        };
         self.choose_block(next, cx);
     }
 

@@ -8,7 +8,7 @@ use gpui_kit::*;
 
 use crate::i18n::workspace as text;
 use crate::workspace::SessionView;
-use crate::workspace::files::{FileView, OpenFile};
+use crate::workspace::files::{FileView, OpenFile, file_icon};
 use crate::workspace::git::diff_view::GitDiffView;
 use crate::workspace::settings::palette::Palette;
 use crate::workspace::workspace_view::{WorkspacePage, WorkspaceView};
@@ -107,10 +107,8 @@ impl FileTab {
         } else {
             let icon = if failed {
                 IconName::Info
-            } else if image {
-                IconName::Image
             } else {
-                IconName::FileCode
+                target.map_or(IconName::File, |target| file_icon(target.path()))
             };
             Icon::new(icon)
                 .size_3()

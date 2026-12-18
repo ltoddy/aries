@@ -3,7 +3,6 @@ use std::fmt::{Display, Formatter, Result as FmtResult};
 use std::path::{Path, PathBuf};
 
 use git2::{Diff, DiffFindOptions, DiffOptions, Patch, Repository, Status, StatusOptions};
-use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
 
@@ -32,6 +31,10 @@ impl FileChange {
 
     pub fn status(&self) -> Status {
         self.status
+    }
+
+    pub fn entry_status(&self) -> EntryGitStatus {
+        EntryGitStatus::from_status(self.status).unwrap_or_else(EntryGitStatus::modified)
     }
 
     pub fn lines(&self) -> LineChanges {
@@ -134,38 +137,6 @@ fn read_line_changes(
     Ok(changes)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StatusKind {
-    Conflicted,
-    Renamed,
-    Deleted,
-    Untracked,
-    Added,
-    TypeChanged,
-    Modified,
-}
-
-impl StatusKind {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Conflicted => EntryGitStatus::conflicted(),
-            Self::Renamed => EntryGitStatus::renamed(),
-            Self::Deleted => EntryGitStatus::deleted(),
-            Self::Untracked => EntryGitStatus::untracked(),
-            Self::Added => EntryGitStatus::added(),
-            Self::TypeChanged => EntryGitStatus::type_changed(),
-            Self::Modified => EntryGitStatus::modified(),
-        }
-        .label()
-    }
-}
-
-impl Display for StatusKind {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> FmtResult {
-        formatter.write_str(self.label())
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangedFile {
     path: String,
@@ -175,24 +146,6 @@ pub struct ChangedFile {
 }
 
 impl ChangedFile {
-    pub fn status_kind(status: Status) -> StatusKind {
-        if status.is_conflicted() {
-            StatusKind::Conflicted
-        } else if status.intersects(Status::INDEX_RENAMED | Status::WT_RENAMED) {
-            StatusKind::Renamed
-        } else if status.intersects(Status::INDEX_DELETED | Status::WT_DELETED) {
-            StatusKind::Deleted
-        } else if status.is_wt_new() {
-            StatusKind::Untracked
-        } else if status.is_index_new() {
-            StatusKind::Added
-        } else if status.intersects(Status::INDEX_TYPECHANGE | Status::WT_TYPECHANGE) {
-            StatusKind::TypeChanged
-        } else {
-            StatusKind::Modified
-        }
-    }
-
     pub fn change(&self, group: ChangeGroup) -> Option<&FileChange> {
         match group {
             ChangeGroup::Staged => self.staged.as_ref(),
@@ -382,6 +335,10 @@ impl ChangeGroup {
 }
 
 impl LineChanges {
+    pub fn text(added: usize, deleted: usize) -> Self {
+        Self::Text { added, deleted }
+    }
+
     pub fn render(self, cx: &App) -> AnyElement {
         let row = div().id("line-changes").flex_shrink_0().flex().items_center().gap_1().text_xs();
         match self {
@@ -395,19 +352,5 @@ impl LineChanges {
             },
         }
         .into_any_element()
-    }
-}
-
-impl ChangedFile {
-    pub fn status_icon(status: Status) -> IconName {
-        match Self::status_kind(status) {
-            StatusKind::Conflicted => IconName::FileExclamationPoint,
-            StatusKind::Renamed => IconName::FileOutput,
-            StatusKind::Deleted => IconName::FileMinus,
-            StatusKind::Untracked => IconName::FileQuestionMark,
-            StatusKind::Added => IconName::FilePlusCorner,
-            StatusKind::TypeChanged => IconName::FileType,
-            StatusKind::Modified => IconName::FilePen,
-        }
     }
 }
