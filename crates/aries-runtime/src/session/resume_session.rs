@@ -116,7 +116,6 @@ impl Session {
             hook,
             mcp_clients,
             extensions,
-            last_assistant_message: None,
             compactor,
             db,
         };

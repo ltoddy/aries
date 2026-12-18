@@ -208,16 +208,16 @@ impl Tool for AgentTool {
             &message_id,
             &message_id,
         );
-        let mut final_res = PromptResponse::new("", Default::default());
+        let mut prompt_res = PromptResponse::new("", Default::default());
         while let Some(chunk) = stream.next().await {
             let chunk = chunk.map_err(AgentError::execution)?;
             self.notifier.send_session_message_chunk(&message_id, chunk.clone());
 
             if let MultiTurnStreamItem::FinalResponse(res) = chunk {
-                final_res = res;
+                prompt_res = res;
             }
         }
 
-        Ok(AgentOutput::new(agent_id, final_res.output(), dir))
+        Ok(AgentOutput::new(agent_id, prompt_res.output(), dir))
     }
 }

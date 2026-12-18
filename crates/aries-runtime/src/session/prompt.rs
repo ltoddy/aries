@@ -25,17 +25,14 @@ impl Session {
     pub async fn prompt<F, Fut>(
         &mut self,
         mut prompt: Vec<UserContent>,
-        mut callback: F,
+        callback: F,
         cancel_token: CancellationToken,
     ) -> crate::agent::AriesResult<PromptOutcome>
     where
         F: FnMut(AgentEvent) -> Fut,
         Fut: Future<Output = ()>,
     {
-        self.summarize_title(prompt.clone()).await;
-
-        self.last_assistant_message = None;
-        let message_id = format!("user-{}", nanoid::nanoid!());
+        self.spawn_session_title_task(prompt.clone()).await;
 
         if let Some(UserContent::Text(text)) = prompt.first()
             && let Some(input) = text.text.trim().strip_prefix("/")
@@ -45,7 +42,6 @@ impl Session {
         }
 
         let user_input = message_to_simple_text(&prompt);
-
         let hook_context = self.fire_user_prompt_submit(&user_input).await?;
         self.compactor.pre_compact(&prompt).await;
 
@@ -55,72 +51,86 @@ impl Session {
         if let Some(reminder) = context {
             history.push(system_reminder(reminder));
         }
-        let final_res = {
-            let future = self.agent.prompt(prompt, history);
-            pin!(future);
 
-            let mut final_res = Ok(PromptResponse::new("", Default::default()));
-            let mut cancelled = false;
-            loop {
-                tokio::select! {
-                    biased;
-                    _ = cancel_token.cancelled() => {
-                        cancelled = true;
-                        break;
-                    }
-                    event = self.receiver.recv() => {
-                        if let Some(event) = event {
-                            callback(event).await;
-                        }
-                    }
-                    res = &mut future => {
-                        final_res = res;
-                        break;
-                    }
+        // TODO 代码需要优化设计
+
+        let outcome = self.loops(prompt, history, callback, cancel_token).await;
+        match outcome {
+            Err(err) => {
+                self.fire_stop_failure(err.to_string()).await;
+                Err(err)
+            },
+            Ok(PromptOutcome::Cancelled) => Ok(PromptOutcome::Cancelled),
+            Ok(PromptOutcome::Completed(prompt_res)) => {
+                self.fire_stop(prompt_res.output()).await;
+                if let Some(completion) = prompt_res.completion_calls.last() {
+                    self.compactor.post_compact(completion.usage).await;
                 }
-            }
-            while let Ok(event) = self.receiver.try_recv() {
-                callback(event).await;
-            }
 
-            if cancelled {
-                return Ok(PromptOutcome::Cancelled(message_id));
-            }
-
-            match final_res {
-                Ok(res) => res,
-                Err(err) => {
-                    self.fire_stop_failure(err.to_string()).await;
-                    return Err(err);
-                },
-            }
-        };
-
-        let output = final_res.output();
-        self.last_assistant_message = Some(output.clone());
-        self.fire_stop(&output).await;
-        if let Some(completion) = final_res.completion_calls.last() {
-            self.compactor.post_compact(completion.usage).await;
+                Ok(PromptOutcome::Completed(prompt_res))
+            },
         }
-
-        Ok(PromptOutcome::Completed(Box::new(final_res)))
     }
 
-    async fn summarize_title(&mut self, prompt: impl Into<Message>) {
-        let session_id = self.state.session_id();
-        let Ok(Some(session)) = self.session_repo.find_last_by_session_id(&session_id).await else {
-            return;
-        };
-        if session.has_title() {
-            return;
+    async fn loops<F, Fut>(
+        &mut self,
+        prompt: Vec<UserContent>,
+        history: Vec<Message>,
+        mut callback: F,
+        cancel_token: CancellationToken,
+    ) -> crate::agent::AriesResult<PromptOutcome>
+    where
+        F: FnMut(AgentEvent) -> Fut,
+        Fut: Future<Output = ()>,
+    {
+        let future = self.agent.prompt(prompt, history);
+        pin!(future);
+        let mut prompt_res = Ok(PromptResponse::new("", Default::default()));
+        let mut cancelled = false;
+        loop {
+            tokio::select! {
+                biased;
+                _ = cancel_token.cancelled() => {
+                    cancelled = true;
+                    break;
+                }
+                event = self.receiver.recv() => {
+                    if let Some(event) = event {
+                        callback(event).await;
+                    }
+                }
+                res = &mut future => {
+                    prompt_res = res;
+                    break;
+                }
+            }
+        }
+        while let Ok(event) = self.receiver.try_recv() {
+            callback(event).await;
+        }
+        if cancelled {
+            return Ok(PromptOutcome::Cancelled);
         }
 
-        let prompt = prompt.into();
-        let mut session_repo = self.session_repo.clone();
-        let agent = TitleAgent::new(self.state.clone(), self.db.clone());
+        Ok(PromptOutcome::Completed(Box::new(prompt_res?)))
+    }
+
+    async fn spawn_session_title_task(&self, prompt: Vec<UserContent>) {
         let notifier = self.notifier.clone();
+        let state = self.state.clone();
+        let session_id = state.session_id();
+        let db = self.db.clone();
+        let mut session_repo = self.session_repo.clone();
 
         tokio::spawn(async move {
+            let Ok(Some(session)) = session_repo.find_last_by_session_id(&session_id).await else {
+                return;
+            };
+            if session.has_title() {
+                return;
+            }
+
+            let agent = TitleAgent::new(state, db);
             if let Some(title) = agent.title(prompt).await {
                 let _ = session_repo.update_title_by_session_id(session_id, &title).await;
 
@@ -150,11 +160,6 @@ impl Session {
         let input = StopFailureHookInput::new(self.state.session_id(), self.state.cwd(), &error)
             .transcript_dir(self.state.transcript_dir())
             .error_details(&error);
-
-        let input = match &self.last_assistant_message {
-            Some(message) => input.last_assistant_message(message),
-            None => input,
-        };
 
         self.hooks_executor.fire_stop_failure(input).await;
     }

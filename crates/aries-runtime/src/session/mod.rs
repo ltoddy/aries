@@ -52,7 +52,7 @@ use crate::state::State;
 
 pub enum PromptOutcome {
     Completed(Box<PromptResponse>),
-    Cancelled(String),
+    Cancelled,
 }
 
 struct Session {
@@ -82,8 +82,6 @@ struct Session {
     #[allow(dead_code)]
     mcp_clients: Vec<McpConnection>,
     extensions: AgentExtensions,
-
-    last_assistant_message: Option<String>,
 }
 
 impl Session {
@@ -160,5 +158,5 @@ fn message_to_simple_text<'a>(content: impl IntoIterator<Item = &'a UserContent>
             UserContent::Text(t) => Some(t.text()),
             _ => None,
         })
-        .join("")
+        .join(" ")
 }

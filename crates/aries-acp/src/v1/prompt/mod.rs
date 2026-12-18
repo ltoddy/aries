@@ -49,10 +49,10 @@ pub async fn prompt(
 
     let result = session.prompt(into_user_contents(req.prompt), callback).await;
     let (stop_reason, usage) = match result {
-        Ok(PromptOutcome::Completed(final_res)) => {
-            (StopReason::EndTurn, Some(into_acp_usage(final_res.usage())))
+        Ok(PromptOutcome::Completed(prompt_res)) => {
+            (StopReason::EndTurn, Some(into_acp_usage(prompt_res.usage())))
         },
-        Ok(PromptOutcome::Cancelled(_)) => (StopReason::Cancelled, None),
+        Ok(PromptOutcome::Cancelled) => (StopReason::Cancelled, None),
         Err(err) => return responder.respond_with_internal_error(err.to_string()),
     };
 
