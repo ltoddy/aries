@@ -5,7 +5,7 @@ use nanoid::nanoid;
 
 use crate::context::compaction::ContextCompactor;
 
-const COMPACT: &str = "compaction";
+const COMPACT: &str = "compact";
 
 pub const BUILTIN_COMMANDS: &[(&str, &str)] =
     &[(COMPACT, "[builtin] compress the conversation context")];

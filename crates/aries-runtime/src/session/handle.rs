@@ -9,6 +9,7 @@ use aries_extension::mcp::McpDefinition;
 use aries_init::GlobalContext;
 use aries_settings::{ModelConfig, Setting};
 use rig::completion::{Effort, Message};
+use rig::message::UserContent;
 use toasty::Db;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
@@ -102,7 +103,7 @@ impl SessionHandle {
 
     pub async fn prompt<F, Fut>(
         &self,
-        prompt: impl Into<Message>,
+        prompt: Vec<UserContent>,
         callback: F,
     ) -> AriesResult<PromptOutcome>
     where

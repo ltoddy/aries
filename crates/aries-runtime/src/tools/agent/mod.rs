@@ -12,7 +12,7 @@ use aries_persistence::SubagentRepository;
 use futures::StreamExt;
 use regex_lite::Regex;
 use rig::agent::{AgentBuilder, MultiTurnStreamItem, PromptResponse};
-use rig::completion::Message;
+use rig::message::UserContent;
 use rig::tool::server::ToolServer;
 use rig::tool::{Tool, ToolContext};
 use serde_json::Value;
@@ -197,9 +197,9 @@ impl Tool for AgentTool {
 
         let message_id = format!("agent-message-{}", nanoid::nanoid!());
 
-        let message = Message::user(args.prompt);
-        compactor.pre_compact(&message).await;
-        let mut stream = agent.prompt(message).history(history).stream();
+        let prompt = vec![UserContent::text(&args.prompt)];
+        compactor.pre_compact(&prompt).await;
+        let mut stream = agent.prompt(args.prompt).history(history).stream();
 
         self.notifier.send_session_message(
             &message_id,
