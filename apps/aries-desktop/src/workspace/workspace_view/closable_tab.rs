@@ -24,12 +24,15 @@ impl ClosableTab {
                 .row
                 .w(width)
                 .max_w_full()
-                .bg(if active { p.background() } else { p.background().opacity(0.) })
+                .when(active, |row| row.bg(cx.theme().selection))
                 .when(!active, |row| row.hover(move |style| style.bg(p.hover()))),
             select: tab
                 .select
                 .custom(ButtonCustomVariant::new(cx).active(cx.theme().button_active)),
-            label: tab.label.text_color(if active { p.foreground() } else { p.muted() }),
+            label: tab
+                .label
+                .text_color(if active { p.foreground() } else { p.muted() })
+                .when(active, |label| label.font_weight(FontWeight::SEMIBOLD)),
             close: tab.close,
         }
     }

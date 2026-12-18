@@ -145,26 +145,31 @@ impl Render for WorkspaceView {
                         .h_full()
                         .flex_1()
                         .min_w_0()
-                        .when(sidebar_visible, |bar| {
-                            let inset = if cfg!(target_os = "macos") { px(80.) } else { px(12.) };
-                            bar.child(
-                                div()
-                                    .w(sidebar_width - inset)
-                                    .flex_shrink_0()
-                                    .px_2()
-                                    .text_sm()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Aries"),
-                            )
-                        })
-                        .child(self.render_tab_bar(p, sidebar_available, cx))
                         .child(
                             div()
-                                .w_20()
+                                .flex()
+                                .items_center()
                                 .h_full()
                                 .flex_shrink_0()
-                                .child(self.fps_counter.clone().cached(panel_style.clone())),
+                                .px_2()
+                                .gap_2()
+                                .when(sidebar_visible, |group| {
+                                    let inset =
+                                        if cfg!(target_os = "macos") { px(80.) } else { px(12.) };
+                                    group.w(sidebar_width - inset).child(
+                                        div()
+                                            .text_sm()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child("Aries"),
+                                    )
+                                })
+                                .child(
+                                    self.fps_counter
+                                        .clone()
+                                        .cached(div().w(rems(3.5)).h_full().style().clone()),
+                                ),
                         )
+                        .child(self.render_tab_bar(p, sidebar_available, cx))
                         .child(div().w_3().h_full().flex_shrink_0()),
                 ),
             )
