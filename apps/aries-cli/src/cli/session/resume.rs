@@ -6,6 +6,7 @@ use aries_runtime::registry::SessionRegistry;
 use aries_settings::SettingLoader;
 use clap::Parser;
 use colored::Colorize;
+use rig::message::UserContent;
 use rustyline::error::ReadlineError;
 use tracing::info_span;
 
@@ -66,8 +67,9 @@ pub async fn execute(args: ResumeSessionsArgs, gctx: GlobalContext) -> Result<()
                 print!("{}: ", "Aries".magenta());
                 let start = Instant::now();
 
+                let content = vec![UserContent::text(input)];
                 if let Err(err) = session
-                    .prompt(input, |event| async move {
+                    .prompt(content, |event| async move {
                         print_agent_event(event);
                     })
                     .await

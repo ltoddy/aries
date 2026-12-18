@@ -24,7 +24,7 @@ impl Session {
     #[tracing::instrument(name = "prompt", skip_all, fields(session_id = %self.state.session_id()))]
     pub async fn prompt<F, Fut>(
         &mut self,
-        prompt: impl Into<Message>,
+        mut prompt: Vec<UserContent>,
         mut callback: F,
         cancel_token: CancellationToken,
     ) -> crate::agent::AriesResult<PromptOutcome>
@@ -32,18 +32,16 @@ impl Session {
         F: FnMut(AgentEvent) -> Fut,
         Fut: Future<Output = ()>,
     {
-        let mut prompt: Message = prompt.into();
         self.summarize_title(prompt.clone()).await;
 
         self.last_assistant_message = None;
         let message_id = format!("user-{}", nanoid::nanoid!());
 
-        if let Message::User { ref content } = prompt
-            && let Some(UserContent::Text(text)) = content.first()
+        if let Some(UserContent::Text(text)) = prompt.first()
             && let Some(input) = text.text.trim().strip_prefix("/")
             && let Some(slash_command) = self.try_execute_slash_command(input).await
         {
-            prompt = Message::user(slash_command.trim_start());
+            prompt = vec![UserContent::text(slash_command.trim_start())];
         }
 
         let user_input = message_to_simple_text(&prompt);

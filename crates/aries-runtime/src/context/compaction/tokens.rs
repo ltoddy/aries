@@ -95,7 +95,7 @@ impl TokenEstimator for Message {
     }
 }
 
-impl TokenEstimator for Vec<UserContent> {
+impl TokenEstimator for [UserContent] {
     fn estimate_tokens(&self) -> u64 {
         self.iter().map(|content| content.estimate_tokens()).sum::<u64>()
     }

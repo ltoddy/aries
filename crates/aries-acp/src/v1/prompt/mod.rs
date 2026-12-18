@@ -28,7 +28,7 @@ pub async fn prompt(
     info!(content_blocks = req.prompt.len(), "Received prompt request");
 
     let session_id = req.session_id.to_string();
-    let prompt = UserMessage::from(req.prompt);
+    let prompt = UserMessage::new(req.prompt);
     let session = {
         let registry = registry.lock().await;
         let Some(session) = registry.session(&session_id) else {
@@ -46,7 +46,8 @@ pub async fn prompt(
         std::future::ready(())
     };
 
-    let result = session.prompt(prompt, callback).await;
+    // TODO: 这里使用了 prompt.0 这个设计比较丑陋, 下个 commit 重新设计一下类型之间的转换.
+    let result = session.prompt(prompt.0, callback).await;
     let (stop_reason, usage) = match result {
         Ok(PromptOutcome::Completed(final_res)) => {
             let usage = final_res.usage();

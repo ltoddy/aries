@@ -10,7 +10,8 @@ mod window;
 use aries_communicate::{CompactionStatus, Notifier};
 use nanoid::nanoid;
 use rig::Model;
-use rig::completion::{Message, Usage};
+use rig::completion::Usage;
+use rig::message::UserContent;
 use rig::providers::openai::wire::OpenAiWire;
 
 pub use self::agent::{CompactAgent, CompactOutcome, compact_summary};
@@ -46,7 +47,7 @@ impl ContextCompactor {
         self.agent.set_model(model);
     }
 
-    pub async fn pre_compact(&mut self, prompt: &Message) {
+    pub async fn pre_compact(&mut self, prompt: impl AsRef<[UserContent]>) {
         let mut history = self.chat_context.history().await;
         if micro_compact(&mut history, KEEP_RECENT) {
             self.chat_context.overwrite(history).await;
@@ -59,7 +60,7 @@ impl ContextCompactor {
 
         let estimated_tokens = {
             let read = self.chat_context.history().await;
-            read.estimate_tokens().saturating_add(prompt.estimate_tokens())
+            read.estimate_tokens().saturating_add(prompt.as_ref().estimate_tokens())
         };
 
         if estimated_tokens >= compact_threshold {

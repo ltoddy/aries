@@ -1,11 +1,10 @@
 use agent_client_protocol::v1::schema::{ContentBlock, EmbeddedResourceResource};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use rig::completion::Message;
 use rig::message::{AudioMediaType, DocumentMediaType, ImageMediaType, MimeType, UserContent};
 
 #[derive(Clone, Debug)]
-pub struct UserMessage(Message);
+pub struct UserMessage(pub Vec<UserContent>);
 
 impl UserMessage {
     pub fn new(value: impl IntoIterator<Item = ContentBlock>) -> Self {
@@ -62,18 +61,6 @@ impl UserMessage {
             })
             .collect::<Vec<UserContent>>();
 
-        Self(Message::from(content))
-    }
-}
-
-impl From<Vec<ContentBlock>> for UserMessage {
-    fn from(value: Vec<ContentBlock>) -> Self {
-        Self::new(value)
-    }
-}
-
-impl From<UserMessage> for Message {
-    fn from(value: UserMessage) -> Self {
-        value.0
+        Self(content)
     }
 }

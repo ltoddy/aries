@@ -4,6 +4,7 @@ use aries_runtime::registry::SessionRegistry;
 use aries_settings::SettingLoader;
 use clap::Parser;
 use colored::Colorize;
+use rig::message::UserContent;
 use tracing::info_span;
 
 use crate::Result;
@@ -41,6 +42,7 @@ pub async fn execute(args: PromptArgs, gctx: GlobalContext) -> Result<()> {
     let callback = async |event: AgentEvent| {
         print_agent_event(event);
     };
-    session.prompt(&args.prompt, callback).await.map_err(Error::prompt)?;
+    let content = vec![UserContent::text(args.prompt)];
+    session.prompt(content, callback).await.map_err(Error::prompt)?;
     Ok(())
 }

@@ -153,15 +153,12 @@ fn system_reminder(content: impl AsRef<str>) -> Message {
     Message::user(["<system-reminder>", content, "</system-reminder>"].join("\n"))
 }
 
-fn message_to_simple_text(message: &Message) -> String {
-    match message {
-        Message::User { content } => content
-            .iter()
-            .filter_map(|chunk| match chunk {
-                UserContent::Text(t) => Some(t.text()),
-                _ => None,
-            })
-            .join(""),
-        _ => String::new(),
-    }
+fn message_to_simple_text<'a>(content: impl IntoIterator<Item = &'a UserContent>) -> String {
+    content
+        .into_iter()
+        .filter_map(|chunk| match chunk {
+            UserContent::Text(t) => Some(t.text()),
+            _ => None,
+        })
+        .join("")
 }
