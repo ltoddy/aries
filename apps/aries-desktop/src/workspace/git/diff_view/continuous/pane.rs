@@ -7,7 +7,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::diff::{DiffLinePosition, DiffSide};
 use gpui_kit::component::input::{
     Editor, EditorState, FoldRange, GutterDecoration, LineDecoration, LineDecorationProvider,
-    RangeDecoration, RangeDecorationStyle, RopeExt, TabSize,
+    OverviewRulerDecoration, OverviewRulerLane, RangeDecoration, RangeDecorationStyle, RopeExt,
+    TabSize,
 };
 use gpui_kit::component::{ActiveTheme, Side, Theme};
 use gpui_kit::{
@@ -197,22 +198,25 @@ impl PaneRows {
     }
 
     fn install(self: &Rc<Self>, editor: &Entity<EditorState>, cx: &mut App) -> Subscription {
-        let (inline, gutter, boundaries) = editor.update(cx, |state, cx| {
-            let boundaries: Vec<_> = self
+        let (inline, gutter, ruler, bands) = editor.update(cx, |state, cx| {
+            let bands: Vec<_> = self
                 .document
                 .changes()
                 .iter()
-                .filter_map(|band| {
+                .map(|band| {
                     let rows = band.rows(self.side);
-                    (rows.len() < band.rows(self.other()).len())
-                        .then(|| state.text().line_start_offset(rows.end))
+                    let text = state.text();
+                    let bytes =
+                        text.line_start_offset(rows.start)..text.line_start_offset(rows.end);
+                    (bytes, rows.len() < band.rows(self.other()).len())
                 })
                 .collect();
             state.create_line_decorations_collection(self.clone(), cx);
             (
                 state.create_range_decorations_collection(Vec::new(), cx),
                 state.create_gutter_decorations_collection(Vec::new(), cx),
-                boundaries,
+                state.create_overview_ruler_decorations_collection(Vec::new(), cx),
+                bands,
             )
         });
         let rows = self.clone();
@@ -237,9 +241,23 @@ impl PaneRows {
                 cx,
             );
             gutter.set(
-                boundaries
+                bands
                     .iter()
-                    .map(|&at| GutterDecoration::new(at..at).with_color(missing))
+                    .filter(|(_, shorter)| *shorter)
+                    .map(|(bytes, _)| {
+                        GutterDecoration::new(bytes.end..bytes.end).with_color(missing)
+                    })
+                    .collect(),
+                cx,
+            );
+            ruler.set(
+                bands
+                    .iter()
+                    .map(|(bytes, _)| {
+                        OverviewRulerDecoration::new(bytes.clone())
+                            .with_lane(OverviewRulerLane::Left)
+                            .with_color(if bytes.is_empty() { missing } else { color })
+                    })
                     .collect(),
                 cx,
             );

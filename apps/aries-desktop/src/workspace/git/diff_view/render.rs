@@ -270,7 +270,11 @@ impl GitDiffView {
                     }),
                 )
         } else {
-            surface.id("git-diff-selection-menu").child(self.render_unified(snapshot.clone(), cx))
+            surface
+                .id("git-diff-selection-menu")
+                .relative()
+                .child(self.render_unified(snapshot.clone(), cx))
+                .children(self.overview.clone().map(UnifiedOverview::ruler))
         };
         surface
             .context_menu(move |menu, _, cx| {

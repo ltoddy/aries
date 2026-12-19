@@ -16,6 +16,7 @@ use gpui_kit::*;
 
 use self::continuous::document::{ContinuousDocument, DISPLAY_CONTEXT_LINES};
 use self::continuous::{ContinuousDiff, ContinuousSelection};
+use self::overview::UnifiedOverview;
 use crate::error::details;
 use crate::i18n::tools as text;
 use crate::workspace::SessionView;
@@ -29,6 +30,7 @@ use crate::workspace::git::repository::{
 
 mod continuous;
 mod header;
+mod overview;
 mod tools;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,6 +82,7 @@ pub struct GitDiffView {
     state: Entity<DiffState>,
     window: Option<AsyncWindowContext>,
     continuous: Option<(Entity<ContinuousDiff>, Subscription)>,
+    overview: Option<Arc<UnifiedOverview>>,
     preferred_mode: DiffMode,
     patch: Arc<String>,
     display_patch: Arc<String>,
@@ -137,6 +140,7 @@ impl GitDiffView {
             state,
             window: None,
             continuous: None,
+            overview: None,
             preferred_mode: DiffMode::Split,
             patch: Arc::new(String::new()),
             display_patch: Arc::new(String::new()),
@@ -258,6 +262,7 @@ impl GitDiffView {
         self.display_patch = Arc::new(String::new());
         self.error = None;
         self.continuous = None;
+        self.overview = None;
         self.reset_tools();
         self.state.update(cx, |state, cx| state.set_files(Vec::new(), cx));
         cx.notify();
@@ -322,9 +327,16 @@ impl GitDiffView {
                     } else {
                         DiffPatch::parse(&patch).map(|model| Some(Arc::new(model)))
                     };
-                    let document = match files.as_slice() {
-                        [file] if !requires_unified_view(file) => {
-                            ContinuousDocument::from_patch(&display_patch)
+                    let parsed = if display_patch.as_bytes().contains(&0) {
+                        None
+                    } else {
+                        git2::Diff::from_buffer(display_patch.as_bytes()).ok()
+                    };
+                    let overview =
+                        parsed.as_ref().and_then(UnifiedOverview::from_diff).map(Arc::new);
+                    let document = match (files.as_slice(), &parsed) {
+                        ([file], Some(diff)) if !requires_unified_view(file) => {
+                            ContinuousDocument::from_diff(diff)
                                 .filter(|doc| {
                                     doc.row_count(DiffSide::Original) > 0
                                         && doc.row_count(DiffSide::Modified) > 0
@@ -333,7 +345,14 @@ impl GitDiffView {
                         },
                         _ => None,
                     };
-                    Ok(Some((Arc::new(patch), Arc::new(display_patch), files, model, document)))
+                    Ok(Some((
+                        Arc::new(patch),
+                        Arc::new(display_patch),
+                        files,
+                        model,
+                        document,
+                        overview,
+                    )))
                 })
                 .await;
             let _ = view.update_in(&mut window_context, |this, window, cx| {
@@ -345,7 +364,10 @@ impl GitDiffView {
                 let mut changed = false;
                 match result {
                     Ok(result) => {
-                        if let Some((patch, display_patch, files, model, document)) = result {
+                        if let Some((patch, display_patch, files, model, document, overview)) =
+                            result
+                        {
+                            this.overview = overview;
                             this.set_document(files, document, window, cx);
                             this.patch = patch;
                             this.display_patch = display_patch;

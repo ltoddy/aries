@@ -93,15 +93,11 @@ pub struct ContinuousDocument {
 }
 
 impl ContinuousDocument {
-    pub fn from_patch(raw: &str) -> Option<Self> {
-        if raw.as_bytes().contains(&0) {
-            return None;
-        }
-        let diff = Diff::from_buffer(raw.as_bytes()).ok()?;
+    pub fn from_diff(diff: &Diff<'_>) -> Option<Self> {
         if diff.deltas().len() != 1 {
             return None;
         }
-        let patch = Patch::from_diff(&diff, 0).ok()??;
+        let patch = Patch::from_diff(diff, 0).ok()??;
         let delta = patch.delta();
         if patch.num_hunks() == 0
             || delta.flags().is_binary()
