@@ -10,7 +10,7 @@ Aries 是一个 AI 编程助手：桌面端把对话、Git 差异和终端放在
 
 ## 快速开始
 
-在 macOS 上安装好 Rust 和 `just` 后，从仓库根目录运行：
+项目使用 Rust nightly。在 macOS 上安装 [rustup](https://rustup.rs/) 和 `just` 后，从仓库根目录运行以下命令；rustup 会按 `rust-toolchain.toml` 自动选择工具链，无需更改全局默认版本。
 
 ```sh
 just install-desktop
