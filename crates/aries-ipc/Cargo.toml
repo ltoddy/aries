@@ -14,6 +14,7 @@ repository.workspace = true
 aries-init.workspace = true
 aries-persistence.workspace = true
 aries-proto.workspace = true
+futures.workspace = true
 itertools.workspace = true
 jiff.workspace = true
 thiserror.workspace = true

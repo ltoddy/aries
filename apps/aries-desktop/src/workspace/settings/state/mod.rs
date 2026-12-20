@@ -18,6 +18,7 @@ use tokio::sync::Mutex;
 
 use self::models::ModelSettings;
 use self::profile::ProfileSettings;
+use self::storage::StorageSettings;
 use crate::error::{details, log, report};
 use crate::i18n::{Language, settings as text};
 use crate::workspace::settings::preferences::{
@@ -37,9 +38,21 @@ enum SettingsPage {
     Models,
     MessageInput,
     Shortcuts,
+    Storage,
 }
 
 impl SettingsPage {
+    fn all() -> [Self; 6] {
+        [
+            Self::Appearance,
+            Self::Profile,
+            Self::Models,
+            Self::MessageInput,
+            Self::Shortcuts,
+            Self::Storage,
+        ]
+    }
+
     fn id(self) -> &'static str {
         match self {
             Self::Appearance => "settings-page-appearance",
@@ -47,6 +60,7 @@ impl SettingsPage {
             Self::Models => "settings-page-models",
             Self::MessageInput => "settings-page-message-input",
             Self::Shortcuts => "settings-page-shortcuts",
+            Self::Storage => "settings-page-storage",
         }
     }
 
@@ -57,6 +71,7 @@ impl SettingsPage {
             Self::Models => text::models(),
             Self::MessageInput => text::message_input(),
             Self::Shortcuts => text::shortcuts(),
+            Self::Storage => text::storage(),
         }
     }
 }
@@ -88,6 +103,7 @@ pub struct SettingsState {
     page: SettingsPage,
     models: Entity<ModelSettings>,
     profile: Entity<ProfileSettings>,
+    storage: Entity<StorageSettings>,
     preferences_path: PathBuf,
     window: AnyWindowHandle,
     settings: Preferences,
@@ -173,6 +189,7 @@ impl SettingsState {
             page: SettingsPage::Appearance,
             models: cx.new(|_| ModelSettings::new(loader.clone(), runtime.clone())),
             profile: cx.new(|cx| ProfileSettings::new(loader, runtime, avatar_path, window, cx)),
+            storage: cx.new(|_| StorageSettings::default()),
             preferences_path,
             window: window.window_handle(),
             settings,
@@ -314,3 +331,4 @@ impl SettingsState {
 mod models;
 mod page;
 mod profile;
+mod storage;

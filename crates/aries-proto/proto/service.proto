@@ -7,6 +7,7 @@ service AriesService {
   rpc GetTodayTokenUsage(GetTodayTokenUsageRequest) returns (GetTodayTokenUsageResponse);
   rpc ListSessionSubagents(ListSessionSubagentsRequest) returns (ListSessionSubagentsResponse);
   rpc GetSessionSystemPrompt(GetSessionSystemPromptRequest) returns (GetSessionSystemPromptResponse);
+  rpc ReclaimSpace(ReclaimSpaceRequest) returns (ReclaimSpaceResponse);
 }
 
 message Date {
@@ -65,4 +66,12 @@ message GetSessionSystemPromptRequest {
 
 message GetSessionSystemPromptResponse {
   string system_prompt = 1;
+}
+
+message ReclaimSpaceRequest {
+  bool dry_run = 1;
+}
+
+message ReclaimSpaceResponse {
+  uint64 bytes = 1;
 }
