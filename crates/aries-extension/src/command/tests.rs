@@ -229,7 +229,7 @@ async fn load_finds_commands_from_home_and_cwd() {
     let loader = CommandsLoader::new(&cwd, &home);
     let commands = loader.load().await;
 
-    let names: Vec<_> = commands.iter().map(|c| c.frontmatter.name.as_str()).sorted().collect_vec();
+    let names = commands.iter().map(|c| c.frontmatter.name.as_str()).sorted().collect::<Vec<_>>();
     assert_eq!(names, vec!["fix-typo", "summarize"]);
     assert!(commands.iter().all(|c| c.body.contains("body of")));
 }

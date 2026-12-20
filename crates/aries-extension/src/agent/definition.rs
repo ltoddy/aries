@@ -1,7 +1,6 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -69,6 +68,6 @@ impl Frontmatter {
             tools = tools.difference(&disallowed).copied().collect::<HashSet<_>>();
         }
 
-        tools.into_iter().collect_vec()
+        tools.into_iter().collect::<Vec<_>>()
     }
 }

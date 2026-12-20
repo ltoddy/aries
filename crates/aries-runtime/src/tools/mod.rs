@@ -90,7 +90,7 @@ pub fn create_tools<'a>(
     notifier: Notifier,
     db: Db,
 ) -> ToolSet {
-    let tool_names = tool_names.as_ref().iter().unique().collect_vec();
+    let tool_names = tool_names.as_ref().iter().unique().collect::<Vec<_>>();
     let mut tool_set = ToolSet::default();
     let ctx = ToolContext::new(notifier.clone(), state.cwd());
 
@@ -184,7 +184,7 @@ pub fn create_agent_tools<'a>(
     notifier: Notifier,
     db: Db,
 ) -> ToolSet {
-    let tool_names = tool_names.as_ref().iter().unique().collect_vec();
+    let tool_names = tool_names.as_ref().iter().unique().collect::<Vec<_>>();
     let mut tool_set = ToolSet::default();
     let ctx = ToolContext::new(notifier.clone(), cwd);
 

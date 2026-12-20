@@ -224,7 +224,7 @@ async fn load_finds_skills_from_home_and_cwd() {
     let loader = SkillsLoader::new(&cwd, &home, tmp.path());
     let skills = loader.load().await;
 
-    let names: Vec<_> = skills.iter().map(|s| s.frontmatter.name.as_str()).sorted().collect_vec();
+    let names = skills.iter().map(|s| s.frontmatter.name.as_str()).sorted().collect::<Vec<_>>();
     assert_eq!(names, vec!["fix-typo", "review"]);
     assert!(skills.iter().all(|s| s.body.contains("body of")));
 }

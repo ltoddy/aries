@@ -7,7 +7,6 @@ mod tests;
 
 use std::time::Instant;
 
-use itertools::Itertools;
 use rig::tool::{Tool, ToolContext};
 use serde_json::Value;
 
@@ -114,7 +113,7 @@ impl Tool for WebSearchTool {
                     r.content.unwrap_or_default(),
                 )
             })
-            .collect_vec();
+            .collect::<Vec<_>>();
 
         let output = WebSearchOutput::new(args.query, results, elapsed);
         Ok(output)

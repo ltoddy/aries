@@ -31,7 +31,7 @@ impl SkillsLoader {
         ]
         .into_iter()
         .unique()
-        .collect_vec();
+        .collect::<Vec<_>>();
 
         Self { roots }
     }

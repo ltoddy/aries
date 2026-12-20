@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use itertools::Itertools;
 use tempfile::TempDir;
 
 use super::*;
@@ -253,7 +252,7 @@ async fn executor_adds_command_json_additional_context() {
 
     match decision {
         HookDecision::Continue { contexts } => {
-            assert_eq!(contexts.into_iter().collect_vec(), ["from hook"])
+            assert_eq!(contexts.into_iter().collect::<Vec<_>>(), ["from hook"])
         },
         decision => panic!("expected context, got {decision:?}"),
     }
@@ -284,7 +283,7 @@ async fn executor_adds_plain_stdout_for_session_start() {
 
     match decision {
         HookDecision::Continue { contexts } => {
-            assert_eq!(contexts.into_iter().collect_vec(), ["startup-context"])
+            assert_eq!(contexts.into_iter().collect::<Vec<_>>(), ["startup-context"])
         },
         decision => panic!("expected context, got {decision:?}"),
     }
@@ -342,7 +341,7 @@ async fn executor_combines_context_from_multiple_matching_hooks() {
 
     match decision {
         HookDecision::Continue { contexts } => {
-            assert_eq!(contexts.into_iter().collect_vec(), ["first", "second"])
+            assert_eq!(contexts.into_iter().collect::<Vec<_>>(), ["first", "second"])
         },
         decision => panic!("expected combined context, got {decision:?}"),
     }
