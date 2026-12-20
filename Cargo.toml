@@ -51,9 +51,7 @@ nanoid = "0.5"
 parking_lot = "0.13"
 regex-lite = "0.1"
 reqwest = "0.13"
-rig = { version = "=0.48.0-rc.2", default-features = false, features = [
-    "agent",
-] }
+rig = { version = "=0.48.0-rc.2", default-features = false, features = ["agent"] }
 serde = "1.0"
 serde_json = "1.0"
 similar = "3.3"
@@ -63,11 +61,7 @@ toasty = { version = "0.12", default-features = false }
 tokio = "1"
 tonic = { version = "0.14", default-features = false }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", default-features = false, features = [
-    "registry",
-    "smallvec",
-    "tracing-log",
-] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "smallvec", "tracing-log"] }
 url = "2.5"
 
 [profile.dev]

@@ -5,7 +5,6 @@ use agent_client_protocol::v1::schema::{
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Client, Error};
 use aries_runtime::registry::SharedRegistry;
-use itertools::Itertools;
 use tracing::{info, instrument};
 
 use crate::v1::mcp::McpServers;
@@ -38,7 +37,7 @@ pub async fn resume_session(
                 AvailableCommandInput::Unstructured(UnstructuredCommandInput::new(hint))
             }))
         })
-        .collect_vec();
+        .collect::<Vec<_>>();
     let _ = cx.send_notification(SessionNotification::new(
         session.id(),
         SessionUpdate::AvailableCommandsUpdate(AvailableCommandsUpdate::new(available_commands)),

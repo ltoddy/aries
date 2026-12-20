@@ -5,8 +5,9 @@ use agent_client_protocol::v1::schema::{
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Client, Error};
 use aries_runtime::registry::SharedRegistry;
-use tracing::info;
+use tracing::{info, instrument};
 
+#[instrument(name = "acp.archive_session", skip_all, fields(session_id = %req.session_id))]
 pub async fn archive_session(
     req: ArchiveSessionRequest,
     responder: Responder<ArchiveSessionResponse>,

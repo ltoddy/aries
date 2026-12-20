@@ -20,7 +20,7 @@ impl CommandsLoader {
             vec![home_dir.join(".agents").join("commands"), cwd.join(".agents").join("commands")]
                 .into_iter()
                 .unique()
-                .collect_vec();
+                .collect::<Vec<_>>();
 
         Self { roots }
     }
@@ -31,7 +31,7 @@ impl CommandsLoader {
         let file_paths = file_paths
             .into_iter()
             .filter(|file_path| file_path.extension().eq(&Some("md".as_ref())))
-            .collect_vec();
+            .collect::<Vec<_>>();
 
         stream::iter(file_paths)
             .filter_map(|file_path| async move { headmatter::read(file_path).await.ok() })
