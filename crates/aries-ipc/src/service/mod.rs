@@ -2,14 +2,18 @@ mod get_session_system_prompt;
 mod get_today_token_usage;
 mod list_session_subagents;
 mod list_token_usages;
+mod reclaim_space;
 
 use aries_init::GlobalContext;
-use aries_persistence::{SubagentRepository, TokenUsage as TokenUsageRecord, TokenUsageRepository};
+use aries_persistence::{
+    SessionRepository, SubagentRepository, TokenUsage as TokenUsageRecord, TokenUsageRepository,
+};
 use aries_proto::aries_service_server::AriesService;
 use aries_proto::{
     GetSessionSystemPromptRequest, GetSessionSystemPromptResponse, GetTodayTokenUsageRequest,
     GetTodayTokenUsageResponse, ListSessionSubagentsRequest, ListSessionSubagentsResponse,
-    ListTokenUsagesRequest, ListTokenUsagesResponse, TokenUsage,
+    ListTokenUsagesRequest, ListTokenUsagesResponse, ReclaimSpaceRequest, ReclaimSpaceResponse,
+    TokenUsage,
 };
 use jiff::civil::Date;
 use toasty::Db;
@@ -20,14 +24,16 @@ pub struct AriesServiceImpl {
     gctx: GlobalContext,
     token_usage_repo: TokenUsageRepository,
     subagent_repo: SubagentRepository,
+    session_repo: SessionRepository,
 }
 
 impl AriesServiceImpl {
     pub fn new(gctx: GlobalContext, db: Db) -> Self {
         let token_usage_repo = TokenUsageRepository::new(db.clone());
-        let subagent_repo = SubagentRepository::new(db);
+        let subagent_repo = SubagentRepository::new(db.clone());
+        let session_repo = SessionRepository::new(db);
 
-        Self { gctx, token_usage_repo, subagent_repo }
+        Self { gctx, token_usage_repo, subagent_repo, session_repo }
     }
 }
 
@@ -59,6 +65,13 @@ impl AriesService for AriesServiceImpl {
         request: Request<GetSessionSystemPromptRequest>,
     ) -> Result<Response<GetSessionSystemPromptResponse>, Status> {
         self.__get_session_system_prompt(request).await
+    }
+
+    async fn reclaim_space(
+        &self,
+        request: Request<ReclaimSpaceRequest>,
+    ) -> Result<Response<ReclaimSpaceResponse>, Status> {
+        self.__reclaim_space(request).await
     }
 }
 

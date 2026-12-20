@@ -32,14 +32,13 @@ impl Session {
         F: FnMut(AgentEvent) -> Fut,
         Fut: Future<Output = ()>,
     {
-        self.spawn_session_title_task(prompt.clone()).await;
-
         if let Some(UserContent::Text(text)) = prompt.first()
             && let Some(input) = text.text.trim().strip_prefix("/")
             && let Some(slash_command) = self.try_execute_slash_command(input).await
         {
             prompt = vec![UserContent::text(slash_command.trim_start())];
         }
+        self.spawn_session_title_task(prompt.clone()).await;
 
         let user_input = message_to_simple_text(&prompt);
         let hook_context = self.fire_user_prompt_submit(&user_input).await?;

@@ -637,6 +637,7 @@ dependencies = [
  "aries-init",
  "aries-persistence",
  "aries-proto",
+ "futures",
  "itertools 0.16.0",
  "jiff 1.1.1",
  "thiserror 2.0.21",
