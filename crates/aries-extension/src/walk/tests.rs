@@ -1,7 +1,4 @@
-// This file contains tests generated with AI assistance.
-
-use crate::path_to_slug;
-use crate::walk::{walk_dir, walk_dirs};
+use super::*;
 
 #[test]
 fn walk_dir_returns_direct_children_when_not_recursive() {
@@ -70,11 +67,4 @@ fn walk_dirs_skips_non_directory_roots() {
     let entries = walk_dirs([&root, &non_directory], false, false).unwrap();
 
     assert_eq!(entries, [root.join("file.txt")]);
-}
-
-#[test]
-fn path_to_slug_replaces_non_alphanumeric_characters() {
-    let slug = path_to_slug("foo/bar baz.txt");
-
-    assert!(slug.ends_with("foo-bar-baz-txt"));
 }

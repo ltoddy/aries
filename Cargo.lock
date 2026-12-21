@@ -593,11 +593,12 @@ dependencies = [
 name = "aries-extension"
 version = "0.1.0"
 dependencies = [
- "aries-filesystem",
  "futures",
  "headmatter",
  "http",
+ "ignore",
  "itertools 0.16.0",
+ "parking_lot 0.13.0",
  "regex-lite",
  "reqwest 0.13.5",
  "serde",
@@ -610,15 +611,6 @@ dependencies = [
  "tracing",
  "url",
  "yaml_serde",
-]
-
-[[package]]
-name = "aries-filesystem"
-version = "0.1.0"
-dependencies = [
- "ignore",
- "parking_lot 0.13.0",
- "tempfile",
 ]
 
 [[package]]
@@ -687,7 +679,6 @@ version = "0.1.0"
 dependencies = [
  "aries-communicate",
  "aries-extension",
- "aries-filesystem",
  "aries-init",
  "aries-logger",
  "aries-persistence",

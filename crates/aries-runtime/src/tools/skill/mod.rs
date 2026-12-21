@@ -6,7 +6,6 @@ mod tests;
 
 use aries_extension::skill::SkillDefinition;
 use aries_extension::uri::path_to_uri;
-use aries_filesystem::walk::walk_dir;
 use itertools::Itertools;
 use rig::tool::{Tool, ToolContext};
 use serde_json::Value;
@@ -74,7 +73,7 @@ impl Tool for SkillTool {
         let dir =
             skill.location.parent().ok_or_else(|| SkillError::not_found(&args.name, &available))?;
 
-        let entries = walk_dir(dir, true, true)?;
+        let entries = aries_extension::walk_dir(dir, true, true)?;
         let files = entries
             .iter()
             .filter(|e| e.is_file())

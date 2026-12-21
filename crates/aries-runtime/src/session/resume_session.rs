@@ -15,7 +15,7 @@ use toasty::Db;
 use crate::context::compaction::ContextCompactor;
 use crate::context::{ChatContext, ChatHistory};
 use crate::mcp;
-use crate::memory::MemoryStore;
+use crate::memory::{MemoryStore, normalized_path};
 use crate::session::hook::SessionPromptHook;
 use crate::session::{DEFAULT_AGENT_NAME, Session, SessionError};
 use crate::settings::Settings;
@@ -62,8 +62,7 @@ impl Session {
         let mcp_clients = mcp::connect(&extensions.mcps, tool_server_handle.clone()).await;
 
         let memory_store =
-            MemoryStore::new(gctx.memory_root_dir().join(aries_filesystem::path_to_slug(&cwd)))
-                .await;
+            MemoryStore::new(gctx.memory_root_dir().join(normalized_path(&cwd))).await;
         let hooks_executor = Arc::new(HooksExecutor::new(extensions.hooks.clone()));
 
         let state = State::new(

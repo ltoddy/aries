@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -19,7 +22,7 @@ pub fn walk_dir(root: impl AsRef<Path>, recursive: bool, hidden: bool) -> io::Re
         ));
     }
 
-    walk_dirs([root], recursive, hidden)
+    crate::walk_dirs([root], recursive, hidden)
 }
 
 pub fn walk_dirs(
