@@ -11,11 +11,12 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
-aries-filesystem.workspace = true
 futures.workspace = true
 headmatter = { workspace = true, features = ["tokio"] }
 http.workspace = true
+ignore.workspace = true
 itertools.workspace = true
+parking_lot.workspace = true
 regex-lite.workspace = true
 reqwest.workspace = true
 serde = { workspace = true, features = ["derive"] }

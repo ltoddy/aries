@@ -1,7 +1,6 @@
 use aries_communicate::Notifier;
 use aries_extension::AgentExtensions;
 use aries_extension::agent::AgentDefinition;
-use aries_filesystem::path_to_slug;
 use aries_init::GlobalContext;
 use rig::agent::{AgentBuilder, AgentHook};
 use rig::tool::server::ToolServerHandle;
@@ -10,6 +9,7 @@ use toasty::Db;
 use crate::agent::AriesAgent;
 use crate::context::{ChatContext, ChatHistory};
 use crate::hooks::{TokenUsageHook, ToolCallHook, TranscriptHook};
+use crate::memory::normalized_path;
 use crate::preamble;
 use crate::state::State;
 
@@ -70,7 +70,7 @@ impl Builder {
             .preamble(agent.body.trim_start())
             .append_preamble(&preamble::env::section(&cwd, self.state.sandbox_mode()))
             .append_preamble(&preamble::memory::section(
-                self.gctx.memory_root_dir().join(path_to_slug(&cwd)),
+                self.gctx.memory_root_dir().join(normalized_path(&cwd)),
             ))
             .append_preamble(&preamble::skill::section(&self.extensions.skills))
             .append_preamble(&preamble::agentsmd::section(&cwd))

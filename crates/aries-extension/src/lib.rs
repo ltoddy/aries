@@ -5,8 +5,11 @@ pub mod mcp;
 pub mod skill;
 mod tool;
 pub mod uri;
+pub mod walk;
 
 use std::path::{Path, PathBuf};
+
+pub use self::walk::{walk_dir, walk_dirs};
 
 #[derive(Clone, Debug, Default)]
 pub struct AgentExtensions {

@@ -13,7 +13,6 @@ repository.workspace = true
 [dependencies]
 aries-communicate.workspace = true
 aries-extension.workspace = true
-aries-filesystem.workspace = true
 aries-init.workspace = true
 aries-logger.workspace = true
 aries-persistence.workspace = true

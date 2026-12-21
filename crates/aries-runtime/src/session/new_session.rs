@@ -15,7 +15,7 @@ use toasty::Db;
 use crate::context::compaction::ContextCompactor;
 use crate::context::{ChatContext, ChatHistory};
 use crate::mcp;
-use crate::memory::MemoryStore;
+use crate::memory::{MemoryStore, normalized_path};
 use crate::session::hook::SessionPromptHook;
 use crate::session::{DEFAULT_AGENT_NAME, Session, SessionError};
 use crate::settings::Settings;
@@ -105,8 +105,7 @@ impl Session {
         let compactor =
             ContextCompactor::new(state.clone(), chat_context.clone(), Notifier::clone(&notifier));
         let memory_store =
-            MemoryStore::new(gctx.memory_root_dir().join(aries_filesystem::path_to_slug(&cwd)))
-                .await;
+            MemoryStore::new(gctx.memory_root_dir().join(normalized_path(&cwd))).await;
 
         let file_path = state.session_dir().join("system-prompt.md");
         let _ = tokio::fs::write(file_path, agent.preamble()).await;

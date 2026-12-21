@@ -1,5 +1,3 @@
-use aries_filesystem::walk::walk_dir;
-
 use crate::skill::SkillDefinition;
 use crate::uri::path_to_uri;
 
@@ -27,7 +25,7 @@ impl<'a> SkillExecutor<'a> {
         })
         .into_owned();
 
-        let files = walk_dir(dir, true, true).unwrap_or_default();
+        let files = crate::walk_dir(dir, true, true).unwrap_or_default();
         let files = files
             .into_iter()
             .filter(|f| f.is_file())

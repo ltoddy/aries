@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
 
-use aries_filesystem::walk;
 use futures::{StreamExt, stream};
 use itertools::Itertools;
 
@@ -26,7 +25,9 @@ impl CommandsLoader {
     }
 
     pub async fn load(&self) -> Vec<CommandDefinition> {
-        let Ok(file_paths) = walk::walk_dirs(&self.roots, true, true) else { return vec![] };
+        let Ok(file_paths) = crate::walk_dirs(&self.roots, true, true) else {
+            return vec![];
+        };
 
         let file_paths = file_paths
             .into_iter()

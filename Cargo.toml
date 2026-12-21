@@ -6,7 +6,6 @@ members = [
     "crates/aries-apis",
     "crates/aries-communicate",
     "crates/aries-extension",
-    "crates/aries-filesystem",
     "crates/aries-init",
     "crates/aries-ipc",
     "crates/aries-logger",
@@ -31,7 +30,6 @@ agent-client-protocol = "5.9"
 aries-apis = { version = "0.1.0", path = "crates/aries-apis" }
 aries-communicate = { version = "0.1.0", path = "crates/aries-communicate" }
 aries-extension = { version = "0.1.0", path = "crates/aries-extension" }
-aries-filesystem = { version = "0.1.0", path = "crates/aries-filesystem" }
 aries-init = { version = "0.1.0", path = "crates/aries-init" }
 aries-logger = { version = "0.1.0", path = "crates/aries-logger" }
 aries-persistence = { version = "0.1.0", path = "crates/aries-persistence" }
