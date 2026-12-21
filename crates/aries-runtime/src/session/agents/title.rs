@@ -30,7 +30,7 @@ impl TitleAgent {
             )
             .add_hook(token_usage_hook)
             .reasoning(state.effort())
-            .default_max_turns(1);
+            .max_turns(1);
 
         let inner = builder.build();
 

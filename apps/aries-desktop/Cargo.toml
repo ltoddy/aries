@@ -21,7 +21,7 @@ aries-settings.workspace = true
 async-channel = "2.5"
 base64.workspace = true
 git2.workspace = true
-gpui-kit = { version = "1.0", features = [
+gpui-kit = { version = "1.1", features = [
     "profiler",
     "speech",
     "tree-sitter-bash",

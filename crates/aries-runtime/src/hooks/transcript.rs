@@ -1,6 +1,6 @@
 use rig::agent::{
-    AgentHook, CompletionCallAction, CompletionCallEvent, HookContext, ModelTurnAction,
-    ModelTurnFinished, OutcomeAction, OutcomeEvent, RunSettled,
+    AgentHook, CompletionCallEvent, HookAction, HookContext, ModelTurnFinished, OutcomeAction,
+    OutcomeEvent, RequestPatch, RetryRequest, RunSettled,
 };
 use rig::message::{AssistantMessage, Message};
 
@@ -80,7 +80,7 @@ impl AgentHook for TranscriptHook {
         &self,
         ctx: &HookContext,
         event: CompletionCallEvent<'_>,
-    ) -> CompletionCallAction {
+    ) -> HookAction<RequestPatch> {
         let progress = ctx
             .scratchpad()
             .get::<TranscriptProgress>()
@@ -95,14 +95,14 @@ impl AgentHook for TranscriptHook {
             .skip(progress.written)
             .collect::<Vec<Message>>();
         self.append_messages(ctx, &messages, progress).await;
-        CompletionCallAction::continue_run()
+        HookAction::Continue
     }
 
     async fn on_model_turn_finished(
         &self,
         ctx: &HookContext,
         event: ModelTurnFinished<'_>,
-    ) -> ModelTurnAction {
+    ) -> HookAction<RetryRequest> {
         if let Some(head) = ctx.scratchpad().get::<AssistantMessage>() {
             let assistant = head.with_content(event.content.clone());
             if !assistant.is_empty_turn() {
@@ -116,7 +116,7 @@ impl AgentHook for TranscriptHook {
                 ctx.scratchpad().insert(progress);
             }
         }
-        ModelTurnAction::continue_run()
+        HookAction::Continue
     }
 
     async fn on_outcome(&self, ctx: &HookContext, event: OutcomeEvent<'_>) -> OutcomeAction {

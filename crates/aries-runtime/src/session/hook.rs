@@ -10,9 +10,9 @@ use aries_extension::hook::input::{
 };
 use aries_extension::hook::{HookDecision, HooksExecutor};
 use rig::agent::{
-    AgentHook, CompletionCall, CompletionCallAction, CompletionCallEvent, DispatchAction,
-    DispatchEvent, HookContext, ModelTurnAction, ModelTurnFinished, MultiTurnStreamItem,
-    OutcomeAction, OutcomeEvent, RequestPatch,
+    AgentHook, CompletionCall, CompletionCallEvent, DispatchAction, DispatchEvent, HookAction,
+    HookContext, ModelTurnFinished, MultiTurnStreamItem, OutcomeAction, OutcomeEvent, RequestPatch,
+    RetryRequest,
 };
 use rig::effect::{Answered, EffectKind};
 use rig::message::CallId;
@@ -109,11 +109,11 @@ impl AgentHook for SessionPromptHook {
         &self,
         _ctx: &HookContext,
         event: CompletionCallEvent<'_>,
-    ) -> CompletionCallAction {
+    ) -> HookAction<RequestPatch> {
         let estimate_tokens = event.history.estimate_tokens() + event.prompt.estimate_tokens();
         let stuffed = estimate_tokens > self.window.sixty_percent_threshold();
         if !stuffed {
-            return CompletionCallAction::continue_run();
+            return HookAction::Continue;
         }
 
         let mut patched: Vec<_> =
@@ -131,20 +131,20 @@ impl AgentHook for SessionPromptHook {
             micro_compact(&mut patched, MICRO_COMPACT_KEEP_MESSAGES_AT_60_PERCENT);
         }
 
-        CompletionCallAction::patch(RequestPatch::new().history(patched))
+        HookAction::Apply(RequestPatch::new().history(patched))
     }
 
     async fn on_model_turn_finished(
         &self,
         _ctx: &HookContext,
         event: ModelTurnFinished<'_>,
-    ) -> ModelTurnAction {
+    ) -> HookAction<RetryRequest> {
         self.notifier.send_stream_item(MultiTurnStreamItem::CompletionCall(CompletionCall::new(
             event.turn,
             event.usage,
             event.raw.clone(),
         )));
-        ModelTurnAction::continue_run()
+        HookAction::Continue
     }
 
     async fn on_dispatch(&self, _ctx: &HookContext, event: DispatchEvent<'_>) -> DispatchAction {

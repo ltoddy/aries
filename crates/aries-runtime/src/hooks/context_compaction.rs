@@ -1,4 +1,4 @@
-use rig::agent::{AgentHook, CompletionCallAction, CompletionCallEvent, HookContext, RequestPatch};
+use rig::agent::{AgentHook, CompletionCallEvent, HookAction, HookContext, RequestPatch};
 
 use crate::context::compaction::{ContextWindow, TokenEstimator, micro_compact};
 
@@ -28,11 +28,11 @@ impl AgentHook for ContextCompactionHook {
         &self,
         _ctx: &HookContext,
         event: CompletionCallEvent<'_>,
-    ) -> CompletionCallAction {
+    ) -> HookAction<RequestPatch> {
         let estimate_tokens = event.history.estimate_tokens() + event.prompt.estimate_tokens();
         let stuffed = estimate_tokens > self.window.sixty_percent_threshold();
         if !stuffed {
-            return CompletionCallAction::continue_run();
+            return HookAction::Continue;
         }
 
         let mut patched: Vec<_> =
@@ -50,6 +50,6 @@ impl AgentHook for ContextCompactionHook {
             micro_compact(&mut patched, MICRO_COMPACT_KEEP_MESSAGES_AT_60_PERCENT);
         }
 
-        CompletionCallAction::patch(RequestPatch::new().history(patched))
+        HookAction::Apply(RequestPatch::new().history(patched))
     }
 }

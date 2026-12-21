@@ -80,7 +80,7 @@ impl Builder {
             .add_hook(tool_call_hook)
             .add_hook(hook)
             .reasoning(self.state.effort())
-            .default_max_turns(self.state.turns().as_usize());
+            .max_turns(self.state.turns().as_usize());
 
         let inner = builder.build();
 
