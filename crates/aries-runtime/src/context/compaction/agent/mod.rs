@@ -68,7 +68,7 @@ impl CompactAgent {
             .name(NAME)
             .description(DESCRIPTION)
             .preamble(PREAMBLE)
-            .default_max_turns(Self::COMPACTION_MAX_TURNS)
+            .max_turns(Self::COMPACTION_MAX_TURNS)
             .build();
 
         Self { inner: agent, transcript_dir }

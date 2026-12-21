@@ -39,7 +39,7 @@ aries-settings = { version = "0.1.0", path = "crates/aries-settings" }
 base64 = "0.23"
 colored = "3.1"
 futures = { version = "0.3", default-features = false, features = ["std"] }
-git2 = { version = "0.22.0-rc.1", default-features = false }
+git2 = { version = "0.22", default-features = false }
 headmatter = "0.3"
 http = "1.6"
 ignore = "0.4"
@@ -49,7 +49,7 @@ nanoid = "0.5"
 parking_lot = "0.13"
 regex-lite = "0.1"
 reqwest = "0.13"
-rig = { version = "=0.48.0-rc.2", default-features = false, features = ["agent"] }
+rig = { version = "=0.48.0-rc.3", default-features = false, features = ["agent"] }
 serde = "1.0"
 serde_json = "1.0"
 similar = "3.3"

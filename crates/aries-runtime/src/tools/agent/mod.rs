@@ -175,7 +175,7 @@ impl Tool for AgentTool {
             .add_hook(token_usage_hook)
             .add_hook(tool_call_hook)
             .reasoning(self.state.effort())
-            .default_max_turns(self.state.turns().as_usize())
+            .max_turns(self.state.turns().as_usize())
             .build();
 
         let session_id = format!("agent-{}", nanoid::nanoid!());

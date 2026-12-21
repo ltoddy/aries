@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use aries_persistence::TokenUsageRepository;
-use rig::agent::{AgentHook, HookContext, ModelTurnAction, ModelTurnFinished};
+use rig::agent::{AgentHook, HookAction, HookContext, ModelTurnFinished, RetryRequest};
 use toasty::Db;
 
 #[derive(Clone)]
@@ -37,7 +37,7 @@ impl AgentHook for TokenUsageHook {
         &self,
         _ctx: &HookContext,
         event: ModelTurnFinished<'_>,
-    ) -> ModelTurnAction {
+    ) -> HookAction<RetryRequest> {
         let cwd = self.cwd.display().to_string();
         let provider = self.provider.clone();
         let model = self.model.clone();
@@ -82,6 +82,6 @@ impl AgentHook for TokenUsageHook {
                 .await;
         });
 
-        ModelTurnAction::Continue
+        HookAction::Continue
     }
 }

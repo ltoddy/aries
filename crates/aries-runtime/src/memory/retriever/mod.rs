@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
 use itertools::Itertools;
-use rig::Model;
-use rig::extractor::{Extractor, ExtractorBuilder};
+use rig::extractor::Extractor;
 use rig::providers::openai::wire::OpenAiWire;
+use rig::{AgentBuilder, Model};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use toasty::Db;
@@ -31,10 +31,11 @@ impl MemoryRetriever {
         let token_usage_hook =
             TokenUsageHook::new(cwd, provider, model.id().unwrap_or_default(), db);
 
-        let inner = ExtractorBuilder::<RetrievedMemories>::new(model)
-            .append_preamble(PREAMBLE)
+        let inner = AgentBuilder::new(model)
             .add_hook(token_usage_hook)
-            .build();
+            .extractor::<RetrievedMemories>()
+            .append_preamble(PREAMBLE)
+            .retries(2);
 
         Self { inner }
     }

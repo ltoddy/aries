@@ -16,6 +16,7 @@ use gpui_kit::{
 };
 
 use crate::workspace::git::diff_view::continuous::document::ContinuousDocument;
+use crate::workspace::settings::typography;
 
 pub struct Pane {
     editor: Entity<EditorState>,
@@ -79,6 +80,8 @@ impl Pane {
             .readonly(true)
             .bordered(false)
             .appearance(false)
+            .font_family(cx.theme().mono_font_family.clone())
+            .text_size(typography::code_size())
             .aria_label(self.path.clone())
             .h(relative(1.))
             .bg(cx.theme().background)
