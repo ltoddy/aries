@@ -17,9 +17,9 @@ use crate::workspace::files::file_actions::fs::{
 use crate::workspace::files::file_actions::fs::{
     check_file_identity, delete_at, open_directory_at, rename_without_replacement,
 };
-use crate::workspace::files::file_actions::{FileActionError, FileActionEvent, FileCommand};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::workspace::files::file_actions::validate_basename;
+use crate::workspace::files::file_actions::{FileActionError, FileActionEvent, FileCommand};
 
 #[derive(Clone)]
 pub struct PreparedAction {
