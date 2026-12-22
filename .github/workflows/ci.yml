@@ -15,8 +15,8 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
-  lint-ubuntu:
-    name: lint (ubuntu)
+  ci-ubuntu:
+    name: CI (ubuntu)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -26,89 +26,60 @@ jobs:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2.9.3
+        id: cargo-cache
 
       - run: cargo fmt --all -- --check
 
       - run: cargo clippy -p aries-cli --all-targets -- -D warnings
 
-  lint-windows:
-    name: lint (windows)
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
+      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
+        run: cargo test -p aries-cli --bins --tests
 
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          components: clippy
-
-      - uses: Swatinem/rust-cache@v2.9.3
-
-      - run: cargo clippy -p aries-cli --all-targets -- -D warnings
-
-  lint-macos:
-    name: lint (macos)
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          components: clippy
-
-      - uses: Swatinem/rust-cache@v2.9.3
-
-      - run: cargo clippy -p aries-cli -p aries-desktop --all-targets -- -D warnings
-
-  test-ubuntu:
-    name: test (ubuntu)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: dtolnay/rust-toolchain@nightly
-
-      - uses: Swatinem/rust-cache@v2.9.3
-
-      - run: cargo test -p aries-cli --bins --tests
-
-  test-windows:
-    name: test (windows)
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: dtolnay/rust-toolchain@nightly
-
-      - uses: Swatinem/rust-cache@v2.9.3
-
-      - run: cargo test -p aries-cli --bins --tests
-
-  test-macos:
-    name: test (macos)
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: dtolnay/rust-toolchain@nightly
-
-      - uses: Swatinem/rust-cache@v2.9.3
-
-      - run: cargo test -p aries-cli -p aries-desktop --bins --tests
-
-  security:
-    name: security
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: dtolnay/rust-toolchain@nightly
-
-      - uses: Swatinem/rust-cache@v2.9.3
-
-      - uses: taiki-e/install-action@v2.91.3
+      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
+        uses: taiki-e/install-action@v2.91.3
+        id: security-tools
         with:
           tool: cargo-audit,cargo-deny
 
-      - run: cargo audit --ignore RUSTSEC-2023-0071
+      - if: ${{ !cancelled() && steps.security-tools.outcome == 'success' }}
+        id: audit
+        run: cargo audit --ignore RUSTSEC-2023-0071
 
-      - run: cargo deny check
+      - if: ${{ !cancelled() && steps.audit.outcome == 'success' }}
+        run: cargo deny check
+
+  ci-windows:
+    name: CI (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2.9.3
+        id: cargo-cache
+
+      - run: cargo clippy -p aries-cli --all-targets -- -D warnings
+
+      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
+        run: cargo test -p aries-cli --bins --tests
+
+  ci-macos:
+    name: CI (macos)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2.9.3
+        id: cargo-cache
+
+      - run: cargo clippy -p aries-cli -p aries-desktop --all-targets -- -D warnings
+
+      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
+        run: cargo test -p aries-cli -p aries-desktop --bins --tests
