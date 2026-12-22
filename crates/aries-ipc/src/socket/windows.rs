@@ -73,7 +73,8 @@ impl Socket {
     }
 }
 
-fn fnv1a_128(bytes: &[u8]) -> u128 {
+fn fnv1a_128(bytes: impl AsRef<[u8]>) -> u128 {
+    let bytes = bytes.as_ref();
     let mut hash = 0x6c62272e07bb014262b821756295c58d_u128;
     for byte in bytes {
         hash ^= u128::from(*byte);
@@ -82,7 +83,8 @@ fn fnv1a_128(bytes: &[u8]) -> u128 {
     hash
 }
 
-pub fn endpoint_label(root_dir: &Path) -> String {
+pub fn endpoint_label(root_dir: impl AsRef<Path>) -> String {
+    let root_dir = root_dir.as_ref();
     let canonical = fs::canonicalize(root_dir).unwrap_or_else(|_| root_dir.to_path_buf());
     let normalized = canonical.to_string_lossy().to_ascii_lowercase();
     let hash = fnv1a_128(normalized.as_bytes());
@@ -90,8 +92,9 @@ pub fn endpoint_label(root_dir: &Path) -> String {
 }
 
 pub async fn bind(
-    root_dir: &Path,
+    root_dir: impl AsRef<Path>,
 ) -> io::Result<(Socket, impl Stream<Item = io::Result<PipeConnection>> + use<>)> {
+    let root_dir = root_dir.as_ref();
     fs::create_dir_all(root_dir)?;
 
     let lock = OpenOptions::new()
@@ -133,7 +136,8 @@ impl Connector {
         Self { pipe_name, endpoint }
     }
 
-    pub fn prepare(root_dir: &Path, timeout: Duration) -> Result<Self, ConnectError> {
+    pub fn prepare(root_dir: impl AsRef<Path>, timeout: Duration) -> Result<Self, ConnectError> {
+        let root_dir = root_dir.as_ref();
         let pipe_name = endpoint_label(root_dir);
         let endpoint = Endpoint::from_static("http://tonic").connect_timeout(timeout);
         Ok(Self::new(pipe_name, endpoint))
