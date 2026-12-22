@@ -10,6 +10,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
 
 jobs:
   build-cli:
@@ -31,28 +32,19 @@ jobs:
             os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             ext: tar.gz
-          - platform: linux-aarch64
-            os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            ext: tar.gz
           - platform: windows-x86_64
             os: windows-latest
             target: x86_64-pc-windows-msvc
             ext: zip
-          # Requires the public-preview ARM runner; drop this entry if unavailable.
-          - platform: windows-aarch64
-            os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            ext: zip
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - uses: dtolnay/rust-toolchain@nightly
         with:
           targets: ${{ matrix.target }}
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2.9.3
 
       - name: Bundle CLI
         run: cargo xtask bundle cli --target ${{ matrix.target }} --output "aries-${{ matrix.platform }}.${{ matrix.ext }}"
@@ -78,48 +70,15 @@ jobs:
             os: macos-26
             target: x86_64-apple-darwin
             ext: dmg
-          - platform: linux-x86_64
-            os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            ext: tar.gz
-          - platform: linux-aarch64
-            os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            ext: tar.gz
-          - platform: windows-x86_64
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
-            ext: zip
-          # Requires the public-preview ARM runner; drop this entry if unavailable.
-          - platform: windows-aarch64
-            os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            ext: zip
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - uses: dtolnay/rust-toolchain@nightly
         with:
           targets: ${{ matrix.target }}
 
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Install Linux dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            pkg-config \
-            libssl-dev \
-            libx11-dev libx11-xcb-dev \
-            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
-            libxcb-xkb-dev libxcb-composite0-dev libxcb-randr0-dev \
-            libxcb-xinerama0-dev libxcb-cursor-dev libxcb-damage0-dev \
-            libxcb-sync-dev libxcb-present-dev libxcb-util-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev \
-            libwayland-dev libgtk-3-dev libglib2.0-dev \
-            libfontconfig1-dev libfreetype6-dev
+      - uses: Swatinem/rust-cache@v2.9.3
 
       - name: Bundle Desktop
         run: cargo xtask bundle desktop --target ${{ matrix.target }} --output "aries-desktop-${{ matrix.platform }}.${{ matrix.ext }}"
