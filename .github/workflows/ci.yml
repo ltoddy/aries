@@ -15,47 +15,25 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
-  fmt:
-    name: rustfmt
+  lint-ubuntu:
+    name: lint (ubuntu)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
 
       - uses: dtolnay/rust-toolchain@nightly
         with:
-          components: rustfmt
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2.9.3
 
       - run: cargo fmt --all -- --check
 
-  lint-crates:
-    name: lint (crates)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
+      - run: cargo clippy -p aries-cli --all-targets -- -D warnings
 
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          components: clippy
-
-      - uses: Swatinem/rust-cache@v2.9.3
-
-      - run: cargo clippy --workspace --exclude aries-cli --exclude aries-desktop --all-targets -- -D warnings
-
-  test-crates:
-    name: test (crates)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: dtolnay/rust-toolchain@nightly
-
-      - uses: Swatinem/rust-cache@v2.9.3
-
-      - run: cargo test --workspace --exclude aries-cli --exclude aries-desktop
-
-  lint-cli:
-    name: lint (aries-cli)
-    runs-on: ubuntu-latest
+  lint-windows:
+    name: lint (windows)
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -67,20 +45,8 @@ jobs:
 
       - run: cargo clippy -p aries-cli --all-targets -- -D warnings
 
-  test-cli:
-    name: test (aries-cli)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: dtolnay/rust-toolchain@nightly
-
-      - uses: Swatinem/rust-cache@v2.9.3
-
-      - run: cargo test -p aries-cli --bins --tests
-
-  lint-desktop:
-    name: lint (aries-desktop)
+  lint-macos:
+    name: lint (macos)
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v7.0.1
@@ -91,10 +57,34 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2.9.3
 
-      - run: cargo clippy -p aries-desktop --all-targets -- -D warnings
+      - run: cargo clippy -p aries-cli -p aries-desktop --all-targets -- -D warnings
 
-  test-desktop:
-    name: test (aries-desktop)
+  test-ubuntu:
+    name: test (ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: dtolnay/rust-toolchain@nightly
+
+      - uses: Swatinem/rust-cache@v2.9.3
+
+      - run: cargo test -p aries-cli --bins --tests
+
+  test-windows:
+    name: test (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: dtolnay/rust-toolchain@nightly
+
+      - uses: Swatinem/rust-cache@v2.9.3
+
+      - run: cargo test -p aries-cli --bins --tests
+
+  test-macos:
+    name: test (macos)
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v7.0.1
@@ -103,7 +93,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2.9.3
 
-      - run: cargo test -p aries-desktop --bins --tests
+      - run: cargo test -p aries-cli -p aries-desktop --bins --tests
 
   security:
     name: security

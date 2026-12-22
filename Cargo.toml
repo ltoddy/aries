@@ -13,14 +13,15 @@ members = [
     "crates/aries-proto",
     "crates/aries-runtime",
     "crates/aries-settings",
+    "xtask",
 ]
 resolver = "3"
 
 [workspace.package]
 authors = ["ltoddy <taoliu0509@gmail.com>"]
 categories = ["command-line-utilities", "development-tools"]
-description = "A terminal AI coding assistant"
-keywords = ["ai", "agent", "terminal", "acp", "cli"]
+description = "AI coding assistant for desktop and terminal"
+keywords = ["ai", "agent", "desktop", "acp", "cli"]
 license = "MIT"
 readme = "README.md"
 repository = "https://github.com/ltoddy/aries"
@@ -37,6 +38,7 @@ aries-proto = { version = "0.1.0", path = "crates/aries-proto" }
 aries-runtime = { version = "0.1.0", path = "crates/aries-runtime" }
 aries-settings = { version = "0.1.0", path = "crates/aries-settings" }
 base64 = "0.23"
+clap = { version = "4.6", default-features = false, features = ["derive", "std"] }
 colored = "3.1"
 futures = { version = "0.3", default-features = false, features = ["std"] }
 git2 = { version = "0.22", default-features = false }

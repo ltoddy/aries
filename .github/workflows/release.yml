@@ -12,7 +12,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build:
+  build-cli:
     name: build (aries-cli, ${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -22,22 +22,28 @@ jobs:
           - platform: darwin-aarch64
             os: macos-26
             target: aarch64-apple-darwin
+            ext: tar.gz
           - platform: darwin-x86_64
             os: macos-26
             target: x86_64-apple-darwin
+            ext: tar.gz
           - platform: linux-x86_64
             os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
+            ext: tar.gz
           - platform: linux-aarch64
             os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
+            ext: tar.gz
           - platform: windows-x86_64
             os: windows-latest
             target: x86_64-pc-windows-msvc
+            ext: zip
           # Requires the public-preview ARM runner; drop this entry if unavailable.
           - platform: windows-aarch64
             os: windows-11-arm
             target: aarch64-pc-windows-msvc
+            ext: zip
 
     steps:
       - uses: actions/checkout@v7
@@ -48,29 +54,13 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }} -p aries-cli
-
-      - name: Package (unix)
-        if: runner.os != 'Windows'
-        run: |
-          mkdir -p dist
-          cp "target/${{ matrix.target }}/release/aries" dist/aries
-          chmod +x dist/aries
-          tar -czf "aries-${{ matrix.platform }}.tar.gz" -C dist aries
-
-      - name: Package (windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/aries.exe" dist/aries.exe
-          Compress-Archive -Path dist/aries.exe -DestinationPath "aries-${{ matrix.platform }}.zip"
+      - name: Bundle CLI
+        run: cargo xtask bundle cli --target ${{ matrix.target }} --output "aries-${{ matrix.platform }}.${{ matrix.ext }}"
 
       - uses: actions/upload-artifact@v7
         with:
           name: aries-${{ matrix.platform }}
-          path: aries-${{ matrix.platform }}.*
+          path: aries-${{ matrix.platform }}.${{ matrix.ext }}
           if-no-files-found: error
 
   build-desktop:
@@ -83,9 +73,28 @@ jobs:
           - platform: darwin-aarch64
             os: macos-26
             target: aarch64-apple-darwin
+            ext: dmg
           - platform: darwin-x86_64
             os: macos-26
             target: x86_64-apple-darwin
+            ext: dmg
+          - platform: linux-x86_64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            ext: tar.gz
+          - platform: linux-aarch64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            ext: tar.gz
+          - platform: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ext: zip
+          # Requires the public-preview ARM runner; drop this entry if unavailable.
+          - platform: windows-aarch64
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            ext: zip
 
     steps:
       - uses: actions/checkout@v7
@@ -96,17 +105,33 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build and package DMG
-        run: bash misc/desktop-dmg.sh "${{ matrix.target }}" "aries-desktop-${{ matrix.platform }}.dmg"
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libssl-dev \
+            libx11-dev libx11-xcb-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxcb-xkb-dev libxcb-composite0-dev libxcb-randr0-dev \
+            libxcb-xinerama0-dev libxcb-cursor-dev libxcb-damage0-dev \
+            libxcb-sync-dev libxcb-present-dev libxcb-util-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libgtk-3-dev libglib2.0-dev \
+            libfontconfig1-dev libfreetype6-dev
+
+      - name: Bundle Desktop
+        run: cargo xtask bundle desktop --target ${{ matrix.target }} --output "aries-desktop-${{ matrix.platform }}.${{ matrix.ext }}"
 
       - uses: actions/upload-artifact@v7
         with:
           name: aries-desktop-${{ matrix.platform }}
-          path: aries-desktop-${{ matrix.platform }}.dmg
+          path: aries-desktop-${{ matrix.platform }}.${{ matrix.ext }}
           if-no-files-found: error
 
   release:
-    needs: [build, build-desktop]
+    needs: [build-cli, build-desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -124,5 +149,4 @@ jobs:
         with:
           files: |
             dist/aries-*
-            dist/aries-desktop-*
             dist/SHA256SUMS
