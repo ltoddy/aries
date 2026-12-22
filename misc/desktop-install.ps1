@@ -19,4 +19,14 @@ Copy-Item -Force (Join-Path $binaryDir 'aries-desktop.exe') (Join-Path $installD
 Copy-Item -Force (Join-Path $binaryDir 'aries.exe') (Join-Path $installDir 'aries.exe')
 
 $installedExe = Join-Path $installDir 'aries-desktop.exe'
+$desktopDir = [Environment]::GetFolderPath('Desktop')
+$shortcutPath = Join-Path $desktopDir 'Aries Desktop.lnk'
+$shell = New-Object -ComObject WScript.Shell
+$shortcut = $shell.CreateShortcut($shortcutPath)
+$shortcut.TargetPath = $installedExe
+$shortcut.WorkingDirectory = $installDir
+$shortcut.IconLocation = "$installedExe,0"
+$shortcut.Save()
+
 Write-Output "Installed: $installedExe"
+Write-Output "Shortcut: $shortcutPath"
