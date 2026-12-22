@@ -629,6 +629,7 @@ dependencies = [
  "aries-persistence",
  "aries-proto",
  "futures",
+ "hyper-util",
  "itertools 0.16.0",
  "jiff 1.1.1",
  "thiserror 2.0.21",
@@ -637,6 +638,7 @@ dependencies = [
  "tokio-cron-scheduler",
  "tokio-stream",
  "tonic",
+ "tower",
  "tracing",
 ]
 

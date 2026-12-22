@@ -1,4 +1,6 @@
-use std::fs::{File, Metadata};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use std::fs::File;
+use std::fs::Metadata;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::path::Component;
 use std::path::PathBuf;
@@ -8,13 +10,16 @@ use rustix::fs::{self as fd_fs, Mode, OFlags};
 
 use crate::i18n::tools as text;
 use crate::workspace::files::file_actions::fs::{
-    canonical_directory, check_containment, check_file_identity, check_identity, delete_at,
-    entry_metadata, open_directory_at, reject_git, rename_without_replacement, require_absolute,
-    same_entry,
+    canonical_directory, check_containment, check_identity, entry_metadata, reject_git,
+    require_absolute, same_entry,
 };
-use crate::workspace::files::file_actions::{
-    FileActionError, FileActionEvent, FileCommand, validate_basename,
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use crate::workspace::files::file_actions::fs::{
+    check_file_identity, delete_at, open_directory_at, rename_without_replacement,
 };
+use crate::workspace::files::file_actions::{FileActionError, FileActionEvent, FileCommand};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use crate::workspace::files::file_actions::validate_basename;
 
 #[derive(Clone)]
 pub struct PreparedAction {

@@ -322,6 +322,7 @@ async fn run(
             result = process.child.wait(), if status.is_none() => {
                 status = Some(match result {
                     Ok(exit) => {
+                        #[cfg_attr(not(unix), allow(unused_mut))]
                         let mut status = TerminalExitStatus::new().exit_code(exit.code().and_then(|code| u32::try_from(code).ok()));
                         #[cfg(unix)]
                         { use std::os::unix::process::ExitStatusExt; status.signal = exit.signal().map(|signal| signal.to_string()); }
