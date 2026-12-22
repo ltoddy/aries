@@ -21,6 +21,8 @@ pub enum Task {
         #[command(subcommand)]
         kind: BundleKind,
     },
+    #[command(about = "Build and launch the Desktop app in debug mode")]
+    Dev,
 }
 
 #[derive(Subcommand)]
