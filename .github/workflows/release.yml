@@ -24,10 +24,6 @@ jobs:
             os: macos-26
             target: aarch64-apple-darwin
             ext: tar.gz
-          - platform: darwin-x86_64
-            os: macos-26
-            target: x86_64-apple-darwin
-            ext: tar.gz
           - platform: linux-x86_64
             os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
@@ -65,10 +61,6 @@ jobs:
           - platform: darwin-aarch64
             os: macos-26
             target: aarch64-apple-darwin
-            ext: dmg
-          - platform: darwin-x86_64
-            os: macos-26
-            target: x86_64-apple-darwin
             ext: dmg
 
     steps:
