@@ -7,18 +7,17 @@ if [[ "${1:-}" == --install ]]; then
     shift
 fi
 
-TARGET=${1:-$(rustc -vV | awk '$1 == "host:" { print $2 }')}
 METADATA=$(cargo metadata --no-deps --format-version 1 --locked)
 TARGET_DIR=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])' <<< "$METADATA")
 VERSION=$(python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "aries-desktop"))' <<< "$METADATA")
 
-cargo build --release --locked --target "$TARGET" -p aries-cli -p aries-desktop
+cargo build --release -p aries-cli -p aries-desktop
 
-BINARY_DIR="$TARGET_DIR/$TARGET/release"
+BINARY_DIR="$TARGET_DIR/release"
 BUNDLE_DIR="$TARGET_DIR/bundle"
 APP_BUNDLE="$BUNDLE_DIR/Aries Desktop.app"
 INFO_PLIST="$APP_BUNDLE/Contents/Info.plist"
-DMG_PATH="${2:-$BUNDLE_DIR/Aries-Desktop-$VERSION.dmg}"
+DMG_PATH="${1:-$BUNDLE_DIR/Aries-Desktop-$VERSION.dmg}"
 
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
@@ -40,7 +39,7 @@ MINOS=$(
                 $1 == "minos" || (legacy && $1 == "version") { print $2 }' | sort -V | tail -n 1
 )
 if [[ -z "$MINOS" ]]; then
-    printf 'Could not determine minimum macOS version for %s\n' "$TARGET" >&2
+    printf 'Could not determine minimum macOS version for the built binaries\n' >&2
     exit 1
 fi
 plutil -insert LSMinimumSystemVersion -string "$MINOS" "$INFO_PLIST"
