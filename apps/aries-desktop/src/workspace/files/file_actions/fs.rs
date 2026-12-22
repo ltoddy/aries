@@ -3,6 +3,7 @@ use std::ffi::{OsStr, OsString};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::fs::File;
 use std::fs::{self, Metadata};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::io;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::os::unix::ffi::OsStrExt;

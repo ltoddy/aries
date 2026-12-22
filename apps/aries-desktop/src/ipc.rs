@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use aries_init::GlobalContext;
-use aries_ipc::ServeError;
+use aries_ipc::{ConnectError, Connector, ServeError};
 use aries_proto::aries_service_client::AriesServiceClient;
 use aries_proto::{
     GetSessionSystemPromptRequest, GetSessionSystemPromptResponse, GetTodayTokenUsageRequest,
@@ -17,7 +17,7 @@ use tokio::runtime::Handle;
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time;
-use tonic::transport::{Channel, Endpoint};
+use tonic::transport::Channel;
 use tonic::{Code, Request, Response, Status};
 
 use crate::error;
@@ -327,15 +327,14 @@ async fn start(
     state: watch::Sender<Readiness>,
     shutdown: oneshot::Receiver<()>,
 ) {
-    let path = context.root_dir().join("aries.sock");
-    let endpoint = path
-        .to_str()
-        .ok_or_else(IpcError::socket_path)
-        .and_then(|path| Endpoint::from_shared(format!("unix:{path}")).map_err(IpcError::endpoint));
-    let endpoint = match endpoint {
-        Ok(endpoint) => endpoint.connect_timeout(CONNECT_ATTEMPT_TIMEOUT),
-        Err(error) => {
-            unavailable(&state, error);
+    let connector = match Connector::prepare(context.root_dir(), CONNECT_ATTEMPT_TIMEOUT) {
+        Ok(connector) => connector,
+        Err(ConnectError::SocketPath) => {
+            unavailable(&state, IpcError::socket_path());
+            return;
+        },
+        Err(ConnectError::Endpoint(source)) => {
+            unavailable(&state, IpcError::endpoint(source));
             return;
         },
     };
@@ -343,7 +342,7 @@ async fn start(
         aries_ipc::serve(context, async move {
             let _ = shutdown.await;
         }),
-        connect(&endpoint),
+        connect(&connector),
         state,
         STARTUP_TIMEOUT,
     )
@@ -399,10 +398,10 @@ fn unavailable(state: &watch::Sender<Readiness>, error: IpcError) {
     state.send_replace(Readiness::unavailable(error));
 }
 
-async fn connect(endpoint: &Endpoint) -> Service {
+async fn connect(connector: &Connector) -> Service {
     loop {
         if let Ok(Some(service)) = time::timeout(CONNECT_ATTEMPT_TIMEOUT, async {
-            let channel = endpoint.connect().await.ok()?;
+            let channel = connector.connect().await.ok()?;
             let mut service = Service::new(channel);
             let result =
                 service.get_session_system_prompt(GetSessionSystemPromptRequest::default()).await;

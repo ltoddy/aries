@@ -427,11 +427,15 @@ fn set_mode(path: impl AsRef<Path>, mode: u32) -> Result<()> {
 }
 
 fn sync_directory(path: impl AsRef<Path>) -> Result<()> {
-    let path = path.as_ref();
     #[cfg(unix)]
-    File::open(path)
-        .and_then(|file| file.sync_all())
-        .map_err(|source| GitIoError::new(text::sync_directory(), path, source))?;
+    {
+        let path = path.as_ref();
+        File::open(path)
+            .and_then(|file| file.sync_all())
+            .map_err(|source| GitIoError::new(text::sync_directory(), path, source))?;
+    }
+    #[cfg(not(unix))]
+    let _ = path;
     Ok(())
 }
 

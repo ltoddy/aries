@@ -74,6 +74,7 @@ const RENAME: &str = "f2";
 const DELETE: &str = if MACOS { "cmd-backspace" } else { "ctrl-backspace" };
 
 pub fn init(cx: &mut App) {
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut bindings = vec![
         KeyBinding::new(QUIT, Quit, None),
         KeyBinding::new(OPEN_WORKSPACE, OpenWorkspace, None),
