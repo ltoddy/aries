@@ -1,16 +1,5 @@
 set windows-shell := ["pwsh.exe", "-NoLogo", "-Command"]
 
-install-cli:
-    @cargo install --path apps/aries-cli --force --locked
-
-[unix]
-install-desktop:
-    @bash misc/desktop-dmg.sh --install
-
-[windows]
-install-desktop:
-    @pwsh.exe -NoProfile -ExecutionPolicy Bypass -File misc/desktop-install.ps1
-
 [unix]
 dev:
     @bash misc/desktop-dev.sh
@@ -53,7 +42,3 @@ fix:
     @cargo fmt
 
 lint: fmt-check clippy
-
-[unix]
-desktop-dmg:
-    @bash misc/desktop-dmg.sh
