@@ -10,14 +10,12 @@ Aries 是一个 AI 编程助手：桌面端把对话、Git 差异和终端放在
 
 ## 快速开始
 
-项目使用 Rust nightly。安装 [rustup](https://rustup.rs/) 后，从仓库根目录运行以下命令；rustup 会按 `rust-toolchain.toml` 自动选择工具链，无需更改全局默认版本。本地开发可另装 `just` 运行常用任务。
+项目使用 Rust nightly。安装 [rustup](https://rustup.rs/) 后，从仓库根目录运行以下命令；rustup 会按 `rust-toolchain.toml`
+自动选择工具链，无需更改全局默认版本。
 
 ```sh
 cargo xtask install desktop
 ```
-
-打开 `~/Applications/Aries Desktop.app`（Windows 则打开桌面快捷方式），无需另装 CLI；若尚未配置模型，按向导选择服务商，填写模型名称、服务地址和 API Key。
-点击侧栏的「新建会话…」，选择项目目录，即可开始对话。
 
 ## 工作区预览
 
@@ -55,10 +53,10 @@ aries prompt "这个项目的测试入口在哪里？"
 
 从仓库根目录选择相应的 [just 命令](justfile)：
 
-| 目的       | 命令               | 产物                                                      |
-|------------------|--------------------|-----------------------------------------------------------|
-| 调试桌面端 | `just dev`         | 构建并启动 `target/dev/Aries Desktop Dev.app`             |
-| 制作安装包（macOS） | `cargo xtask bundle desktop` | 生成 `target/bundle/Aries-Desktop-<版本>.dmg`，不安装应用 |
+| 目的                | 命令                         | 产物                                                                     |
+|---------------------|------------------------------|--------------------------------------------------------------------------|
+| 调试桌面端          | `cargo xtask dev`            | 构建并启动 debug 桌面端（macOS 组装 `target/dev/Aries Desktop Dev.app`） |
+| 制作安装包（macOS） | `cargo xtask bundle desktop` | 生成 `target/bundle/Aries-Desktop-<版本>.dmg`，不安装应用                |
 
 ## 评测
 

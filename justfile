@@ -1,13 +1,3 @@
-set windows-shell := ["pwsh.exe", "-NoLogo", "-Command"]
-
-[unix]
-dev:
-    @bash misc/desktop-dev.sh
-
-[windows]
-dev:
-    @pwsh.exe -NoProfile -ExecutionPolicy Bypass -File misc/desktop-dev.ps1
-
 run:
     @cargo run
 

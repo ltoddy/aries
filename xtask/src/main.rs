@@ -5,6 +5,7 @@ use clap::{CommandFactory, Parser};
 mod args;
 mod bundle;
 mod cmd;
+mod dev;
 mod install;
 mod temp;
 
@@ -33,6 +34,7 @@ fn main() {
                 options.output.as_deref(),
             ),
         },
+        Some(Task::Dev) => dev::dev(&workspace_root),
     }
 }
 
