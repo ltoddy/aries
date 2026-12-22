@@ -36,11 +36,13 @@ impl Drop for Socket {
     }
 }
 
-pub fn endpoint_label(root_dir: &Path) -> String {
+pub fn endpoint_label(root_dir: impl AsRef<Path>) -> String {
+    let root_dir = root_dir.as_ref();
     root_dir.join("aries.sock").display().to_string()
 }
 
-pub async fn bind(root_dir: &Path) -> io::Result<(Socket, UnixListenerStream)> {
+pub async fn bind(root_dir: impl AsRef<Path>) -> io::Result<(Socket, UnixListenerStream)> {
+    let root_dir = root_dir.as_ref();
     fs::DirBuilder::new().recursive(true).mode(0o700).create(root_dir)?;
     fs::set_permissions(root_dir, Permissions::from_mode(0o700))?;
 
@@ -101,7 +103,8 @@ impl Connector {
         Self { endpoint }
     }
 
-    pub fn prepare(root_dir: &Path, timeout: Duration) -> Result<Self, ConnectError> {
+    pub fn prepare(root_dir: impl AsRef<Path>, timeout: Duration) -> Result<Self, ConnectError> {
+        let root_dir = root_dir.as_ref();
         let path = root_dir.join("aries.sock");
         let path = path.to_str().ok_or_else(ConnectError::socket_path)?;
         let endpoint = Endpoint::from_shared(format!("unix:{path}"))
