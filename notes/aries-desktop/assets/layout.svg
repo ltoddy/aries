@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 648" role="img" aria-labelledby="title description">
+  <title id="title">Aries Desktop 主窗口布局示意图</title>
+  <desc id="description">窗口顶部是集成标签条的标题栏，含 Aries 字样、FPS、侧栏开关和标签页。左侧是会话、文件、变更三个侧栏页与底部设置入口；右侧上方是会话时间线与输入区，下方是可选的终端面板。虚线标出可调整大小的分隔线。</desc>
+  <style>
+    text { font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #15243a; }
+    .label { font-size: 16px; font-weight: 650; }
+    .detail { font-size: 13.5px; fill: #2c3a52; }
+    .caption { font-size: 12.5px; fill: #425169; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; fill: #33415c; }
+    .rule { stroke: #9eacbd; stroke-width: 1; }
+    .split { stroke: #546983; stroke-width: 2; stroke-dasharray: 5 4; }
+    .tagbox { fill: #e7eef9; stroke: #a9c0dd; stroke-width: 1; }
+    .tag { font-size: 12px; font-weight: 700; fill: #1d3f66; }
+    .note-box { fill: #fbfdff; stroke: #9fb2c8; stroke-width: 1; stroke-dasharray: 4 3; }
+  </style>
+
+  <rect width="980" height="648" rx="14" fill="#f6f8fc"/>
+  <rect x="20" y="20" width="940" height="600" rx="14" fill="#fff"/>
+  <path d="M34 20h912a14 14 0 0 1 14 14v28H20V34a14 14 0 0 1 14-14z" fill="#e9eef5"/>
+
+  <circle cx="42" cy="41" r="5" fill="#ff5f57"/>
+  <circle cx="60" cy="41" r="5" fill="#febc2e"/>
+  <circle cx="78" cy="41" r="5" fill="#28c840"/>
+  <text class="label" x="96" y="47">Aries</text>
+  <rect x="150" y="31" width="54" height="20" rx="10" fill="#d3e2f4"/>
+  <text class="caption" x="177" y="45" text-anchor="middle">60 FPS</text>
+
+  <rect x="268" y="29" width="26" height="24" rx="6" fill="#fff" stroke="#b9c6d6"/>
+  <rect x="275" y="36" width="12" height="10" rx="1.5" fill="none" stroke="#546983" stroke-width="1.5"/>
+  <line x1="280" y1="36" x2="280" y2="46" stroke="#546983" stroke-width="1.5"/>
+
+  <rect x="302" y="27" width="158" height="30" rx="7" fill="#fff" stroke="#9fb2c8"/>
+  <circle cx="316" cy="42" r="3.5" fill="#2f9e6e"/>
+  <text class="detail" x="326" y="47">会话 · aries</text>
+  <text class="caption" x="448" y="47" text-anchor="middle">×</text>
+  <rect x="468" y="27" width="118" height="30" rx="7" fill="#eef2f8" stroke="#d5dfeb"/>
+  <text class="detail" x="482" y="47">layout.rs</text>
+  <rect x="592" y="27" width="104" height="30" rx="7" fill="#eef2f8" stroke="#d5dfeb"/>
+  <text class="detail" x="606" y="47">Git Diff</text>
+  <rect x="702" y="27" width="96" height="30" rx="7" fill="#eef2f8" stroke="#d5dfeb"/>
+  <text class="detail" x="716" y="47">设置</text>
+  <rect class="tagbox" x="806" y="31" width="132" height="22" rx="11"/>
+  <text class="tag" x="872" y="46" text-anchor="middle">窗口标题栏 · 标签条</text>
+  <line class="rule" x1="20" y1="62" x2="960" y2="62"/>
+
+  <rect x="26" y="68" width="232" height="546" rx="10" fill="#edf3fa" stroke="#c3d0e0"/>
+  <rect x="34" y="74" width="64" height="26" rx="7" fill="#fff" stroke="#c9d5e4"/>
+  <text class="detail" x="66" y="91" text-anchor="middle" font-weight="650">会话</text>
+  <text class="detail" x="136" y="91" text-anchor="middle">文件</text>
+  <text class="detail" x="206" y="91" text-anchor="middle">变更</text>
+  <line class="rule" x1="26" y1="106" x2="258" y2="106"/>
+
+  <rect x="36" y="114" width="212" height="28" rx="7" fill="#fff" stroke="#c9d5e4"/>
+  <text class="detail" x="48" y="133">＋</text>
+  <text class="detail" x="64" y="133">新建会话…</text>
+
+  <text class="detail" x="40" y="157" font-weight="650">对话</text>
+  <rect x="196" y="145" width="16" height="16" rx="4" fill="#fff" stroke="#c9d5e4"/>
+  <rect x="216" y="145" width="16" height="16" rx="4" fill="#fff" stroke="#c9d5e4"/>
+  <rect x="236" y="145" width="16" height="16" rx="4" fill="#fff" stroke="#c9d5e4"/>
+
+  <path d="M40 176l3 3 3-3" fill="none" stroke="#546983" stroke-width="1.4"/>
+  <path d="M50 176h8l2 2h10v9H50z" fill="#d7e3f1" stroke="#9fb2c8"/>
+  <text class="detail" x="76" y="188" font-weight="650">aries</text>
+
+  <rect x="36" y="194" width="212" height="26" rx="6" fill="#fff" stroke="#b9cbe0"/>
+  <circle cx="49" cy="207" r="3" fill="#2f9e6e"/>
+  <text class="detail" x="60" y="212">梳理桌面端布局</text>
+  <circle cx="49" cy="233" r="3" fill="#e0a52e"/>
+  <text class="detail" x="60" y="238" fill="#425169">修复终端复用问题</text>
+  <circle cx="49" cy="259" r="3" fill="#9fb2c8"/>
+  <text class="detail" x="60" y="264" fill="#425169">整理 AGENTS 约定</text>
+  <text class="caption" x="60" y="290" fill="#7c8aa0">… 按项目分组，可展开更多</text>
+
+  <rect class="note-box" x="36" y="312" width="212" height="132" rx="10"/>
+  <text class="tag" x="50" y="334">左侧栏 · 模块名称</text>
+  <text class="caption" x="50" y="358">侧栏页签行：会话 / 文件 / 变更</text>
+  <text class="caption" x="50" y="380">新建会话按钮</text>
+  <text class="caption" x="50" y="402">对话工具栏 + 项目分组与会话行</text>
+  <text class="caption" x="50" y="424">侧栏底部栏：设置 / 扩展 / 统计</text>
+
+  <line class="rule" x1="26" y1="580" x2="258" y2="580"/>
+  <circle cx="46" cy="598" r="13" fill="#fff" stroke="#c9d5e4"/>
+  <circle cx="46" cy="598" r="4.5" fill="none" stroke="#546983" stroke-width="1.4"/>
+  <circle cx="78" cy="598" r="13" fill="#fff" stroke="#c9d5e4"/>
+  <rect x="73" y="593" width="10" height="10" rx="2" fill="none" stroke="#546983" stroke-width="1.4"/>
+  <circle cx="110" cy="598" r="13" fill="#fff" stroke="#c9d5e4"/>
+  <path d="M105 603v-6M110 603v-10M115 603v-8" stroke="#546983" stroke-width="1.6"/>
+  <text class="caption" x="130" y="603">设置 · 扩展 · 统计</text>
+
+  <line class="split" x1="262" y1="68" x2="262" y2="614"/>
+
+  <rect x="266" y="68" width="688" height="404" rx="10" fill="#fff" stroke="#c3d0e0"/>
+  <rect class="tagbox" x="806" y="60" width="132" height="20" rx="10"/>
+  <text class="tag" x="872" y="74" text-anchor="middle">主区域 · 标签组</text>
+  <text class="label" x="284" y="95" font-size="15">会话时间线</text>
+  <text class="caption" x="936" y="95" text-anchor="end">可滚动 · 轮次可折叠 · 底部跟随</text>
+
+  <rect x="640" y="104" width="296" height="34" rx="10" fill="#dceaf8"/>
+  <text class="detail" x="654" y="126">帮我仿照 Arbor 写一份布局说明</text>
+
+  <circle cx="292" cy="160" r="9" fill="#e3ebf5" stroke="#c3d0e0"/>
+  <text class="caption" x="308" y="165" font-weight="650">Aries</text>
+  <rect x="284" y="174" width="652" height="52" rx="8" fill="#f7f9fc" stroke="#e0e8f1"/>
+  <rect x="298" y="188" width="520" height="8" rx="4" fill="#d7e0ea"/>
+  <rect x="298" y="204" width="430" height="8" rx="4" fill="#d7e0ea"/>
+
+  <rect x="284" y="236" width="240" height="26" rx="6" fill="#fff" stroke="#c9d5e4"/>
+  <path d="M298 244l-4 4 4 4M304 244l4 4-4 4" fill="none" stroke="#546983" stroke-width="1.4"/>
+  <text class="mono" x="314" y="253">read_file · layout.rs</text>
+
+  <rect x="284" y="270" width="300" height="22" rx="11" fill="#eef3f9"/>
+  <text class="caption" x="298" y="285">轮次摘要 · 3 个工具调用 · 可展开</text>
+
+  <rect x="284" y="300" width="652" height="28" rx="8" fill="#f3f7fb" stroke="#d5dfeb"/>
+  <rect x="296" y="308" width="12" height="12" rx="3" fill="#2f9e6e"/>
+  <path d="M299 314l2 2 4-4" fill="none" stroke="#fff" stroke-width="1.6"/>
+  <text class="caption" x="316" y="319">计划 · 2/4（可折叠）</text>
+
+  <rect x="284" y="336" width="652" height="30" rx="8" fill="#fff5e8" stroke="#f0d9b5"/>
+  <text class="detail" x="298" y="355" fill="#8a5a1e">权限请求（按需出现）：允许执行 shell？</text>
+  <rect x="838" y="342" width="42" height="18" rx="9" fill="#fff" stroke="#e0bd85"/>
+  <text class="caption" x="859" y="355" text-anchor="middle" fill="#8a5a1e">允许</text>
+  <rect x="886" y="342" width="42" height="18" rx="9" fill="#fff" stroke="#e0bd85"/>
+  <text class="caption" x="907" y="355" text-anchor="middle" fill="#8a5a1e">拒绝</text>
+
+  <rect x="284" y="374" width="652" height="78" rx="14" fill="#fff" stroke="#b9c6d6"/>
+  <rect class="tagbox" x="668" y="382" width="96" height="20" rx="10"/>
+  <text class="tag" x="716" y="396" text-anchor="middle">输入卡片</text>
+  <text class="detail" x="300" y="399" fill="#8a97a8">发送消息…</text>
+  <rect x="298" y="414" width="26" height="24" rx="6" fill="#f2f5f9" stroke="#dde5ef"/>
+  <path d="M307 420l8 8M315 420l-8 8" stroke="#546983" stroke-width="1.4"/>
+  <rect x="330" y="414" width="26" height="24" rx="6" fill="#f2f5f9" stroke="#dde5ef"/>
+  <rect x="338" y="419" width="10" height="14" rx="5" fill="none" stroke="#546983" stroke-width="1.4"/>
+  <rect x="884" y="412" width="40" height="26" rx="13" fill="#3568d4"/>
+  <text x="904" y="429" text-anchor="middle" font-size="12.5" font-weight="650" fill="#fff">发送</text>
+  <rect class="tagbox" x="284" y="453" width="72" height="20" rx="10"/>
+  <text class="tag" x="320" y="467" text-anchor="middle">输入页脚</text>
+  <text class="caption" x="936" y="466" text-anchor="end">⌘↵ 发送 · Shift+↵ 换行 · / 唤起命令</text>
+
+  <line class="split" x1="266" y1="478" x2="954" y2="478"/>
+  <rect x="560" y="475" width="80" height="6" rx="3" fill="#9fb2c8"/>
+
+  <rect x="266" y="484" width="688" height="130" rx="10" fill="#f4f7fb" stroke="#c3d0e0"/>
+  <text class="detail" x="284" y="506" font-weight="700" fill="#1d3f66">终端头部</text>
+  <rect x="350" y="492" width="108" height="24" rx="6" fill="#fff" stroke="#c9d5e4"/>
+  <text class="caption" x="364" y="508">aries · zsh</text>
+  <text class="caption" x="812" y="508">＋</text>
+  <text class="caption" x="846" y="508">满屏</text>
+  <text class="caption" x="900" y="508">隐藏</text>
+  <line class="rule" x1="266" y1="522" x2="954" y2="522"/>
+  <rect class="tagbox" x="842" y="528" width="100" height="20" rx="10"/>
+  <text class="tag" x="892" y="542" text-anchor="middle">终端正文</text>
+  <text class="mono" x="284" y="543">➜ aries git:(feat/ui-notes) cargo run -p aries-desktop</text>
+  <text class="mono" x="284" y="563">   Compiling aries-desktop v0.1.0</text>
+  <text class="mono" x="284" y="583">    Finished `dev` profile target(s) in 12.3s</text>
+  <text class="mono" x="284" y="603">➜ aries</text>
+  <rect x="346" y="592" width="8" height="14" fill="#546983"/>
+
+  <line class="split" x1="20" y1="632" x2="56" y2="632"/>
+  <text class="caption" x="64" y="637">虚线为可拖动分隔线：侧栏宽度、终端高度。</text>
+</svg>
