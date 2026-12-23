@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 620" role="img" aria-labelledby="title description">
+  <title id="title">会话标签布局示意图</title>
+  <desc id="description">会话标签内是居中的对话列：上部为可滚动时间线（用户消息、助手回复、工具调用、轮次摘要与 token 分隔），下部依次是计划区、权限等辅助区、消息输入卡片和配置与快捷键页脚。</desc>
+  <style>
+    text { font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #15243a; }
+    .label { font-size: 16px; font-weight: 650; }
+    .detail { font-size: 13.5px; fill: #2c3a52; }
+    .caption { font-size: 12.5px; fill: #425169; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; fill: #33415c; }
+    .rule { stroke: #9eacbd; stroke-width: 1; }
+    .opt { stroke-dasharray: 4 3; }
+    .tagbox { fill: #e7eef9; stroke: #a9c0dd; stroke-width: 1; }
+    .tag { font-size: 12px; font-weight: 700; fill: #1d3f66; }
+  </style>
+
+  <rect width="960" height="620" rx="14" fill="#f6f8fc"/>
+  <rect x="20" y="20" width="920" height="580" rx="12" fill="#fff" stroke="#c3d0e0"/>
+
+  <rect x="36" y="30" width="158" height="28" rx="7" fill="#eef4fb" stroke="#9fb2c8"/>
+  <circle cx="50" cy="44" r="3.5" fill="#2f9e6e"/>
+  <text class="detail" x="60" y="49">会话 · aries</text>
+  <text class="caption" x="180" y="49">×</text>
+  <rect x="884" y="30" width="34" height="28" rx="7" fill="#f2f5f9" stroke="#c9d5e4"/>
+  <circle cx="901" cy="44" r="5" fill="none" stroke="#546983" stroke-width="1.6"/>
+  <circle cx="901" cy="44" r="1.6" fill="#546983"/>
+  <line class="rule" x1="20" y1="64" x2="940" y2="64"/>
+
+  <text class="label" x="190" y="92" font-size="15">会话时间线</text>
+  <text class="caption" x="770" y="92" text-anchor="end">弹性滚动 · 轮次可折叠 · 跟随最新</text>
+
+  <rect x="556" y="102" width="214" height="30" rx="10" fill="#dceaf8"/>
+  <text class="detail" x="568" y="122">帮我写一份布局说明</text>
+
+  <circle cx="206" cy="156" r="9" fill="#e3ebf5" stroke="#c3d0e0"/>
+  <text class="caption" x="222" y="161" font-weight="650">Aries</text>
+  <rect x="198" y="170" width="572" height="48" rx="8" fill="#f7f9fc" stroke="#e0e8f1"/>
+  <rect x="212" y="184" width="520" height="8" rx="4" fill="#d7e0ea"/>
+  <rect x="212" y="200" width="420" height="8" rx="4" fill="#d7e0ea"/>
+
+  <rect x="198" y="228" width="236" height="26" rx="6" fill="#fff" stroke="#c9d5e4"/>
+  <path d="M212 236l-4 4 4 4M218 236l4 4-4 4" fill="none" stroke="#546983" stroke-width="1.4"/>
+  <text class="mono" x="228" y="245">read_file · layout.md</text>
+
+  <rect x="198" y="262" width="286" height="22" rx="11" fill="#eef3f9"/>
+  <text class="caption" x="212" y="277">轮次摘要 · 2 个工具调用 · 可展开</text>
+
+  <line x1="330" y1="298" x2="430" y2="298" stroke="#c9d5e4"/>
+  <text class="caption" x="484" y="302" text-anchor="middle">1,284 tokens · ↑ 902 ↓ 382</text>
+  <line x1="538" y1="298" x2="638" y2="298" stroke="#c9d5e4"/>
+
+  <rect x="520" y="316" width="250" height="30" rx="10" fill="#dceaf8"/>
+  <text class="detail" x="532" y="336">再补一张标签级示意图</text>
+
+  <rect x="198" y="356" width="572" height="44" rx="8" fill="#f7f9fc" stroke="#e0e8f1"/>
+  <circle cx="216" cy="378" r="8" fill="none" stroke="#3568d4" stroke-width="2" stroke-dasharray="4 3"/>
+  <rect x="234" y="369" width="480" height="7" rx="3.5" fill="#d7e0ea"/>
+  <rect x="234" y="384" width="360" height="7" rx="3.5" fill="#d7e0ea"/>
+
+  <rect x="928" y="110" width="5" height="120" rx="2.5" fill="#cdd8e5"/>
+
+  <rect x="190" y="414" width="580" height="24" rx="8" fill="#f3f7fb" stroke="#d5dfeb"/>
+  <rect x="202" y="420" width="12" height="12" rx="3" fill="#2f9e6e"/>
+  <path d="M205 426l2 2 4-4" fill="none" stroke="#fff" stroke-width="1.6"/>
+  <text class="caption" x="222" y="431">计划 · 2/4（可折叠，按需出现）</text>
+  <rect class="tagbox" x="684" y="416" width="76" height="20" rx="10"/>
+  <text class="tag" x="722" y="430" text-anchor="middle">计划区</text>
+
+  <rect class="opt" x="190" y="444" width="580" height="28" rx="8" fill="#fff5e8" stroke="#f0d9b5"/>
+  <rect class="tagbox" x="200" y="448" width="68" height="20" rx="10"/>
+  <text class="tag" x="234" y="462" text-anchor="middle">辅助区</text>
+  <text class="detail" x="278" y="463" fill="#8a5a1e">权限请求 · 执行上下文 · 提示队列 · 附件</text>
+
+  <rect x="190" y="480" width="580" height="72" rx="14" fill="#fff" stroke="#b9c6d6"/>
+  <rect class="tagbox" x="676" y="488" width="84" height="20" rx="10"/>
+  <text class="tag" x="718" y="502" text-anchor="middle">输入卡片</text>
+  <text class="detail" x="206" y="503" fill="#8a97a8">发送消息…</text>
+  <rect x="204" y="514" width="26" height="24" rx="6" fill="#f2f5f9" stroke="#dde5ef"/>
+  <path d="M213 520l8 8M221 520l-8 8" stroke="#546983" stroke-width="1.4"/>
+  <rect x="236" y="514" width="26" height="24" rx="6" fill="#f2f5f9" stroke="#dde5ef"/>
+  <rect x="244" y="519" width="10" height="14" rx="5" fill="none" stroke="#546983" stroke-width="1.4"/>
+  <rect x="724" y="512" width="40" height="26" rx="13" fill="#3568d4"/>
+  <text x="744" y="529" text-anchor="middle" font-size="12.5" font-weight="650" fill="#fff">发送</text>
+
+  <rect class="tagbox" x="190" y="562" width="72" height="20" rx="10"/>
+  <text class="tag" x="226" y="576" text-anchor="middle">输入页脚</text>
+  <text class="caption" x="274" y="576">模型 · 模式 · 工作目录</text>
+  <text class="caption" x="770" y="576" text-anchor="end">⌘↵ 发送 · Shift+↵ 换行 · / 命令</text>
+</svg>
