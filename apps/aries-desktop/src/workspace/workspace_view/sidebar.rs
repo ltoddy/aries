@@ -4,6 +4,7 @@ use gpui_kit::*;
 use crate::workspace::settings::SettingsButton;
 use crate::workspace::settings::palette::Palette;
 use crate::workspace::sidebar::{FooterAction, SidebarFooter};
+use crate::workspace::workspace_view::surface::{sidebar_width_range, workspace_size};
 use crate::workspace::workspace_view::{Pane, WorkspaceView};
 
 impl WorkspaceView {
@@ -24,8 +25,8 @@ impl WorkspaceView {
                 {
                     return;
                 }
-                let minimum = cx.theme().font_size * 40.75;
-                if window.viewport_size().width < minimum {
+                if sidebar_width_range(workspace_size(window).width, cx.theme().font_size).is_none()
+                {
                     this.sidebar_toggle_focus_handle.focus(window, cx);
                 } else {
                     pane.focus(this, window, cx);
@@ -48,6 +49,7 @@ impl WorkspaceView {
             .min_w_0()
             .flex()
             .flex_col()
+            .overflow_hidden()
             .child(self.render_sidebar_tabs(cx))
             .child(div().flex_1().min_h_0().min_w_0().child(pane.render(self, style, window, cx)))
             .child(self.sidebar_footer(cx.weak_entity(), Palette::new(cx.theme().mode)))
@@ -70,9 +72,12 @@ impl WorkspaceView {
         div()
             .flex()
             .items_center()
+            .flex_shrink_0()
             .gap_1()
             .px_2()
             .py_1()
+            .border_b_1()
+            .border_color(cx.theme().sidebar_border)
             .children(tabs.into_iter().map(|pane| pane.render_tab(self, cx)))
     }
 
