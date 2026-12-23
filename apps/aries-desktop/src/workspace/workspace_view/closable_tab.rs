@@ -24,7 +24,7 @@ impl ClosableTab {
                 .row
                 .w(width)
                 .max_w_full()
-                .when(active, |row| row.bg(cx.theme().selection))
+                .when(active, |row| row.bg(p.tab_selected()))
                 .when(!active, |row| row.hover(move |style| style.bg(p.hover()))),
             select: tab
                 .select

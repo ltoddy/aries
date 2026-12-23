@@ -1,19 +1,24 @@
 use gpui_kit::component::menu::DropdownMenu;
+use gpui_kit::component::window_corner_radii;
 
 use crate::i18n::conversation as chat_text;
 use crate::workspace::settings::ChatWidth;
+use crate::workspace::workspace_view::surface::{
+    SURFACE_GAP, SURFACE_HALF_GAP, TITLE_BAR_HEIGHT, sidebar_width_range, surface,
+    surface_resize_handle, workspace_size,
+};
 use crate::workspace::workspace_view::*;
 
 impl Render for WorkspaceView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = Palette::new(cx.theme().mode);
         let font_size = cx.theme().font_size;
-        let width = window.viewport_size().width;
-        let content_minimum = font_size * 26.;
-        let sidebar_minimum = font_size * 13.75;
-        let sidebar_maximum = (width - content_minimum - font_size).min(font_size * 30.);
-        let sidebar_available = (sidebar_maximum >= sidebar_minimum).then_some(sidebar_maximum);
-        let sidebar_visible = self.sidebar_visible && sidebar_available.is_some();
+        let workspace = workspace_size(window);
+        let window_radii = window_corner_radii(window, cx);
+        let sidebar_range = sidebar_width_range(workspace.width, font_size);
+        let sidebar_available = sidebar_range.as_ref().map(|range| range.end);
+        let visible_sidebar = sidebar_range.filter(|_| self.sidebar_visible);
+        let sidebar_visible = visible_sidebar.is_some();
         if !sidebar_visible && self.sidebar_focus_handle.contains_focused(window, cx) {
             cx.defer_in(window, |this, window, cx| {
                 if this.sidebar_focus_handle.contains_focused(window, cx) {
@@ -21,52 +26,48 @@ impl Render for WorkspaceView {
                 }
             });
         }
-        let sidebar_width = if sidebar_visible {
+        let sidebar_default = font_size * 16.25;
+        let sidebar_width = visible_sidebar.as_ref().map_or(Pixels::ZERO, |range| {
             self.layout
                 .read(cx)
                 .sizes()
                 .first()
                 .copied()
-                .unwrap_or(font_size * 16.25)
-                .clamp(sidebar_minimum, sidebar_maximum)
-        } else {
-            Pixels::ZERO
-        };
-        let panel_style = div().size_full().style().clone();
-        let height = (window.viewport_size().height - font_size * 2.625).max(Pixels::ZERO);
-        let terminal_height = if self.terminal_visible && !self.terminals.is_empty() {
-            self.terminal_layout.read(cx).sizes().get(1).copied().unwrap_or(height / 3.)
-        } else {
-            Pixels::ZERO
-        };
-        let available = size(
-            (width - sidebar_width - font_size).max(Pixels::ZERO),
-            (height - terminal_height).max(Pixels::ZERO),
+                .unwrap_or(sidebar_default)
+                .clamp(range.start, range.end)
+        });
+        let body_size = size(
+            (workspace.width - SURFACE_GAP * 2.).max(Pixels::ZERO),
+            (workspace.height - TITLE_BAR_HEIGHT.to_pixels(window.rem_size()) - SURFACE_GAP * 2.)
+                .max(Pixels::ZERO),
         );
-        let content = self.render_tab_groups(p, available, cx);
-        let content = self.render_terminal_layout(content, window, cx);
-        let main = div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .pr_1p5()
-            .pb_1p5()
-            .when(!sidebar_visible, |main| main.pl_1p5())
-            .child(
-                div()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .rounded(cx.theme().radius_tokens().lg)
-                    .bg(p.background())
-                    .overflow_hidden()
-                    .child(content),
-            );
+        let main_width = if sidebar_visible {
+            body_size.width - sidebar_width - SURFACE_HALF_GAP
+        } else {
+            body_size.width
+        };
+        let main = self.render_terminal_layout(p, size(main_width, body_size.height), cx);
+        let body = if let Some(range) = visible_sidebar {
+            let panel_style = div().size_full().style().clone();
+            h_resizable("layout")
+                .with_state(&self.layout)
+                .with_handle_appearance(surface_resize_handle())
+                .child(
+                    resizable_panel()
+                        .size(sidebar_default)
+                        .size_range(range)
+                        .pr(SURFACE_HALF_GAP)
+                        .child(
+                            surface(p, p.sidebar())
+                                .track_focus(&self.sidebar_focus_handle)
+                                .child(self.render_sidebar(panel_style, window, cx)),
+                        ),
+                )
+                .child(resizable_panel().pl(SURFACE_HALF_GAP).child(main))
+                .into_any_element()
+        } else {
+            main
+        };
         div()
             .size_full()
             .track_focus(&self.focus_handle)
@@ -133,12 +134,16 @@ impl Render for WorkspaceView {
             }))
             .flex()
             .flex_col()
-            .bg(p.sidebar().opacity(if cfg!(target_os = "macos") { 0.82 } else { 1. }))
+            .rounded_tl(window_radii.top_left)
+            .rounded_tr(window_radii.top_right)
+            .rounded_bl(window_radii.bottom_left)
+            .rounded_br(window_radii.bottom_right)
+            .bg(p.chrome())
             .text_color(p.foreground())
             .font_family(cx.theme().font_family.clone())
             .text_sm()
             .child(
-                TitleBar::new().h_9().bg(p.sidebar().opacity(0.)).border_b_0().child(
+                TitleBar::new().h(TITLE_BAR_HEIGHT).bg(p.chrome().opacity(0.)).border_b_0().child(
                     div()
                         .flex()
                         .items_center()
@@ -173,25 +178,7 @@ impl Render for WorkspaceView {
                         .child(div().w_3().h_full().flex_shrink_0()),
                 ),
             )
-            .child(div().flex().items_stretch().flex_1().min_h_0().child(if sidebar_visible {
-                h_resizable("layout")
-                    .with_state(&self.layout)
-                    .child(
-                        resizable_panel()
-                            .size(cx.theme().font_size * 16.25)
-                            .size_range(sidebar_minimum..sidebar_maximum)
-                            .child(
-                                div()
-                                    .size_full()
-                                    .track_focus(&self.sidebar_focus_handle)
-                                    .child(self.render_sidebar(panel_style, window, cx)),
-                            ),
-                    )
-                    .child(resizable_panel().child(main))
-                    .into_any_element()
-            } else {
-                main.into_any_element()
-            }))
+            .child(div().flex_1().min_w_0().min_h_0().p(SURFACE_GAP).child(body))
     }
 }
 

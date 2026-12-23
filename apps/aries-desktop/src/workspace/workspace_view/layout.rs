@@ -2,6 +2,7 @@ use gpui_kit::component::notification::Notification;
 
 use crate::i18n::tools::terminal_unsupported;
 use crate::workspace::workspace_view::closable_tab::ClosableTab;
+use crate::workspace::workspace_view::surface::{SURFACE_HALF_GAP, surface, surface_resize_handle};
 use crate::workspace::workspace_view::*;
 
 fn terminal_index(mut ids: impl Iterator<Item = EntityId>, id: EntityId) -> Option<usize> {
@@ -234,64 +235,81 @@ impl WorkspaceView {
 
     pub fn render_terminal_layout(
         &self,
-        content: AnyElement,
-        window: &Window,
+        p: Palette,
+        available: Size<Pixels>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(terminal) = self.terminal_visible.then(|| self.active_terminal_view()).flatten()
         else {
-            return content;
+            let content =
+                surface(p, p.background()).child(self.render_tab_groups(p, available, cx));
+            return content.into_any_element();
         };
-        let terminal = self.render_terminal(terminal, cx).into_any_element();
+        let terminal = self.render_terminal(terminal, p, cx).into_any_element();
         if self.terminal_zoomed {
             return terminal;
         }
         let font_size = cx.theme().font_size;
-        let height = (window.viewport_size().height - font_size * 2.625).max(font_size);
-        let content_minimum = (font_size * 12.).min(height * 0.6);
-        let terminal_minimum = (font_size * 8.).min(height * 0.4);
+        let height = available.height.max(Pixels::ZERO);
+        let content_minimum = (font_size * 12. + SURFACE_HALF_GAP).min(height * 0.6);
         let terminal_maximum = height - content_minimum;
+        let terminal_minimum = (font_size * 8. + SURFACE_HALF_GAP).min(terminal_maximum);
         let terminal_height = (height / 3.).clamp(terminal_minimum, terminal_maximum);
+        let current_terminal_height = self
+            .terminal_layout
+            .read(cx)
+            .sizes()
+            .get(1)
+            .copied()
+            .unwrap_or(terminal_height)
+            .clamp(terminal_minimum, terminal_maximum);
+        let content_height =
+            (height - current_terminal_height - SURFACE_HALF_GAP).max(Pixels::ZERO);
+        let content = surface(p, p.background()).child(self.render_tab_groups(
+            p,
+            size(available.width, content_height),
+            cx,
+        ));
         v_resizable("main-terminal-layout")
             .with_state(&self.terminal_layout)
+            .with_handle_appearance(surface_resize_handle())
             .child(
                 resizable_panel()
                     .size(height - terminal_height)
                     .size_range(content_minimum..Pixels::MAX)
+                    .pb(SURFACE_HALF_GAP)
                     .child(content),
             )
             .child(
                 resizable_panel()
                     .size(terminal_height)
                     .size_range(terminal_minimum..terminal_maximum)
+                    .pt(SURFACE_HALF_GAP)
                     .child(terminal),
             )
             .into_any_element()
     }
 
-    pub fn render_terminal(
+    fn render_terminal(
         &self,
         terminal: &Entity<TerminalView>,
+        p: Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        div()
+        surface(p, p.sidebar())
             .id("terminal-panel")
             .on_mouse_down(MouseButton::Left, |_, _, cx| {
                 GlobalState::suppress_text_selection(cx);
             })
-            .size_full()
-            .min_w_0()
-            .min_h_0()
             .flex()
             .flex_col()
-            .bg(cx.theme().background)
-            .text_color(cx.theme().foreground)
-            .overflow_hidden()
-            .child(self.render_terminal_header(cx))
-            .child(div().flex_1().min_h_0().min_w_0().p_2().child(terminal.clone()))
+            .child(self.render_terminal_header(p, cx))
+            .child(
+                div().flex_1().min_h_0().min_w_0().overflow_hidden().p_1().child(terminal.clone()),
+            )
     }
 
-    fn render_terminal_header(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_terminal_header(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let tabs: Vec<_> = self
             .terminals
             .iter()
@@ -299,9 +317,7 @@ impl WorkspaceView {
             .map(|(ix, terminal)| self.render_terminal_tab(terminal, ix, cx))
             .collect();
         let zoom_label = if self.terminal_zoomed { text::restore() } else { text::maximize() };
-        let tab_bar = cx.theme().tab_bar;
-        let border = cx.theme().border;
-        let muted = cx.theme().muted_foreground;
+        let border = cx.theme().sidebar_border;
         div()
             .flex()
             .flex_shrink_0()
@@ -311,8 +327,7 @@ impl WorkspaceView {
             .px_2()
             .border_b_1()
             .border_color(border)
-            .bg(tab_bar)
-            .child(div().flex_shrink_0().px_1().text_color(muted).child(text::terminal()))
+            .child(div().flex_shrink_0().px_1().text_color(p.muted()).child(text::terminal()))
             .child(
                 div()
                     .id("terminal-tab-scroll")

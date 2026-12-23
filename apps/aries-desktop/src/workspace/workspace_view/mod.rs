@@ -50,6 +50,7 @@ mod pane;
 mod render;
 mod session_tabs;
 mod sidebar;
+mod surface;
 mod tab;
 mod tab_groups;
 mod tab_ops;
