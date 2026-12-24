@@ -1,8 +1,7 @@
 use gpui_kit::IntoElement;
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::separator::Separator;
 use gpui_kit::component::skeleton::Skeleton;
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::v_flex;
 
 use crate::i18n::conversation as text;
 use crate::workspace::conversation::chat_column;
@@ -66,8 +65,7 @@ impl Timeline {
                                 let live = busy && turn.is_some_and(|turn| last == Some(turn));
                                 let expanded =
                                     turn.is_none_or(|turn| timeline.turn_expanded(turn, live));
-                                let usage = conversation.turn_usage(index);
-                                if matches!(slot, Slot::Work(_)) && !expanded && usage.is_none() {
+                                if matches!(slot, Slot::Work(_)) && !expanded {
                                     return div().into_any_element();
                                 }
                                 let mut column = chat_column(width).flex().flex_col().gap_1();
@@ -113,24 +111,6 @@ impl Timeline {
                                 } else {
                                     div().into_any_element()
                                 });
-                                if let Some(usage) = usage {
-                                    let line = || Separator::horizontal().w(px(10.));
-                                    column = column.child(
-                                        h_flex()
-                                            .justify_center()
-                                            .gap_2()
-                                            .py_1()
-                                            .text_xs()
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child(line())
-                                            .child(text::turn_tokens(
-                                                usage.total_tokens,
-                                                usage.input_tokens,
-                                                usage.output_tokens,
-                                            ))
-                                            .child(line()),
-                                    );
-                                }
                                 div()
                                     .w_full()
                                     .when(is_user && index > 0, |row| row.pt_5())
