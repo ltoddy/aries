@@ -67,7 +67,7 @@ pub fn assemble_app_bundle(
     );
     copy_file(release_directory.join("aries"), macos_directory.join("aries"), 0o755);
     copy_file(
-        workspace_root.join("apps/aries-desktop/assets/aries.icns"),
+        workspace_root.join("apps/aries-desktop/app-icon/aries.icns"),
         resources_directory.join("aries.icns"),
         0o644,
     );
