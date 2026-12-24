@@ -3,10 +3,10 @@ use std::path::Path;
 
 use async_channel::{Receiver, Sender};
 use tokio::sync::Mutex;
-use transcribe_cpp::{CancelToken, Model, RunOptions, Session};
+use transcribe_cpp::{Backend, CancelToken, Model, ModelOptions, RunOptions, Session};
 
 use crate::i18n::session as text;
-use crate::sensevoice::macos::SAMPLE_RATE;
+use crate::sensevoice::local::SAMPLE_RATE;
 
 static NATIVE_RUNTIME: Mutex<()> = Mutex::const_new(());
 const MIN_FRAME_SAMPLES: usize = SAMPLE_RATE as usize / 40;
@@ -63,7 +63,11 @@ pub async fn transcribe(
 
 fn load(path: impl AsRef<Path>, cancel: &CancelToken) -> io::Result<Session> {
     let path = path.as_ref();
-    let model = Model::load(path)
+    let mut options = ModelOptions::default();
+    if !cfg!(target_os = "macos") {
+        options.backend = Backend::Cpu;
+    }
+    let model = Model::load_with(path, &options)
         .map_err(|e| io::Error::other(text::model_load_failed(path.display(), e)))?;
     tracing::info!(backend = %model.backend(), "SenseVoice inference backend");
     let mut session = model.session().map_err(io::Error::other)?;

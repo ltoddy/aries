@@ -117,9 +117,8 @@ messages! {
     stop_timeout: ("Agent 未响应停止请求", "The agent didn’t respond to the stop request"),
 }
 
-#[cfg(target_os = "macos")]
 messages! {
-    microphone_permission: ("请在系统设置的「隐私与安全性」中允许使用麦克风", "Allow microphone access in System Settings under Privacy & Security"),
+    microphone_permission: ("请在系统设置中允许 Aries 使用麦克风", "Allow Aries to access the microphone in your system settings"),
     no_microphone: ("未找到麦克风，请连接输入设备后再试", "No microphone found. Connect an input device and try again."),
     dictation_failed: ("本机听写失败", "On-device dictation failed"),
     checking_model: ("正在检查语音模型", "Checking speech model"),
