@@ -86,6 +86,56 @@ impl Composer {
         self.input.update(cx, |input, cx| input.set_value(text, window, cx));
     }
 
+    pub fn check_queued_attachments(
+        &self,
+        attachments: &[PromptAttachment],
+        window: &mut Window,
+        cx: &mut App,
+    ) -> bool {
+        if attachments.is_empty() {
+            return true;
+        }
+        let warning = if self.is_loading() {
+            text::restore_queued_loading().to_owned()
+        } else if self.attachments.len() + attachments.len() > MAX_ATTACHMENTS {
+            text::restore_queued_count(MAX_ATTACHMENTS)
+        } else if self
+            .attachments
+            .iter()
+            .chain(attachments)
+            .map(PromptAttachment::size)
+            .sum::<usize>()
+            > MAX_ATTACHMENT_BYTES
+        {
+            text::restore_queued_size(MAX_ATTACHMENT_BYTES / (1024 * 1024))
+        } else {
+            return true;
+        };
+        window.push_notification(Notification::warning(warning), cx);
+        false
+    }
+
+    pub fn append_draft(
+        &mut self,
+        draft: Draft,
+        window: &mut Window,
+        cx: &mut Context<SessionView>,
+    ) {
+        let (text, attachments) = draft.into_parts();
+        self.attachments.extend(attachments);
+        self.input.update(cx, |input, cx| {
+            if !text.is_empty() {
+                let current = input.value();
+                let end = current.len();
+                let text = if current.is_empty() { text } else { format!("\n\n{text}") };
+                input.set_selected_range(end..end, cx);
+                input.insert(text, window, cx);
+            }
+            input.focus(window, cx);
+        });
+        self.reset_menu();
+    }
+
     pub fn clear(&mut self, window: &mut Window, cx: &mut Context<SessionView>) {
         self.clear_attachments();
         self.reset_menu();
