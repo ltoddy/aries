@@ -1,55 +1,14 @@
-use std::fs::{self, Metadata};
+use std::ffi::OsStr;
+use std::fs::{self, File, FileType, Metadata};
+use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
 use crate::i18n::tools as text;
-use crate::workspace::files::file_actions::FileActionError;
-#[cfg(unix)]
-use crate::workspace::files::fs::same_file_identity as same_entry_identity;
-
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-mod unix;
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-mod unsupported;
-#[cfg(windows)]
-mod windows;
-
-#[cfg(target_os = "linux")]
-use self::linux::stat_device_and_mode;
-#[cfg(target_os = "macos")]
-pub use self::macos::basename_error;
-#[cfg(target_os = "macos")]
-use self::macos::stat_device_and_mode;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-pub use self::unix::execute;
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-pub use self::unsupported::execute;
-#[cfg(not(any(unix, windows)))]
-use self::unsupported::same_entry_identity;
-#[cfg(windows)]
-pub use self::windows::basename_error;
-#[cfg(windows)]
-use self::windows::{has_dot_suffix, same_entry_identity};
-
-#[cfg(not(any(target_os = "macos", windows)))]
-pub fn basename_error(_: impl AsRef<str>) -> Option<&'static str> {
-    None
-}
-
-#[cfg(not(windows))]
-fn has_dot_suffix(path: impl AsRef<Path>) -> bool {
-    let path = path.as_ref();
-    let bytes = path.as_os_str().as_encoded_bytes();
-    bytes.ends_with(b"/.") || bytes.ends_with(b"/..")
-}
+use crate::workspace::files::file_actions::{FileActionError, FileActionEvent, FileCommand};
 
 pub fn require_absolute(path: impl AsRef<Path>) -> Result<(), FileActionError> {
     let path = path.as_ref();
     if !path.is_absolute()
-        || has_dot_suffix(path)
         || path.components().any(|component| matches!(component, Component::ParentDir))
     {
         return Err(FileActionError::refused(text::absolute_path_required()));
@@ -93,14 +52,83 @@ pub fn canonical_directory(path: impl AsRef<Path>) -> Result<PathBuf, FileAction
     Ok(canonical)
 }
 
-pub fn check_identity(path: impl AsRef<Path>, expected: &Metadata) -> Result<(), FileActionError> {
-    let path = path.as_ref();
-    if !same_entry(&entry_metadata(path)?, expected) {
-        return Err(FileActionError::refused(text::entry_changed(path.display())));
+pub fn execute(
+    command: &FileCommand,
+    name: Option<&str>,
+) -> Result<FileActionEvent, FileActionError> {
+    match command {
+        FileCommand::CreateFile { parent, .. } => {
+            let path = named_child(parent, name)?;
+            File::create_new(&path).map_err(|error| FileActionError::io(&path, error))?;
+            Ok(FileActionEvent::created(path))
+        },
+        FileCommand::CreateDirectory { parent, .. } => {
+            let path = named_child(parent, name)?;
+            fs::create_dir(&path).map_err(|error| FileActionError::io(&path, error))?;
+            Ok(FileActionEvent::created(path))
+        },
+        FileCommand::Rename { path, .. } => {
+            let parent =
+                path.parent().ok_or_else(|| FileActionError::refused(text::no_parent()))?;
+            let to = named_child(parent, name)?;
+            if &to == path {
+                return Err(FileActionError::invalid_name(text::name_unchanged()));
+            }
+            fs::rename(path, &to).map_err(|error| FileActionError::io(&to, error))?;
+            Ok(FileActionEvent::renamed(path.clone(), to))
+        },
+        FileCommand::Delete { path, .. } => {
+            let file_type = entry_metadata(path)?.file_type();
+            if file_type.is_dir() {
+                check_for_git(path)?;
+                fs::remove_dir_all(path)
+                    .map_err(|error| FileActionError::partial_delete(path, error))?;
+            } else {
+                remove_leaf(path, file_type).map_err(|error| FileActionError::io(path, error))?;
+            }
+            Ok(FileActionEvent::deleted(path.clone()))
+        },
     }
-    Ok(())
 }
 
-pub fn same_entry(left: &Metadata, right: &Metadata) -> bool {
-    same_entry_identity(left, right) && left.file_type() == right.file_type()
+fn remove_leaf(path: impl AsRef<Path>, file_type: FileType) -> io::Result<()> {
+    let path = path.as_ref();
+    if file_type.is_symlink() {
+        match fs::remove_dir_all(path) {
+            Err(error) if error.kind() == ErrorKind::NotADirectory => (),
+            result => return result,
+        }
+    }
+    fs::remove_file(path)
+}
+
+fn named_child(parent: impl AsRef<Path>, name: Option<&str>) -> Result<PathBuf, FileActionError> {
+    let parent = parent.as_ref();
+    let name = name.ok_or_else(|| FileActionError::invalid_name(text::enter_name()))?;
+    if Path::new(name).file_name() != Some(OsStr::new(name)) {
+        return Err(FileActionError::invalid_name(text::name_not_path()));
+    }
+    let path = parent.join(name);
+    reject_git(&path)?;
+    Ok(path)
+}
+
+fn check_for_git(path: impl AsRef<Path>) -> Result<(), FileActionError> {
+    let path = path.as_ref();
+    let mut pending = vec![path.to_owned()];
+    while let Some(directory) = pending.pop() {
+        let entries =
+            fs::read_dir(&directory).map_err(|error| FileActionError::io(&directory, error))?;
+        for entry in entries {
+            let entry = entry.map_err(|error| FileActionError::io(&directory, error))?;
+            if entry.file_name().eq_ignore_ascii_case(".git") {
+                return Err(FileActionError::refused(text::contains_git(path.display())));
+            }
+            if entry.file_type().map_err(|error| FileActionError::io(entry.path(), error))?.is_dir()
+            {
+                pending.push(entry.path());
+            }
+        }
+    }
+    Ok(())
 }

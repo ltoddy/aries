@@ -20,44 +20,16 @@ messages! {
     protected_git: ("不能修改 .git 或其内部条目。", "You can’t modify .git or its contents."),
     parent_outside_root: ("父目录不在授权范围内。", "The parent folder is outside the authorized location."),
     not_directory(path): ("{path} 不是目录。", "{path} is not a directory."),
-    entry_changed(path): ("{path} 已改变，请取消后重新选择。", "{path} has changed. Cancel and select it again."),
     no_parent: ("路径没有父目录。", "The path has no parent directory."),
     no_name: ("路径没有名称。", "The path has no name."),
-    rename_in_place: ("重命名只能在原父目录中进行。", "You can only rename an item within its original folder."),
-    invalid_old_name: ("原名称无效。", "The original name is invalid."),
-    invalid_new_name: ("新名称无效。", "The new name is invalid."),
     contains_git(path): ("{path} 含有 .git，不能永久删除此目录。", "Can’t permanently delete {path} because it contains .git."),
-    invalid_entry_name: ("目录条目名称无效。", "The directory contains an invalid entry name."),
-    cannot_delete_root: ("不能永久删除项目根目录。", "You can’t permanently delete the project root."),
     cannot_modify_fs_root: ("不能修改文件系统根目录。", "You can’t modify the filesystem root."),
     cannot_modify_root_or_dot: ("不能重命名或删除项目根目录、. 或 ..。", "You can’t rename or delete the project root, “.” or “..”."),
-    cannot_modify_dot: ("不能操作 . 或 ..。", "Operations on . and .. are not allowed."),
     cannot_modify_root: ("不能重命名或删除项目根目录。", "You can’t rename or delete the project root."),
     directory_moved: ("目录位置已改变，请取消后重新选择。", "The directory has moved. Cancel and select it again."),
-    invalid_parent: ("父目录路径无效。", "The parent directory path is invalid."),
     enter_name: ("请输入名称。", "Enter a name."),
     name_unchanged: ("新名称与原名称相同。", "The new name is the same as the original."),
-    missing_entry_info: ("缺少原条目信息，请取消后重新选择。", "The original item’s details are unavailable. Cancel and select it again."),
-    name_required: ("不能为空、. 或 ..。", "Use a nonempty name other than “.” or “..”."),
-    name_separator: ("不能包含路径分隔符或空字符。", "Names can’t contain path separators or null characters."),
-    name_git: ("不能创建或替换 .git。", "You can’t create or replace .git."),
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-messages! {
-    unsupported_operation(reason): ("此平台无法完成操作：{reason}", "Operation unavailable on this platform: {reason}"),
-    unsafe_platform: ("此平台没有可用的安全目录句柄操作接口，原条目保持不变。", "Safe directory handle operations aren’t available on this platform. The original item is unchanged."),
-}
-
-#[cfg(target_os = "macos")]
-messages! {
-    name_colon: ("不能包含冒号。", "Names can’t contain a colon."),
-}
-
-#[cfg(windows)]
-messages! {
-    name_windows_invalid: ("包含 Windows 不允许的字符，或以点、空格结尾。", "The name contains characters Windows doesn’t allow, or ends with a dot or space."),
-    name_windows_reserved: ("不能使用 Windows 保留的设备名称。", "Windows reserves this device name."),
+    name_not_path: ("请输入单个文件或文件夹的名称。", "Enter a single file or folder name."),
 }
 
 messages! {

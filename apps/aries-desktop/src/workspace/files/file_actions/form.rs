@@ -7,7 +7,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::i18n::tools as text;
-use crate::workspace::files::file_actions::{FileActions, validate_basename};
+use crate::workspace::files::file_actions::FileActions;
 
 impl FileActions {
     pub fn render_dialog(
@@ -21,10 +21,6 @@ impl FileActions {
             return dialog.close_button(false).on_ok(|_, _, _| false).on_cancel(|_, _, _| false);
         };
         let busy = self.is_busy();
-        let valid = form
-            .input
-            .as_ref()
-            .is_none_or(|input| validate_basename(input.read(cx).value().as_str()).is_ok());
         let cancel = owner.clone();
         let dialog_id = form.dialog_id;
         let dismiss = move |window: &mut Window, cx: &mut App| {
@@ -52,16 +48,12 @@ impl FileActions {
                     .child(form.command.path().display().to_string()),
             )
             .when(form.command.is_delete(), |content| {
-                let consequence = if form
-                    .prepared
-                    .as_ref()
-                    .and_then(|prepared| prepared.entry_metadata())
-                    .is_some_and(|metadata| metadata.file_type().is_symlink())
-                {
-                    text::deleting_link()
-                } else {
-                    text::deleting_entry()
-                };
+                let consequence =
+                    if form.prepared.as_ref().is_some_and(|prepared| prepared.is_symlink()) {
+                        text::deleting_link()
+                    } else {
+                        text::deleting_entry()
+                    };
                 content.child(consequence)
             })
             .when_some(form.input.as_ref(), |content, input| {
@@ -107,7 +99,7 @@ impl FileActions {
                             .primary()
                             .when(form.command.is_delete(), |button| button.danger())
                             .label(form.command.label())
-                            .disabled(busy || form.prepared.is_none() || !valid)
+                            .disabled(busy || form.prepared.is_none())
                             .on_click(move |_, window, cx| button_confirm(window, cx)),
                     ),
             )

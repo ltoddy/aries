@@ -1,4 +1,3 @@
-use std::fs::Metadata;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -103,10 +102,6 @@ enum FileActionError {
     InvalidName(&'static str),
     #[error("{}", text::operation_refused(.0))]
     Refused(String),
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    #[error("{}", text::unsupported_operation(.0))]
-    Unsupported(&'static str),
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[error("{}", text::partial_deletion(path.display(), source))]
     PartialDelete { path: PathBuf, source: io::Error },
 }
@@ -124,19 +119,12 @@ impl FileActionError {
         Self::Refused(reason.into())
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    fn unsupported(reason: &'static str) -> Self {
-        Self::Unsupported(reason)
-    }
-
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn partial_delete(path: impl Into<PathBuf>, source: io::Error) -> Self {
         Self::PartialDelete { path: path.into(), source }
     }
 
     fn refresh_path(&self) -> Option<&Path> {
         match self {
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
             Self::PartialDelete { path, .. } => Some(path),
             _ => None,
         }
@@ -147,10 +135,8 @@ impl FileActionError {
 struct PreparedAction {
     command: FileCommand,
     root: PathBuf,
-    root_metadata: Metadata,
     parent: PathBuf,
-    parent_metadata: Metadata,
-    entry_metadata: Option<Metadata>,
+    is_symlink: bool,
 }
 
 struct FileActionForm {
@@ -234,11 +220,9 @@ impl FileActions {
         if let Some(input) = &form.input {
             form._subscription =
                 Some(cx.subscribe_in(input, window, move |_, _, event, window, cx| {
-                    let enter = match event {
-                        InputEvent::PressEnter { .. } => true,
-                        InputEvent::Change => false,
-                        _ => return,
-                    };
+                    if !matches!(event, InputEvent::PressEnter { .. }) {
+                        return;
+                    }
                     cx.defer_in(window, move |this, window, cx| {
                         let Some(input) = this
                             .form
@@ -248,16 +232,8 @@ impl FileActions {
                         else {
                             return;
                         };
-                        if enter {
-                            if input.focus_handle(cx).is_focused(window) {
-                                this.confirm(revision, window, cx);
-                            }
-                        } else if !this.is_busy() {
-                            this.error = validate_basename(input.read(cx).value().as_str())
-                                .err()
-                                .map(|error| error.to_string());
-                            window.refresh();
-                            cx.notify();
+                        if input.focus_handle(cx).is_focused(window) {
+                            this.confirm(revision, window, cx);
                         }
                     });
                 }));
@@ -340,14 +316,6 @@ impl FileActions {
         };
         let dialog_id = form.dialog_id;
         let name = form.input.as_ref().map(|input| input.read(cx).value().to_string());
-        if let Some(name) = &name
-            && let Err(error) = validate_basename(name.as_str())
-        {
-            self.error = Some(error.to_string());
-            window.refresh();
-            cx.notify();
-            return;
-        }
         self.error = None;
         self.submitted = true;
         let task = cx.background_spawn(async move { prepared.execute(name.as_deref()) });
@@ -407,21 +375,4 @@ impl FileActions {
 fn display_name(path: impl AsRef<Path>) -> String {
     let path = path.as_ref();
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
-}
-
-fn validate_basename(name: impl AsRef<str>) -> Result<(), FileActionError> {
-    let name = name.as_ref();
-    if name.trim().is_empty() || matches!(name, "." | "..") {
-        return Err(FileActionError::invalid_name(text::name_required()));
-    }
-    if name.contains(['/', '\\', '\0']) {
-        return Err(FileActionError::invalid_name(text::name_separator()));
-    }
-    if name.eq_ignore_ascii_case(".git") {
-        return Err(FileActionError::invalid_name(text::name_git()));
-    }
-    match fs::basename_error(name) {
-        Some(reason) => Err(FileActionError::invalid_name(reason)),
-        None => Ok(()),
-    }
 }
