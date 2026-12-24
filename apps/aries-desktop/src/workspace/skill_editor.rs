@@ -1,4 +1,4 @@
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -15,6 +15,7 @@ use gpui_kit::*;
 use thiserror::Error;
 
 use crate::i18n::workspace as text;
+use crate::workspace::files::fs::{copy_to_temporary_file, private_file_options};
 use crate::workspace::settings::typography;
 
 const AUTOSAVE_DELAY: Duration = Duration::from_millis(700);
@@ -581,20 +582,13 @@ fn save_skill(
         return Err(EditSkillError::readonly());
     }
     let temporary = location.with_extension(format!("{}.tmp", std::process::id()));
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = match options.open(&temporary) {
+    let mut file = match private_file_options().open(&temporary) {
         Ok(file) => file,
         Err(error) => return Err(EditSkillError::io(temporary, error)),
     };
     let result = (|| {
-        #[cfg(target_os = "macos")]
-        fs::copy(location, &temporary).map_err(|error| EditSkillError::io(&temporary, error))?;
+        copy_to_temporary_file(location, &temporary)
+            .map_err(|error| EditSkillError::io(&temporary, error))?;
         #[cfg(not(target_os = "macos"))]
         file.set_permissions(permissions).map_err(|error| EditSkillError::io(&temporary, error))?;
         file.set_len(0).map_err(|error| EditSkillError::io(&temporary, error))?;

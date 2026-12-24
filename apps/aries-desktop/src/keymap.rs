@@ -4,8 +4,6 @@ use gpui_kit::*;
 
 use crate::i18n::settings as text;
 use crate::terminal::{ClearTerminal, CopyTerminal, PasteTerminal};
-#[cfg(target_os = "macos")]
-use crate::workspace::files::PreviewFile;
 use crate::workspace::files::{
     ConfirmEntry, CopyFile, CopyRelativePath, DeleteEntry, FindEntry, FindFile, NextMatch,
     PreviousFocus, PreviousMatch, RenameEntry, SaveFile,
@@ -16,13 +14,26 @@ use crate::{
     CloseTab, NextTab, OpenWorkspace, PreviousTab, Quit, ShowFilesSidebar, ShowGitSidebar,
     ShowSessionsSidebar, SplitTabDown, SplitTabRight, ToggleSidebar,
 };
-#[cfg(target_os = "macos")]
-use crate::{
-    CloseTerminal, Hide, NewSession, NewTerminal, NextTerminal, OpenSettings, PreviousTerminal,
-    ToggleTerminal,
-};
 
-const MACOS: bool = cfg!(target_os = "macos");
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(not(target_os = "macos"))]
+mod portable;
+
+#[cfg(target_os = "macos")]
+use self::macos as platform;
+pub use self::platform::{
+    COPY_CONTENTS_LABEL, FIND_FILE_LABEL, HAS_EXTRA_BINDINGS, SEND_WITH_MODIFIER_LABEL,
+    TOGGLE_SIDEBAR_LABEL, new_session_hint,
+};
+#[cfg(not(target_os = "macos"))]
+use self::portable as platform;
+
+macro_rules! primary {
+    ($key:literal) => {
+        if platform::PRIMARY_USES_COMMAND { concat!("cmd-", $key) } else { concat!("ctrl-", $key) }
+    };
+}
 
 const GIT_DIFF: &str = "GitDiff";
 const DIALOG: &str = "Dialog || Dialog > (Input || TextView)";
@@ -32,25 +43,23 @@ const FILE_TREE_CONTEXT: &str = "FileTree";
 const FILE_TREE_CONTENT_CONTEXT: &str = "FileTreeContent";
 const SKILL_EDITOR_CONTEXT: &str = "SkillEditor";
 
-const QUIT: &str = if MACOS { "cmd-q" } else { "ctrl-q" };
-#[cfg(target_os = "macos")]
-const QUIT_CTRL: &str = "ctrl-q";
+const QUIT: &str = primary!("q");
 const HIDE: &str = "cmd-h";
 const OPEN_SETTINGS: &str = "cmd-,";
 const NEW_SESSION: &str = "cmd-n";
 const TOGGLE_TERMINAL: &str = "cmd-j";
-const TOGGLE_SIDEBAR: &str = if MACOS { "cmd-b" } else { "ctrl-b" };
-const OPEN_WORKSPACE: &str = if MACOS { "cmd-alt-o" } else { "ctrl-alt-o" };
-const SHOW_SESSIONS_SIDEBAR: &str = if MACOS { "cmd-1" } else { "ctrl-1" };
-const SHOW_FILES_SIDEBAR: &str = if MACOS { "cmd-2" } else { "ctrl-2" };
-const SHOW_GIT_SIDEBAR: &str = if MACOS { "cmd-3" } else { "ctrl-3" };
-const CLOSE_TAB: &str = if MACOS { "cmd-w" } else { "ctrl-w" };
-const PREVIOUS_TAB: &str = if MACOS { "cmd-shift-[" } else { "ctrl-shift-[" };
-const NEXT_TAB: &str = if MACOS { "cmd-shift-]" } else { "ctrl-shift-]" };
+const TOGGLE_SIDEBAR: &str = primary!("b");
+const OPEN_WORKSPACE: &str = primary!("alt-o");
+const SHOW_SESSIONS_SIDEBAR: &str = primary!("1");
+const SHOW_FILES_SIDEBAR: &str = primary!("2");
+const SHOW_GIT_SIDEBAR: &str = primary!("3");
+const CLOSE_TAB: &str = primary!("w");
+const PREVIOUS_TAB: &str = primary!("shift-[");
+const NEXT_TAB: &str = primary!("shift-]");
 const PREVIOUS_TAB_ALTERNATE: &str = "ctrl-shift-tab";
 const NEXT_TAB_ALTERNATE: &str = "ctrl-tab";
-const SPLIT_TAB_RIGHT: &str = if MACOS { "cmd-alt-shift-right" } else { "ctrl-alt-shift-right" };
-const SPLIT_TAB_DOWN: &str = if MACOS { "cmd-alt-shift-down" } else { "ctrl-alt-shift-down" };
+const SPLIT_TAB_RIGHT: &str = primary!("alt-shift-right");
+const SPLIT_TAB_DOWN: &str = primary!("alt-shift-down");
 const ESCAPE: &str = "escape";
 
 const CLEAR_TERMINAL: &str = "cmd-k";
@@ -61,21 +70,20 @@ const CLOSE_TERMINAL: &str = "cmd-w";
 const PREVIOUS_TERMINAL: &str = "cmd-shift-[";
 const NEXT_TERMINAL: &str = "cmd-shift-]";
 
-const FIND: &str = if MACOS { "cmd-f" } else { "ctrl-f" };
-const SAVE: &str = if MACOS { "cmd-s" } else { "ctrl-s" };
-const COPY: &str = if MACOS { "cmd-shift-c" } else { "ctrl-shift-c" };
-const NEXT_MATCH: &str = if MACOS { "cmd-g" } else { "ctrl-g" };
-const PREVIOUS_MATCH: &str = if MACOS { "cmd-shift-g" } else { "ctrl-shift-g" };
+const FIND: &str = primary!("f");
+const SAVE: &str = primary!("s");
+const COPY: &str = primary!("shift-c");
+const NEXT_MATCH: &str = primary!("g");
+const PREVIOUS_MATCH: &str = primary!("shift-g");
 const NEXT_MATCH_ALTERNATE: &str = "f3";
 const PREVIOUS_MATCH_ALTERNATE: &str = "shift-f3";
 const CONFIRM: &str = "enter";
 const PREVIOUS_FOCUS: &str = "shift-tab";
 const RENAME: &str = "f2";
-const DELETE: &str = if MACOS { "cmd-backspace" } else { "ctrl-backspace" };
+const DELETE: &str = primary!("backspace");
 
 pub fn init(cx: &mut App) {
-    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
-    let mut bindings = vec![
+    let bindings = [
         KeyBinding::new(QUIT, Quit, None),
         KeyBinding::new(OPEN_WORKSPACE, OpenWorkspace, None),
         KeyBinding::new(TOGGLE_SIDEBAR, ToggleSidebar, None),
@@ -112,25 +120,12 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(COPY, CopyRelativePath::new(), Some(FILE_TREE_CONTENT_CONTEXT)),
         KeyBinding::new(SAVE, SaveSkill::new(), Some(SKILL_EDITOR_CONTEXT)),
     ];
-    #[cfg(target_os = "macos")]
-    bindings.extend([
-        KeyBinding::new(QUIT_CTRL, Quit, None),
-        KeyBinding::new(HIDE, Hide, None),
-        KeyBinding::new(OPEN_SETTINGS, OpenSettings, None),
-        KeyBinding::new(NEW_SESSION, NewSession, None),
-        KeyBinding::new("cmd-y", PreviewFile::new(), Some("FileView && previewable")),
-        KeyBinding::new(TOGGLE_TERMINAL, ToggleTerminal, None),
-        KeyBinding::new(NEW_TERMINAL, NewTerminal, Some(TERMINAL_CONTEXT)),
-        KeyBinding::new(CLOSE_TERMINAL, CloseTerminal, Some(TERMINAL_CONTEXT)),
-        KeyBinding::new(PREVIOUS_TERMINAL, PreviousTerminal, Some(TERMINAL_CONTEXT)),
-        KeyBinding::new(NEXT_TERMINAL, NextTerminal, Some(TERMINAL_CONTEXT)),
-    ]);
-    cx.bind_keys(bindings);
+    cx.bind_keys(bindings.into_iter().chain(platform::extra_bindings()));
 }
 
 pub fn groups(send_key: SendKey) -> Vec<(&'static str, Vec<(&'static str, String)>)> {
     let mut sessions = vec![shortcut(text::close_tab(), &[CLOSE_TAB])];
-    if MACOS {
+    if platform::HAS_EXTRA_BINDINGS {
         sessions.insert(0, shortcut(text::new_session(), &[NEW_SESSION]));
     }
     sessions.push(shortcut(text::next_tab(), &[NEXT_TAB, NEXT_TAB_ALTERNATE]));
@@ -144,7 +139,7 @@ pub fn groups(send_key: SendKey) -> Vec<(&'static str, Vec<(&'static str, String
         shortcut(text::show_file_tree(), &[SHOW_FILES_SIDEBAR]),
         shortcut(text::show_git(), &[SHOW_GIT_SIDEBAR]),
     ];
-    if MACOS {
+    if platform::HAS_EXTRA_BINDINGS {
         panels.insert(0, shortcut(text::toggle_terminal(), &[TOGGLE_TERMINAL]));
         panels.push(shortcut(text::open_settings(), &[OPEN_SETTINGS]));
         panels.push(shortcut(text::hide_window(), &[HIDE]));
@@ -197,7 +192,7 @@ pub fn groups(send_key: SendKey) -> Vec<(&'static str, Vec<(&'static str, String
 
 fn terminal_shortcuts() -> Vec<(&'static str, String)> {
     let mut shortcuts = Vec::new();
-    if MACOS {
+    if platform::HAS_EXTRA_BINDINGS {
         shortcuts.push(shortcut(text::new_terminal(), &[NEW_TERMINAL]));
         shortcuts.push(shortcut(text::close_terminal(), &[CLOSE_TERMINAL]));
         shortcuts.push(shortcut(text::next_terminal(), &[NEXT_TERMINAL]));
@@ -216,8 +211,7 @@ fn shortcut(label: &'static str, keystrokes: &[&str]) -> (&'static str, String) 
 
 fn format_keystroke(keystroke: impl AsRef<str>) -> String {
     let keystroke = keystroke.as_ref();
-    let separator = if MACOS { " " } else { " + " };
-    keystroke.split('-').map(format_key).collect::<Vec<_>>().join(separator)
+    keystroke.split('-').map(format_key).collect::<Vec<_>>().join(platform::KEY_SEPARATOR)
 }
 
 fn format_key(key: impl AsRef<str>) -> String {
@@ -225,16 +219,13 @@ fn format_key(key: impl AsRef<str>) -> String {
     let label = match key {
         "cmd" => "⌘",
         "ctrl" => "Ctrl",
-        "alt" if MACOS => "⌥",
-        "alt" => "Alt",
-        "shift" if MACOS => "⇧",
-        "shift" => "Shift",
+        "alt" => platform::ALT_LABEL,
+        "shift" => platform::SHIFT_LABEL,
         "escape" => "Esc",
         "enter" => "Enter",
         "tab" => "Tab",
         "space" => "Space",
-        "backspace" if MACOS => "⌫",
-        "backspace" => "Backspace",
+        "backspace" => platform::BACKSPACE_LABEL,
         "up" => "↑",
         "down" => "↓",
         "left" => "←",

@@ -6,18 +6,42 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use alacritty_terminal::vte::ansi::Processor;
-use portable_pty::{CommandBuilder, native_pty_system};
+use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 
 use crate::i18n::tools as text;
 use crate::terminal::session::runtime::Listener;
 use crate::terminal::session::worker::Worker;
-use crate::terminal::session::{
-    GridSize, LockError, Status, child_exited, lock, process_alive, session_processes, shell,
-    signal_group,
-};
+use crate::terminal::session::{GridSize, LockError, Status, lock};
 
 mod error;
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+mod fallback;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+
 use self::error::WorkerError;
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+use self::fallback::{process_alive, process_ids};
+#[cfg(target_os = "linux")]
+use self::linux::{process_alive, process_ids};
+#[cfg(target_os = "macos")]
+use self::macos::{process_alive, process_ids};
+
+pub const AVAILABLE: bool = true;
+
+impl GridSize {
+    fn pty_size(self) -> PtySize {
+        let size = self.window_size();
+        PtySize {
+            rows: size.num_lines,
+            cols: size.num_cols,
+            pixel_width: size.num_cols.saturating_mul(size.cell_width),
+            pixel_height: size.num_lines.saturating_mul(size.cell_height),
+        }
+    }
+}
 
 impl Worker {
     fn apply_pending_resize(
@@ -270,4 +294,69 @@ pub fn run(directory: PathBuf, initial_size: GridSize, worker: Worker) -> Result
     *lock(status, text::status_lock)? =
         Status::exited(exit.exit_code(), exit.signal().map(str::to_owned));
     Ok(())
+}
+
+fn shell() -> PathBuf {
+    if let Some(value) = std::env::var_os("SHELL").filter(|value| !value.is_empty()) {
+        return value.into();
+    }
+    unsafe {
+        let mut storage = vec![0u8; 16384];
+        let mut record: libc::passwd = std::mem::zeroed();
+        let mut entry = std::ptr::null_mut();
+        let result = libc::getpwuid_r(
+            libc::getuid(),
+            &mut record,
+            storage.as_mut_ptr().cast(),
+            storage.len(),
+            &mut entry,
+        );
+        if result == 0 && !entry.is_null() && !(*entry).pw_shell.is_null() {
+            let value = std::ffi::CStr::from_ptr((*entry).pw_shell).to_string_lossy();
+            if !value.is_empty() {
+                return PathBuf::from(value.as_ref());
+            }
+        }
+    }
+    PathBuf::from("/bin/sh")
+}
+
+fn signal_group(pid: i32, group: i32, session: i32, signal: i32) {
+    if group > 1
+        && group != unsafe { libc::getpgrp() }
+        && unsafe { libc::getsid(pid) } == session
+        && unsafe { libc::getpgid(pid) } == group
+    {
+        unsafe {
+            libc::kill(-group, signal);
+        }
+    }
+}
+
+fn session_processes(session: i32, deadline: Instant) -> Vec<(i32, i32)> {
+    let pids = process_ids(session);
+    let mut processes = Vec::new();
+    for pid in pids {
+        if Instant::now() >= deadline {
+            break;
+        }
+        if pid > 1 && unsafe { libc::getsid(pid) } == session && process_alive(pid) {
+            let group = unsafe { libc::getpgid(pid) };
+            if group > 1 {
+                processes.push((pid, group));
+            }
+        }
+    }
+    processes
+}
+
+fn child_exited(pid: u32) -> std::io::Result<bool> {
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let result = unsafe {
+        libc::waitid(libc::P_PID, pid, &mut info, libc::WEXITED | libc::WNOHANG | libc::WNOWAIT)
+    };
+    if result < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(unsafe { info.si_pid() } != 0)
 }

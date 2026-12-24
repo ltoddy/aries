@@ -6,7 +6,7 @@ use tokio::sync::Mutex;
 use transcribe_cpp::{CancelToken, Model, RunOptions, Session};
 
 use crate::i18n::session as text;
-use crate::sensevoice::SAMPLE_RATE;
+use crate::sensevoice::macos::SAMPLE_RATE;
 
 static NATIVE_RUNTIME: Mutex<()> = Mutex::const_new(());
 const MIN_FRAME_SAMPLES: usize = SAMPLE_RATE as usize / 40;

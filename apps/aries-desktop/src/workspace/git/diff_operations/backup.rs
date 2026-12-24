@@ -1,4 +1,4 @@
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{BufReader, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -8,12 +8,23 @@ use git2::Repository;
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::tools as text;
+use crate::workspace::files::fs::private_file_options;
 use crate::workspace::git::diff_operations::error::{GitOperationError, Result};
 use crate::workspace::git::diff_operations::run_apply;
 use crate::workspace::git::diff_operations::validate::{
     repository_root, validate_relative_path, validate_target,
 };
 use crate::workspace::git::error::{GitIoError, RepositoryError};
+
+#[cfg(not(unix))]
+mod portable;
+#[cfg(unix)]
+mod unix;
+
+#[cfg(not(unix))]
+use self::portable::{file_mode, set_mode, sync_directory};
+#[cfg(unix)]
+use self::unix::{file_mode, set_mode, sync_directory};
 
 static NEXT_BACKUP: AtomicU64 = AtomicU64::new(0);
 
@@ -380,62 +391,10 @@ fn write_private(path: impl AsRef<Path>, bytes: &[u8]) -> Result<()> {
 
 fn private_file(path: impl AsRef<Path>) -> Result<File> {
     let path = path.as_ref();
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    options
+    private_file_options()
         .open(path)
         .map_err(|source| GitIoError::new(text::create_private_file(), path, source))
         .map_err(GitOperationError::from)
-}
-
-fn file_mode(metadata: &fs::Metadata) -> u32 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        metadata.permissions().mode() & 0o7777
-    }
-    #[cfg(not(unix))]
-    {
-        u32::from(metadata.permissions().readonly())
-    }
-}
-
-fn set_mode(path: impl AsRef<Path>, mode: u32) -> Result<()> {
-    let path = path.as_ref();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(mode))
-            .map_err(|source| GitIoError::new(text::set_permissions(), path, source))?;
-    }
-    #[cfg(not(unix))]
-    {
-        let mut permissions = fs::metadata(path)
-            .map_err(|source| GitIoError::new(text::read_permissions(), path, source))?
-            .permissions();
-        permissions.set_readonly(mode != 0);
-        fs::set_permissions(path, permissions)
-            .map_err(|source| GitIoError::new(text::set_permissions(), path, source))?;
-    }
-    Ok(())
-}
-
-fn sync_directory(path: impl AsRef<Path>) -> Result<()> {
-    let path = path.as_ref();
-    #[cfg(unix)]
-    {
-        File::open(path)
-            .and_then(|file| file.sync_all())
-            .map_err(|source| GitIoError::new(text::sync_directory(), path, source))?;
-    }
-    #[cfg(not(unix))]
-    let _ = path;
-    Ok(())
 }
 
 pub fn verify_discard(

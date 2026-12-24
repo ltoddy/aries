@@ -1,6 +1,15 @@
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, mpsc};
+use std::thread;
+
+use alacritty_terminal::event::{Event, EventListener, WindowSize};
+
+use crate::i18n::tools as text;
 use crate::terminal::session::error::{ResizeError, StartError, WriteError};
 use crate::terminal::session::worker::{Worker, run};
-use crate::terminal::session::*;
+use crate::terminal::session::{GridSize, LockError, Screen, Status, lock, validate_dimensions};
 
 #[derive(Clone)]
 pub struct Listener {

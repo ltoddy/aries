@@ -1,5 +1,3 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
 mod acp;
 mod copy;
 mod error;
@@ -9,15 +7,11 @@ mod keymap;
 mod model_form;
 mod panic;
 mod pet;
-#[cfg(target_os = "macos")]
 mod sensevoice;
 mod setup;
 mod startup;
 mod terminal;
 mod workspace;
-
-#[cfg(target_os = "macos")]
-embed_plist::embed_info_plist!("../Info.plist");
 
 gpui_kit::actions!(
     aries_desktop,

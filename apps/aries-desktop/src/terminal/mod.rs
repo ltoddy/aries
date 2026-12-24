@@ -65,7 +65,7 @@ pub struct TerminalView {
 
 impl TerminalView {
     pub fn open(directory: impl Into<PathBuf>, cx: &mut App) -> Option<Entity<Self>> {
-        cfg!(unix).then(|| cx.new(|cx| Self::new(directory.into(), cx)))
+        self::session::AVAILABLE.then(|| cx.new(|cx| Self::new(directory.into(), cx)))
     }
 
     fn new(directory: PathBuf, cx: &mut Context<Self>) -> Self {

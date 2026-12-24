@@ -14,7 +14,9 @@ messages! {
     idle: ("空闲", "Idle"),
     choose_project: ("新建会话时选择项目目录", "Choose a project folder when starting a session"),
     working_directory(path): ("执行目录：{path}", "Working directory: {path}"),
+    #[cfg(not(target_os = "macos"))]
     new_session_hint: ("通过左侧的“新建会话…”选择项目目录", "Choose “New session…” in the sidebar to select a project folder."),
+    #[cfg(target_os = "macos")]
     new_session_shortcut_hint(shortcut): ("通过左侧的“新建会话…”选择项目目录，或按 {shortcut} 使用当前目录新建会话", "Choose “New session…” in the sidebar to select a project folder, or press {shortcut} to start in the current folder."),
     git_branch(branch): ("Git：{branch}", "Git: {branch}"),
     session_id(id): ("会话 ID：{id}", "Session ID: {id}"),

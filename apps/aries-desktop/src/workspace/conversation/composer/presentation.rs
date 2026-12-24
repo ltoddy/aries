@@ -183,9 +183,8 @@ impl ComposerButtons {
         }
     }
 
-    #[cfg(target_os = "macos")]
-    pub fn with_dictation(mut self, button: impl IntoElement) -> Self {
-        self.dictation = Some(button.into_any_element());
+    pub fn with_dictation(mut self, button: Option<AnyElement>) -> Self {
+        self.dictation = button;
         self
     }
 

@@ -108,10 +108,8 @@ pub fn render_execution_context(
     };
     let mut directory = if selected {
         text::working_directory(owner.execution().directory().display())
-    } else if cfg!(target_os = "macos") {
-        text::new_session_shortcut_hint("⌘N")
     } else {
-        text::new_session_hint().to_owned()
+        crate::keymap::new_session_hint()
     };
     let branch = selected.then_some(owner.git_panel().info()).flatten().map(|info| info.branch());
     if let Some(branch) = branch {

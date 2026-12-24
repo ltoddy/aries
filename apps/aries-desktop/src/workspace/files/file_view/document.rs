@@ -1,4 +1,4 @@
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{self, Cursor, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::str::Utf8Error;
@@ -12,6 +12,10 @@ use thiserror::Error;
 
 use crate::i18n::tools as text;
 use crate::workspace::files::file_view::{MAX_FILE_BYTES, UTF8_BOM};
+use crate::workspace::files::fs::{
+    copy_to_temporary_file, open_for_read, private_file_options, same_change_time,
+    same_file_identity,
+};
 use crate::workspace::git::GitWatch;
 
 static TEMPORARY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -66,14 +70,7 @@ fn open_regular_file(path: impl AsRef<Path>) -> Result<fs::File, ReadFileError> 
     if !metadata.is_file() {
         return Err(ReadFileError::not_regular());
     }
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-    }
-    let file = options.open(path).map_err(ReadFileError::io)?;
+    let file = open_for_read(path).map_err(ReadFileError::io)?;
     if !file.metadata().map_err(ReadFileError::io)?.is_file() {
         return Err(ReadFileError::not_regular());
     }
@@ -411,18 +408,6 @@ impl SaveFileError {
     }
 }
 
-fn same_file_identity(first: &fs::Metadata, second: &fs::Metadata) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt as _;
-        first.dev() == second.dev() && first.ino() == second.ino()
-    }
-    #[cfg(not(unix))]
-    {
-        first.created().is_ok_and(|created| second.created().is_ok_and(|other| created == other))
-    }
-}
-
 fn same_file_version(first: &fs::Metadata, second: &fs::Metadata) -> bool {
     if !same_file_identity(first, second)
         || first.len() != second.len()
@@ -430,15 +415,7 @@ fn same_file_version(first: &fs::Metadata, second: &fs::Metadata) -> bool {
     {
         return false;
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt as _;
-        first.ctime() == second.ctime() && first.ctime_nsec() == second.ctime_nsec()
-    }
-    #[cfg(not(unix))]
-    {
-        true
-    }
+    same_change_time(first, second)
 }
 
 fn check_original(path: impl AsRef<Path>, original: &[u8]) -> Result<fs::Metadata, SaveFileError> {
@@ -467,13 +444,7 @@ fn check_original(path: impl AsRef<Path>, original: &[u8]) -> Result<fs::Metadat
 
 fn create_temporary(location: impl AsRef<Path>) -> Result<(PathBuf, fs::File), SaveFileError> {
     let location = location.as_ref();
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o600);
-    }
+    let options = private_file_options();
     for _ in 0..16 {
         let sequence = TEMPORARY_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         let name = format!(".aries-save-{}-{sequence}.tmp", std::process::id());
@@ -510,8 +481,8 @@ pub fn save_document(
     saved.content = content;
     let (temporary, mut file) = create_temporary(&location)?;
     let result = (|| {
-        #[cfg(target_os = "macos")]
-        fs::copy(&location, &temporary).map_err(|error| SaveFileError::io(&temporary, error))?;
+        copy_to_temporary_file(&location, &temporary)
+            .map_err(|error| SaveFileError::io(&temporary, error))?;
         file.set_len(0).map_err(|error| SaveFileError::io(&temporary, error))?;
         file.write_all(&saved.original).map_err(|error| SaveFileError::io(&temporary, error))?;
         file.set_permissions(metadata.permissions())

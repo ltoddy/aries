@@ -28,7 +28,6 @@ impl Language {
 
 pub fn apply(language: Language, cx: &mut App) {
     language.activate();
-    #[cfg(target_os = "macos")]
     crate::startup::install_menu(cx);
     cx.refresh_windows();
 }

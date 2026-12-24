@@ -9,44 +9,18 @@ use gpui_kit::*;
 
 use crate::i18n::session as text;
 use crate::ipc::Ipc;
-#[cfg(target_os = "linux")]
-use crate::pet::Mover;
 use crate::pet::position::{Desktop, Placement, Position};
 use crate::pet::sprites::{Clip, Sprites};
 use crate::pet::status_card::PetStatusCard;
-use crate::pet::{PetActivity, PetError, PetSession, native};
+use crate::pet::{
+    PetActivity, PetError, PetSession, Surface, configure, configure_on_create, open_pet_window,
+    show_main,
+};
 use crate::workspace::WorkspaceView;
 use crate::{OpenWorkspace, Quit};
 
 const USAGE_DEBOUNCE: Duration = Duration::from_millis(100);
 const SLEEP_AFTER: Duration = Duration::from_secs(60);
-
-#[cfg(target_os = "linux")]
-#[derive(Clone)]
-struct X11Drag {
-    origin: Point<Pixels>,
-    press: Point<Pixels>,
-    position: Position,
-}
-
-#[cfg(target_os = "linux")]
-impl X11Drag {
-    fn new(origin: Point<Pixels>, press: Point<Pixels>, position: Position) -> Self {
-        Self { origin, press, position }
-    }
-
-    fn origin(&self) -> Point<Pixels> {
-        self.origin
-    }
-
-    fn press(&self) -> Point<Pixels> {
-        self.press
-    }
-
-    fn position(&self) -> &Position {
-        &self.position
-    }
-}
 
 struct PetState {
     view: Entity<PetView>,
@@ -60,7 +34,7 @@ impl PetState {
 
 impl Global for PetState {}
 
-struct PetView {
+pub struct PetView {
     workspace: WeakEntity<WorkspaceView>,
     main_window: AnyWindowHandle,
     window: Option<AnyWindowHandle>,
@@ -84,13 +58,7 @@ struct PetView {
     waiting_focus: FocusHandle,
     dragged: bool,
     visible: bool,
-    anchored: bool,
-    display_uuid: Option<String>,
-    input_regions: Vec<Bounds<Pixels>>,
-    #[cfg(target_os = "linux")]
-    mover: Option<Mover>,
-    #[cfg(target_os = "linux")]
-    x11_drag: Option<X11Drag>,
+    surface: Surface,
     timer: Option<Task<()>>,
     sleep_task: Option<Task<()>>,
     save_task: Option<Task<()>>,
@@ -189,19 +157,18 @@ impl PetView {
             waiting_focus: cx.focus_handle().tab_stop(true),
             dragged: false,
             visible: false,
-            anchored: false,
-            display_uuid: None,
-            input_regions: Vec::new(),
-            #[cfg(target_os = "linux")]
-            mover: None,
-            #[cfg(target_os = "linux")]
-            x11_drag: None,
+            surface: Surface::empty(),
             timer: None,
             sleep_task: None,
             save_task: None,
             _subscriptions: vec![observation, theme, displays, quit],
             window_subscriptions: Vec::new(),
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn open_revision(&self) -> u64 {
+        self.open_revision
     }
 
     fn sync(&mut self, sessions: Vec<PetSession>, cx: &mut Context<Self>) {
@@ -457,11 +424,7 @@ impl PetView {
         self.transient = false;
         self.pending_completion = None;
         self.window_subscriptions.clear();
-        #[cfg(target_os = "linux")]
-        {
-            self.mover = None;
-            self.x11_drag = None;
-        }
+        self.surface = Surface::empty();
         self.sprites = None;
         if let Some(handle) = self.window.take() {
             cx.defer(move |cx| {
@@ -500,23 +463,9 @@ impl PetView {
             (surface.width - cell.width).max(px(0.)),
             (surface.height - cell.height).max(px(0.)),
         );
-        if !self.anchored {
-            return point(max.x / 2., max.y);
-        }
-        let origin = self
-            .position
-            .as_ref()
-            .map_or(max, |position| point(px(position.x()), px(position.y())));
-        let origin = point(origin.x.clamp(px(0.), max.x), origin.y.clamp(px(0.), max.y));
-        let uuid = self
-            .position
-            .as_ref()
-            .map(|position| position.display_uuid().to_string())
-            .or_else(|| self.display_uuid.clone());
-        if let Some(uuid) = uuid {
-            self.position = Some(Position::new(origin, uuid));
-        }
-        origin
+        self.surface
+            .sprite_origin(max, &mut self.position)
+            .unwrap_or_else(|| point(max.x / 2., max.y))
     }
 
     fn press(&mut self, event: &MouseDownEvent, window: &Window, cx: &mut Context<Self>) {
@@ -526,81 +475,32 @@ impl PetView {
         gpui_kit::base::GlobalState::suppress_text_selection(cx);
         self.press = Some(event.position);
         self.dragged = false;
-        #[cfg(target_os = "linux")]
-        if let (Some(_), Some(position)) = (&self.mover, self.position.clone()) {
-            let origin = window.window_bounds().get_bounds().origin;
-            self.x11_drag = Some(X11Drag::new(origin, event.position, position));
-        }
+        self.surface.press(event.position, self.position.as_ref(), window);
     }
 
     fn drag(&mut self, event: &MouseMoveEvent, window: &Window, cx: &mut Context<Self>) {
         if !event.dragging() {
             return;
         }
-        #[cfg(target_os = "linux")]
-        if let Some(drag) = self.x11_drag.clone() {
-            let delta = event.position - drag.press();
-            if delta.x != px(0.) || delta.y != px(0.) {
-                self.drag_x11(drag, delta, window, cx);
-            }
-            return;
-        }
-        let Some(last) = self.press else {
+        let Some(press) = &mut self.press else {
             return;
         };
-        let delta = event.position - last;
-        if delta.x == px(0.) && delta.y == px(0.) {
-            return;
-        }
-        self.press = Some(event.position);
-        let Some(position) = self.position.clone() else {
-            return;
-        };
-        let cell = Position::cell(self.scale);
-        let surface = window.bounds().size;
-        let max = point(
-            (surface.width - cell.width).max(px(0.)),
-            (surface.height - cell.height).max(px(0.)),
-        );
-        let origin = point(
-            px(position.x() + f32::from(delta.x)).clamp(px(0.), max.x),
-            px(position.y() + f32::from(delta.y)).clamp(px(0.), max.y),
-        );
-        self.position = Some(Position::new(origin, position.display_uuid().to_string()));
-        self.dragged = true;
-        self.run(delta.x, cx);
-        cx.notify();
-    }
-
-    #[cfg(target_os = "linux")]
-    fn drag_x11(
-        &mut self,
-        drag: X11Drag,
-        delta: Point<Pixels>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(mover) = &self.mover else {
-            return;
-        };
-        let origin = drag.origin() + delta;
-        if let Err(error) = mover.move_to(origin, window.scale_factor()) {
-            PetView::report(error);
-            return;
-        }
-        self.position = Some(drag.position().moved(delta));
-        self.dragged = true;
-        self.run(delta.x, cx);
-    }
-
-    fn window_moved(&self) -> bool {
-        #[cfg(target_os = "linux")]
-        {
-            self.mover.is_some()
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            false
+        match self.surface.drag(
+            event.position,
+            press,
+            &mut self.position,
+            Position::cell(self.scale),
+            window,
+        ) {
+            Ok(Some(delta)) => {
+                self.dragged = true;
+                self.run(delta, cx);
+                if self.surface.is_anchored() {
+                    cx.notify();
+                }
+            },
+            Ok(None) => {},
+            Err(error) => PetView::report(error),
         }
     }
 
@@ -629,17 +529,13 @@ impl PetView {
         });
         let mut card =
             PetStatusCard::new(window.bounds().size.width - gap * 2., self.today_usage, waiting);
-        if self.anchored {
+        if self.surface.is_anchored() {
             let entity = cx.entity();
             card = card.with_overlay(
                 canvas(
                     move |bounds, window, cx| {
                         entity.update(cx, |this, _| {
-                            let regions = [region, bounds];
-                            if this.input_regions.as_slice() != regions {
-                                window.set_input_region(Some(&regions));
-                                this.input_regions = regions.to_vec();
-                            }
+                            this.surface.update_input_region(window, &[region, bounds]);
                         });
                     },
                     |_, _, _, _| {},
@@ -674,9 +570,8 @@ impl Render for PetView {
         let origin = self.origin(window.bounds().size, cell);
         let region = Bounds::new(origin, cell);
         let status = self.render_status(region, window, cx);
-        if self.anchored && status.is_none() && self.input_regions.as_slice() != [region] {
-            window.set_input_region(Some(&[region]));
-            self.input_regions = vec![region];
+        if self.surface.is_anchored() && status.is_none() {
+            self.surface.update_input_region(window, &[region]);
         }
         div()
             .size_full()
@@ -687,10 +582,7 @@ impl Render for PetView {
                 if this.press.is_none() {
                     return;
                 }
-                let manual_drag = this.anchored;
-                #[cfg(target_os = "linux")]
-                let manual_drag = manual_drag || this.x11_drag.is_some();
-                if manual_drag {
+                if this.surface.handles_drag() {
                     this.drag(event, window, cx);
                     return;
                 }
@@ -714,11 +606,7 @@ impl Render for PetView {
                     if std::mem::take(&mut this.dragged) {
                         this.settle(cx);
                     }
-                    #[cfg(target_os = "linux")]
-                    {
-                        this.x11_drag = None;
-                    }
-                    if this.anchored || this.window_moved() {
+                    if this.surface.release() {
                         this.persist_position(cx);
                     } else {
                         match Position::from_window(window, cx) {
@@ -808,7 +696,7 @@ fn show(view: &Entity<PetView>, cx: &mut App) -> Result<(), PetError> {
     Ok(())
 }
 
-type OpenedWindow = (AnyWindowHandle, Option<Desktop>, Option<Placement>);
+pub type OpenedWindow = (AnyWindowHandle, Option<Desktop>, Option<Placement>);
 
 fn finish_open(
     view: &Entity<PetView>,
@@ -816,14 +704,7 @@ fn finish_open(
     (handle, desktop, placement): OpenedWindow,
     cx: &mut App,
 ) -> Result<(), PetError> {
-    let anchored = desktop.is_some();
-    #[cfg(target_os = "linux")]
-    let mover = if anchored {
-        None
-    } else {
-        handle.update(cx, |_, window, _| Mover::new(window)).ok().flatten()
-    };
-    let display_uuid = desktop.as_ref().map(|desktop| desktop.uuid().to_string());
+    let surface = Surface::new(handle, desktop.as_ref(), cx);
     let position = match (&desktop, &placement) {
         (Some(_), _) => saved,
         (None, Some(placement)) => Some(placement.position().clone()),
@@ -831,16 +712,9 @@ fn finish_open(
     };
     view.update(cx, |this, _| {
         this.window = Some(handle);
-        this.anchored = anchored;
-        this.display_uuid = display_uuid;
+        this.surface = surface;
         this.visible = false;
         this.position = position;
-        this.input_regions.clear();
-        #[cfg(target_os = "linux")]
-        {
-            this.mover = mover;
-            this.x11_drag = None;
-        }
     });
     let close_weak = view.downgrade();
     let visibility_weak = view.downgrade();
@@ -848,7 +722,7 @@ fn finish_open(
     let entity = view.clone();
     let (subscriptions, initial_visibility) = handle
         .update(cx, |_, window, cx| {
-            native::configure(window)?;
+            configure(window)?;
             window.on_window_should_close(cx, move |_, cx| {
                 let weak = close_weak.clone();
                 cx.defer(move |cx| {
@@ -876,7 +750,7 @@ fn finish_open(
             });
             let bounds = entity.update(cx, |_, cx| {
                 cx.observe_window_bounds(window, move |this, window, cx| {
-                    if this.window == Some(handle) && !this.anchored {
+                    if this.window == Some(handle) && !this.surface.is_anchored() {
                         match Position::from_window(window, cx) {
                             Ok(position) => this.remember_position(position, cx),
                             Err(error) => PetView::report(error),
@@ -889,7 +763,7 @@ fn finish_open(
                 let weak = display_weak.clone();
                 cx.defer(move |cx| {
                     let _ = weak.update(cx, |this, cx| {
-                        if this.window == Some(handle) && !this.anchored {
+                        if this.window == Some(handle) && !this.surface.is_anchored() {
                             match position {
                                 Ok(position) => this.remember_position(position, cx),
                                 Err(error) => PetView::report(error),
@@ -918,33 +792,11 @@ fn finish_open(
     Ok(())
 }
 
-async fn open_pet_window(
+pub async fn open_popup(
     saved: Option<&Position>,
     content: &Entity<PetView>,
     cx: &AsyncApp,
 ) -> Result<OpenedWindow, PetError> {
-    #[cfg(target_os = "linux")]
-    if cx.update(|cx| cx.compositor_name() == "Wayland") {
-        let revision = content.read_with(cx, |this, _| this.open_revision);
-        let desktop = cx.update(|cx| Position::desktop(saved, cx))?;
-        let options = layer_shell_options(&desktop);
-        match cx.open_window(options, build_pet_window(content.clone())).await {
-            Ok(handle) => return Ok((AnyWindowHandle::from(handle), Some(desktop), None)),
-            Err(error) if content.read_with(cx, |this, _| this.open_revision != revision) => {
-                return Err(PetError::window(error.to_string()));
-            },
-            Err(_) => {},
-        }
-    }
-    let (handle, placement) = open_popup(saved, content, cx).await?;
-    Ok((handle, None, Some(placement)))
-}
-
-async fn open_popup(
-    saved: Option<&Position>,
-    content: &Entity<PetView>,
-    cx: &AsyncApp,
-) -> Result<(AnyWindowHandle, Placement), PetError> {
     let scale = content.read_with(cx, |this, _| this.scale);
     let placement = cx.update(|cx| Position::bounds(saved, scale, cx))?;
     let handle = cx
@@ -952,40 +804,19 @@ async fn open_popup(
         .await
         .map(AnyWindowHandle::from)
         .map_err(|error| PetError::window(error.to_string()))?;
-    Ok((handle, placement))
+    Ok((handle, None, Some(placement)))
 }
 
-fn build_pet_window(
+pub fn build_pet_window(
     content: Entity<PetView>,
 ) -> impl FnOnce(&mut Window, &mut App) -> Entity<PetView> {
-    move |_window, _| {
-        #[cfg(target_os = "macos")]
-        _window.set_native_titlebar_visibility(false);
+    move |window, _| {
+        configure_on_create(window);
         content
     }
 }
 
-#[cfg(target_os = "linux")]
-fn layer_shell_options(desktop: &Desktop) -> WindowOptions {
-    use gpui_kit::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
-
-    WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(desktop.bounds())),
-        display_id: Some(desktop.display_id()),
-        kind: WindowKind::LayerShell(LayerShellOptions {
-            namespace: PET_APP_ID.into(),
-            layer: Layer::Top,
-            anchor: Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
-            exclusive_zone: Some(px(0.)),
-            exclusive_edge: None,
-            margin: None,
-            keyboard_interactivity: KeyboardInteractivity::None,
-        }),
-        ..base_window_options()
-    }
-}
-
-fn base_window_options() -> WindowOptions {
+pub fn base_window_options() -> WindowOptions {
     WindowOptions {
         titlebar: None,
         focus: false,
@@ -1008,7 +839,7 @@ fn window_options(placement: &Placement, scale: f32) -> WindowOptions {
     }
 }
 
-const PET_APP_ID: &str = "aries-pet";
+pub const PET_APP_ID: &str = "aries-pet";
 
 fn restore_display(view: &Entity<PetView>, cx: &mut App) {
     if view.read(cx).window.is_none() && view.read(cx).sprites.is_some() {
@@ -1018,7 +849,7 @@ fn restore_display(view: &Entity<PetView>, cx: &mut App) {
         }
         return;
     }
-    if view.read(cx).window.is_none() || view.read(cx).anchored {
+    if view.read(cx).window.is_none() || view.read(cx).surface.is_anchored() {
         return;
     }
     match Position::bounds(view.read(cx).position.as_ref(), view.read(cx).scale, cx) {
@@ -1088,7 +919,7 @@ fn apply_visibility(visible: bool, cx: &mut App) {
         return;
     }
     let main_window = view.read(cx).main_window;
-    if let Err(error) = main_window.update(cx, |_, window, _| native::show_main(window)) {
+    if let Err(error) = main_window.update(cx, |_, window, _| show_main(window)) {
         PetView::report(PetError::window(error.to_string()));
     }
     cx.activate(true);
@@ -1111,7 +942,7 @@ fn open_session(target: Option<EntityId>, cx: &mut App) {
         cx.activate(true);
         let result = window
             .update(cx, |_, window, cx| {
-                native::show_main(window);
+                show_main(window);
                 if let Some(id) = target {
                     workspace
                         .update(cx, |workspace, cx| workspace.focus_pet_session(id, window, cx))

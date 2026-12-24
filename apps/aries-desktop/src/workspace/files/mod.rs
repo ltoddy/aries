@@ -2,6 +2,7 @@ mod file_actions;
 mod file_icon;
 mod file_tree;
 mod file_view;
+pub mod fs;
 mod git_status;
 
 pub use self::file_actions::FileActionEvent;

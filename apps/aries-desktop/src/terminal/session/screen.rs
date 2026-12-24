@@ -1,8 +1,6 @@
 use alacritty_terminal::Term;
 use alacritty_terminal::event::WindowSize;
 use alacritty_terminal::term::{Config, Osc52};
-#[cfg(unix)]
-use portable_pty::PtySize;
 
 use crate::terminal::session::Dimensions;
 use crate::terminal::session::runtime::Listener;
@@ -44,17 +42,6 @@ impl GridSize {
             cell_height: self.cell_height.ceil() as u16,
         }
     }
-
-    #[cfg(unix)]
-    pub fn pty_size(self) -> PtySize {
-        let size = self.window_size();
-        PtySize {
-            rows: size.num_lines,
-            cols: size.num_cols,
-            pixel_width: size.num_cols.saturating_mul(size.cell_width),
-            pixel_height: size.num_lines.saturating_mul(size.cell_height),
-        }
-    }
 }
 
 pub struct Screen {
@@ -89,7 +76,7 @@ impl Screen {
         self.resize_revision
     }
 
-    #[cfg(unix)]
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub fn resize(&mut self, grid_size: GridSize) {
         self.terminal.resize(grid_size.dimensions());
         self.grid_size = grid_size;

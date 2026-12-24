@@ -23,7 +23,7 @@ impl WorkspaceView {
         let sidebar_visible = self.sidebar_visible && sidebar_available.is_some();
         let label = if sidebar_visible { text::collapse_sidebar() } else { text::expand_sidebar() };
         let icon = if sidebar_visible { IconName::PanelLeftClose } else { IconName::PanelLeftOpen };
-        let shortcut = if cfg!(target_os = "macos") { "⌘B" } else { "Ctrl+B" };
+        let shortcut = crate::keymap::TOGGLE_SIDEBAR_LABEL;
         div()
             .id("tab-bar")
             .h_9()
@@ -306,13 +306,8 @@ impl WorkspaceView {
             let ready = view.read(cx).is_ready();
             let open = view.read(cx).is_open();
             let loading = view.read(cx).is_loading();
-            let search =
-                text::search_file(if cfg!(target_os = "macos") { "⌘F" } else { "Ctrl+F" });
-            let copy = text::copy_contents(if cfg!(target_os = "macos") {
-                "⌘⇧C"
-            } else {
-                "Ctrl+Shift+C"
-            });
+            let search = text::search_file(crate::keymap::FIND_FILE_LABEL);
+            let copy = text::copy_contents(crate::keymap::COPY_CONTENTS_LABEL);
             for (label, command, disabled) in [
                 (SharedString::from(search), FileTabCommand::search(), !ready),
                 (copy.into(), FileTabCommand::copy_all(), !ready),
@@ -555,7 +550,7 @@ impl WorkspaceView {
                                 window.dispatch_action(Box::new(NewSession), cx)
                             }),
                     )
-                    .when(cfg!(target_os = "macos"), |empty| {
+                    .when(crate::keymap::HAS_EXTRA_BINDINGS, |empty| {
                         empty.child(
                             div()
                                 .mt_2()
