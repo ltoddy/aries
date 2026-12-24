@@ -166,6 +166,10 @@ messages! {
     screen_lock: ("终端屏幕锁已损坏", "Terminal screen lock poisoned"),
     response_lock: ("终端响应队列锁已损坏", "Terminal response queue lock poisoned"),
     status_lock: ("终端状态锁已损坏", "Terminal status lock poisoned"),
+}
+
+#[cfg(unix)]
+messages! {
     no_pty_fd: ("PTY 没有文件描述符", "The PTY has no file descriptor."),
     no_shell_pid: ("Shell 没有进程 ID", "The shell has no process ID."),
     response_overflow: ("终端响应队列溢出", "Terminal response queue overflow"),
@@ -431,7 +435,6 @@ messages! {
     sync_private_file: ("同步私有文件", "Syncing private file"),
     create_private_file: ("创建私有备份文件", "Creating private backup file"),
     set_permissions: ("设置权限", "Setting permissions"),
-    sync_directory: ("同步目录", "Syncing directory"),
     sync_discard: ("同步丢弃变更后的文件", "Syncing file after discard"),
     read_head_tree: ("读取 HEAD 文件树", "Reading HEAD tree"),
     read_head: ("读取 HEAD", "Reading HEAD"),
@@ -450,6 +453,11 @@ messages! {
     read_head_ref: ("读取 HEAD 引用", "Reading HEAD reference"),
     read_head_target: ("读取 HEAD 符号引用目标", "Reading HEAD symbolic target"),
     discover_backup_repo: ("查找备份所属仓库", "Locating backup repository"),
+}
+
+#[cfg(unix)]
+messages! {
+    sync_directory: ("同步目录", "Syncing directory"),
 }
 
 #[cfg(not(unix))]

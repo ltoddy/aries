@@ -8,8 +8,13 @@ use crate::i18n::tools as text;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
     Starting,
+    #[cfg_attr(not(unix), expect(dead_code, reason = "only constructed by the Unix worker"))]
     Running,
-    Exited { code: u32, signal: Option<String> },
+    #[cfg_attr(not(unix), expect(dead_code, reason = "only constructed by the Unix worker"))]
+    Exited {
+        code: u32,
+        signal: Option<String>,
+    },
     Failed(String),
 }
 
@@ -17,9 +22,11 @@ impl Status {
     pub fn starting() -> Self {
         Self::Starting
     }
+    #[cfg(unix)]
     pub fn running() -> Self {
         Self::Running
     }
+    #[cfg(unix)]
     pub fn exited(code: u32, signal: Option<String>) -> Self {
         Self::Exited { code, signal }
     }
