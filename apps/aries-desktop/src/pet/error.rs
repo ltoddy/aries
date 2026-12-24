@@ -18,6 +18,7 @@ pub enum PetError {
     },
     #[error("无法创建宠物窗口：{reason}")]
     Window { reason: String },
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[error("无法操作 Aries 原生窗口：{reason}")]
     Native { reason: String },
     #[cfg(target_os = "macos")]
@@ -46,6 +47,7 @@ impl PetError {
         Self::Window { reason }
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub fn native(reason: String) -> Self {
         Self::Native { reason }
     }
