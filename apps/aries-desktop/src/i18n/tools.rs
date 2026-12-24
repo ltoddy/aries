@@ -101,7 +101,6 @@ messages! {
     content_autosave: ("文件内容，编辑后自动保存", "File contents, edits saved automatically"),
     image_decode_failed: ("无法解码这张图片", "Couldn’t decode this image"),
     reading_file: ("正在读取文件…", "Reading file…"),
-    quick_look: ("快速查看…", "Quick Look…"),
     open_external: ("用默认应用打开", "Open in default app"),
     reload: ("重新读取", "Reload"),
     choose_file: ("从文件树选择文件以编辑内容", "Select a file in the tree to edit it"),
