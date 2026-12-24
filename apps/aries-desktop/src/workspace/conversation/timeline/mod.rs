@@ -49,7 +49,7 @@ pub struct Timeline {
 
 impl Timeline {
     pub fn new(cx: &mut Context<SessionView>) -> Self {
-        let list = ListState::new(0, ListAlignment::Bottom, px(600.));
+        let list = ListState::new(0, ListAlignment::Top, px(600.));
         list.set_follow_mode(FollowMode::Tail);
         let view = cx.weak_entity();
         let user_anchors = cx.new(|_| UserAnchors::new(view.clone(), list.clone()));
