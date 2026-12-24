@@ -32,8 +32,7 @@ impl GitPanel {
         };
         let changed = self.info != info || self.read_error != error;
         let touched = std::mem::take(&mut self.touched);
-        let target = self.diff.read(cx).target().cloned();
-        let reload_diff = target.as_ref().is_none_or(|target| {
+        let reload_diff = self.diff.read(cx).target().is_none_or(|target| {
             touched.is_empty()
                 || touched.iter().any(|path| path.ends_with(target.path()))
                 || target_change(self.info.as_ref(), target) != target_change(info.as_ref(), target)
@@ -74,7 +73,8 @@ impl GitPanel {
         }
     }
 
-    pub fn is_index_action_available(&self, path: &Path, action: IndexAction) -> bool {
+    pub fn is_index_action_available(&self, path: impl AsRef<Path>, action: IndexAction) -> bool {
+        let path = path.as_ref();
         let group = match action {
             IndexAction::Stage => ChangeGroup::Unstaged,
             IndexAction::Unstage => ChangeGroup::Staged,
@@ -89,15 +89,16 @@ impl GitPanel {
 
     pub fn change_git_index(
         &mut self,
-        path: impl Into<PathBuf>,
+        path: impl AsRef<Path>,
         action: IndexAction,
         window: &mut Window,
         cx: &mut Context<SessionView>,
     ) {
-        let path = path.into();
-        if !self.is_index_action_available(&path, action) {
+        let path = path.as_ref();
+        if !self.is_index_action_available(path, action) {
             return;
         }
+        let path = path.to_owned();
         self.index_busy = true;
         self.pending_index = Some((path.clone(), action));
         self.diff.update(cx, |_, cx| cx.notify());
@@ -138,7 +139,7 @@ impl GitPanel {
             };
             let delivered = view.update_in(cx, |_, window, cx| {
                 if let Err(error) = &result {
-                    report(title.clone(), error, window, cx);
+                    report(title.clone().into(), error, window, cx);
                 }
             });
             if delivered.is_err()

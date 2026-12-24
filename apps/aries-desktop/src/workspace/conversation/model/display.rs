@@ -19,7 +19,9 @@ impl UpdateDisplay {
     }
 }
 
-pub fn code_block(language: &str, text: &str) -> String {
+pub fn code_block(language: impl AsRef<str>, text: impl AsRef<str>) -> String {
+    let language = language.as_ref();
+    let text = text.as_ref();
     let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
     let fence = "`".repeat(longest.max(2) + 1);
     format!("{fence}{language}\n{text}\n{fence}")

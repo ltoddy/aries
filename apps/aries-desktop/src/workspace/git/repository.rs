@@ -81,11 +81,13 @@ fn read_diff(
 }
 
 pub fn read_file_diff(
-    cwd: &Path,
-    path: &Path,
+    cwd: impl AsRef<Path>,
+    path: impl AsRef<Path>,
     group: ChangeGroup,
     context_lines: u32,
 ) -> Result<String, RepositoryError> {
+    let cwd = cwd.as_ref();
+    let path = path.as_ref();
     let repository = Repository::discover(cwd)
         .map_err(|source| RepositoryError::git(text::discover_repo(), cwd, source))?;
     let diff = read_diff(&repository, group, context_lines)
@@ -161,7 +163,11 @@ enum Branch {
 }
 
 impl Branch {
-    fn from_head(head: &git2::Reference<'_>, cwd: &Path) -> Result<Self, RepositoryError> {
+    fn from_head(
+        head: &git2::Reference<'_>,
+        cwd: impl AsRef<Path>,
+    ) -> Result<Self, RepositoryError> {
+        let cwd = cwd.as_ref();
         match head
             .symbolic_target()
             .map_err(|source| RepositoryError::git(text::read_head_target(), cwd, source))?

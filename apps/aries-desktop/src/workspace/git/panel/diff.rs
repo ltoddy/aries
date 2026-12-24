@@ -115,7 +115,7 @@ impl GitPanel {
                         cx,
                     ),
                     Ok(None) => {},
-                    Err(error) => report(title.clone(), error, window, cx),
+                    Err(error) => report(title.clone().into(), error, window, cx),
                 }
             });
             if delivered.is_err()

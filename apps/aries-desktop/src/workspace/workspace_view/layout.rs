@@ -74,18 +74,18 @@ impl WorkspaceView {
         })
     }
 
-    pub fn selected_file_directory(&self, cx: &App) -> Option<PathBuf> {
+    pub fn selected_file_directory<'a>(&'a self, cx: &'a App) -> Option<&'a Path> {
         if let Some(target) = self.selected_file_view().and_then(|view| view.read(cx).target()) {
-            return Some(target.directory().to_owned());
+            return Some(target.directory());
         }
         let execution = self.selected_session_view()?.read(cx).execution();
         (execution.active_session_id().is_some() || execution.directory_selected())
-            .then(|| execution.tab_directory().to_owned())
+            .then(|| execution.tab_directory())
             .filter(|directory| !directory.as_os_str().is_empty())
     }
 
     pub fn sync_file_directory(&mut self, cx: &mut Context<Self>) {
-        let Some(directory) = self.selected_file_directory(cx) else {
+        let Some(directory) = self.selected_file_directory(cx).map(ToOwned::to_owned) else {
             self.file_tree.update(cx, |tree, cx| tree.track_current_file(None, cx));
             if self.sidebar_pane == Pane::files() {
                 self.sidebar_pane = Pane::sessions();
@@ -113,7 +113,7 @@ impl WorkspaceView {
             .map(|target| target.path().to_owned());
         self.file_tree.update(cx, |tree, cx| {
             tree.set_directory(directory, cx);
-            tree.track_current_file(current, cx);
+            tree.track_current_file(current.as_deref(), cx);
         });
     }
 
@@ -408,7 +408,8 @@ impl WorkspaceView {
             .into_any_element()
     }
 
-    fn terminal_title(&self, directory: &Path, ix: usize, cx: &App) -> SharedString {
+    fn terminal_title(&self, directory: impl AsRef<Path>, ix: usize, cx: &App) -> SharedString {
+        let directory = directory.as_ref();
         let name = directory
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())

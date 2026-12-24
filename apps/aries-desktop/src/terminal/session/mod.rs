@@ -1,6 +1,4 @@
 use std::collections::VecDeque;
-use std::path::Path;
-#[cfg(unix)]
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, mpsc};

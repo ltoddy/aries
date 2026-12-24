@@ -68,7 +68,9 @@ impl Position {
         }
         let nonce = SAVE_NONCE.fetch_add(1, Ordering::Relaxed);
         let temporary = path.with_extension(format!("json.{}.{nonce}.tmp", std::process::id()));
-        fs::write(&temporary, bytes).map_err(|source| PetError::io(&temporary, source))?;
+        if let Err(source) = fs::write(&temporary, bytes) {
+            return Err(PetError::io(temporary, source));
+        }
         fs::rename(&temporary, path).map_err(|source| PetError::io(path, source))?;
         Ok(())
     }

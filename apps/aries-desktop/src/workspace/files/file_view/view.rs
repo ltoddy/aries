@@ -232,7 +232,7 @@ impl FileView {
         }
         self.revision = self.revision.wrapping_add(1);
         let revision = self.revision;
-        let path = target.path().to_path_buf();
+        let path = target.path().to_owned();
         self.load_task = None;
         self.refresh_task = None;
         self.refresh_error = None;

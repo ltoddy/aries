@@ -26,7 +26,7 @@ impl UserAvatar {
     pub fn load(nickname: impl Into<SharedString>, path: impl AsRef<Path>) -> Self {
         let path = path.as_ref();
         let mut avatar = Self::default();
-        avatar.set_nickname(nickname);
+        avatar.set_nickname(nickname.into());
         match read_image(path) {
             Ok(image) => avatar.set_image(render_image(image)),
             Err(ImageError::IoError(error)) if error.kind() == ErrorKind::NotFound => {},
@@ -39,18 +39,20 @@ impl UserAvatar {
         source: impl AsRef<Path>,
         destination: impl AsRef<Path>,
     ) -> ImageResult<Arc<RenderImage>> {
+        let source = source.as_ref();
+        let destination = destination.as_ref();
         let image =
             read_image(source)?.resize_to_fill(AVATAR_SIZE, AVATAR_SIZE, FilterType::Triangle);
         image.save_with_format(destination, ImageFormat::Png)?;
         Ok(render_image(image))
     }
 
-    pub fn set_nickname(&mut self, nickname: impl Into<SharedString>) {
-        self.nickname = nickname.into();
+    pub fn set_nickname(&mut self, nickname: SharedString) {
+        self.nickname = nickname;
     }
 
-    pub fn set_image(&mut self, image: impl Into<Arc<RenderImage>>) {
-        self.uploaded = Some(image.into());
+    pub fn set_image(&mut self, image: Arc<RenderImage>) {
+        self.uploaded = Some(image);
     }
 
     pub fn nickname(&self) -> &SharedString {
@@ -66,6 +68,7 @@ impl UserAvatar {
 }
 
 fn read_image(path: impl AsRef<Path>) -> ImageResult<DynamicImage> {
+    let path = path.as_ref();
     let mut reader = ImageReader::open(path)
         .map_err(ImageError::IoError)?
         .with_guessed_format()

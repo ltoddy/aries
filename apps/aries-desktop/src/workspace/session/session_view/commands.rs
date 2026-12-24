@@ -75,12 +75,15 @@ impl SessionView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.coordinate(|execution, parts| {
-            execution.new_chat_in_directory(parts, directory, window, cx)
-        });
+        if self.can_start_new_chat() {
+            self.execution.new_chat_in_directory(directory, window, cx);
+        }
     }
     pub fn new_chat_in_current_directory(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.new_chat_in_directory(self.execution.directory().to_owned(), window, cx);
+        if self.can_start_new_chat() {
+            let directory = self.execution.directory().to_owned();
+            self.execution.new_chat_in_directory(directory, window, cx);
+        }
     }
     pub fn start_new_chat(
         &mut self,
@@ -88,6 +91,9 @@ impl SessionView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.is_session_idle() {
+            return;
+        }
         self.coordinate(|execution, parts| execution.start_new_chat(parts, directory, window, cx));
     }
     pub fn finish_directory_selection(&mut self) {
@@ -128,7 +134,13 @@ impl SessionView {
             cx,
         );
     }
-    pub fn select_command(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn select_command(
+        &mut self,
+        name: impl AsRef<str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = name.as_ref();
         self.composer.select_command(name, window, cx);
     }
     pub fn remeasure_timeline(&self) {

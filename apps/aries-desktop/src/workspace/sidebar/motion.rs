@@ -34,7 +34,8 @@ impl SidebarMotion {
         Self::default()
     }
 
-    pub fn set_title(&mut self, id: &SessionId, title: &str) {
+    pub fn set_title(&mut self, id: &SessionId, title: impl AsRef<str>) {
+        let title = title.as_ref();
         for row in &mut self.rows {
             if &row.session.session_id == id {
                 row.session.title = Some(title.to_owned());

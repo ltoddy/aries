@@ -157,7 +157,8 @@ impl Execution {
         cx.notify();
     }
 
-    fn finish_disconnect(&mut self, error: &str) {
+    fn finish_disconnect(&mut self, error: impl AsRef<str>) {
+        let error = error.as_ref();
         self.dismiss_permissions();
         self.with_prompt_queue(PromptQueue::pause);
         if self.conversation.is_busy() && !self.stopping {

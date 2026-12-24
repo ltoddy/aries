@@ -328,7 +328,7 @@ impl Conversation {
         }
         if let Some(pending) = self.pending_subagent_chunks.remove(&route_key) {
             for text in pending {
-                subagent.append_chunk(&msg.message_id, &text);
+                subagent.append_chunk(&msg.message_id, text);
             }
         }
         Some(index)
@@ -357,7 +357,7 @@ impl Conversation {
         };
         let index = self.ensure_subagent_message(subagent_session_id)?;
         let subagent = self.messages[index].subagent.as_mut()?;
-        subagent.append_chunk(&chunk.message_id, &text);
+        subagent.append_chunk(&chunk.message_id, text);
         Some(index)
     }
 

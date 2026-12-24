@@ -60,10 +60,11 @@ impl Composer {
 
     pub fn select_command(
         &mut self,
-        name: &str,
+        name: impl AsRef<str>,
         window: &mut Window,
         cx: &mut Context<SessionView>,
     ) {
+        let name = name.as_ref();
         let text = format!("/{name} ");
         let end = text.len();
         self.input.update(cx, |input, cx| {

@@ -44,11 +44,10 @@ impl ToolContent {
 impl RenderOnce for ToolContent {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { index, entries, locations, session, palette: p } = self;
-        let directory =
-            session.upgrade().map(|session| session.read(cx).execution().directory().to_owned());
         let mut file_buttons = Vec::new();
-        if let Some(directory) = directory.as_ref() {
-            for (i, location) in locations.iter().enumerate() {
+        if let Some(view) = session.upgrade() {
+            let directory = view.read(cx).execution().directory();
+            for (i, location) in locations.into_iter().enumerate() {
                 if location.path.as_os_str().is_empty() {
                     continue;
                 }
@@ -56,12 +55,12 @@ impl RenderOnce for ToolContent {
                     .line
                     .and_then(|line| usize::try_from(line).ok())
                     .and_then(NonZeroUsize::new);
-                let target = OpenFile::new(directory.clone(), location.path.clone());
+                let path = single_line(location.path.to_string_lossy());
+                let target = OpenFile::new(directory, location.path);
                 let target = match line {
                     Some(line) => target.with_line(line),
                     None => target,
                 };
-                let path = single_line(location.path.to_string_lossy());
                 let label = match line {
                     Some(line) => format!("{path}:{line}"),
                     None => path,
@@ -95,7 +94,8 @@ enum ToolDiffPreview {
 }
 
 impl ToolDiffPreview {
-    fn new(patch: &str, cx: &mut Context<Self>) -> Self {
+    fn new(patch: impl AsRef<str>, cx: &mut Context<Self>) -> Self {
+        let patch = patch.as_ref();
         let Ok(files) = DiffFile::parse(patch) else {
             return Self::Unavailable;
         };
@@ -148,7 +148,7 @@ impl ToolPatch {
     }
 
     fn expand(&mut self, cx: &mut App) {
-        self.preview = Some(cx.new(|cx| ToolDiffPreview::new(&self.text, cx)));
+        self.preview = Some(cx.new(|cx| ToolDiffPreview::new(self.text.as_str(), cx)));
     }
 }
 
@@ -169,10 +169,10 @@ impl ToolDiff {
         index: usize,
         content_index: usize,
         patch: Option<ToolPatch>,
-        path: PathBuf,
+        path: impl Into<PathBuf>,
         session: WeakEntity<SessionView>,
     ) -> Self {
-        Self { id, index, content_index, patch, path, session, line: None }
+        Self { id, index, content_index, patch, path: path.into(), session, line: None }
     }
 
     fn with_line(mut self, line: Option<NonZeroUsize>) -> Self {
@@ -184,22 +184,14 @@ impl ToolDiff {
 impl RenderOnce for ToolDiff {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { id, index, content_index, patch, path, session, line } = self;
+        let filename = single_line(path.to_string_lossy());
         let target = session.upgrade().and_then(|session| {
-            (!path.as_os_str().is_empty()).then(|| {
-                OpenFile::new(session.read(cx).execution().directory().to_owned(), path.clone())
-            })
+            (!path.as_os_str().is_empty())
+                .then(|| OpenFile::new(session.read(cx).execution().directory(), path))
         });
         let target = target.map(|target| match line {
             Some(line) => target.with_line(line),
             None => target,
-        });
-        let button = target.map(|target| {
-            file_button(
-                SharedString::from(format!("{id}:open-file")),
-                single_line(path.to_string_lossy()),
-                target,
-                session.clone(),
-            )
         });
         let preview = patch.as_ref().and_then(|patch| patch.preview.clone());
         let copy = preview.as_ref().zip(patch.as_ref()).map(|(_, patch)| {
@@ -232,8 +224,19 @@ impl RenderOnce for ToolDiff {
                 })
                 .child(DisclosureChevron::new(id.clone(), expanded))
         });
-        let label =
-            button.is_none().then(|| SelectableText::new(id, single_line(path.to_string_lossy())));
+        let (button, label) = if let Some(target) = target {
+            (
+                Some(file_button(
+                    SharedString::from(format!("{id}:open-file")),
+                    filename,
+                    target,
+                    session,
+                )),
+                None,
+            )
+        } else {
+            (None, Some(SelectableText::new(id, filename)))
+        };
         div()
             .w_full()
             .min_w_0()
@@ -370,7 +373,7 @@ impl ToolDiffs {
                         index,
                         content_index,
                         patches.and_then(|patches| patches.get(&content_index)).cloned(),
-                        diff.path.clone(),
+                        &diff.path,
                         session.clone(),
                     )
                     .with_line(line)
@@ -389,7 +392,13 @@ impl ToolDiffs {
     }
 }
 
-fn unified_patch(path: &Path, old: Option<&str>, new: &str) -> Option<String> {
+fn unified_patch(
+    path: impl AsRef<Path>,
+    old: Option<&str>,
+    new: impl AsRef<str>,
+) -> Option<String> {
+    let path = path.as_ref();
+    let new = new.as_ref();
     let path = path
         .to_string_lossy()
         .replace('\\', "\\\\")

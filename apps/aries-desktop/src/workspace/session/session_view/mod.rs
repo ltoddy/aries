@@ -77,7 +77,6 @@ impl SessionView {
         cx: &mut Context<Self>,
     ) -> Self {
         let cwd = cwd.into();
-        let backups_dir = backups_dir.into();
         let composer = Composer::new(window, cx);
         let changes = cx.subscribe_in(composer.input(), window, |this, _, event, _, cx| {
             this.composer.input_event(event);
@@ -105,7 +104,7 @@ impl SessionView {
             this.connect(window, cx);
         });
         Self {
-            git_panel: GitPanel::new(&cwd, &backups_dir, cx),
+            git_panel: GitPanel::new(&cwd, backups_dir, cx),
             execution: Execution::new(cwd, agent),
             configuration: Configuration::default(),
             deletion: SessionDeletion::default(),

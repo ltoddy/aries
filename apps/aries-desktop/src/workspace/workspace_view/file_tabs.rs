@@ -16,6 +16,7 @@ impl WorkspaceView {
                 .is_some_and(|current| self.normalize_file_path(current.path(), cx) == path)
         });
         self.sidebar_pane = Pane::files();
+        let line = target.line();
         let index = if let Some(index) = existing {
             index
         } else {
@@ -35,7 +36,7 @@ impl WorkspaceView {
                         this.execute_tab_command(TabCommand::close(id), window, cx);
                     });
                 });
-            view.update(cx, |view, cx| view.open(target.clone(), window, cx));
+            view.update(cx, |view, cx| view.open(target, window, cx));
             let tab = Tab::new(id, view, subscription);
             let index =
                 self.push_tab(WorkspaceTab::new_file(FileTab::new(tab, close_subscription)));
@@ -48,16 +49,14 @@ impl WorkspaceView {
             return;
         }
         if let Some(view) = self.active_file_view().cloned() {
-            if let Some(line) = target.line().filter(|_| existing.is_some())
-                && let Some(current) = view.read(cx).target().cloned()
+            if let Some(line) = line.filter(|_| existing.is_some())
+                && let Some(current) = view.read(cx).target()
             {
-                let target =
-                    OpenFile::new(current.directory().to_owned(), current.path().to_owned())
-                        .with_line(line);
+                let target = OpenFile::new(current.directory(), current.path()).with_line(line);
                 self.reveal_file_tab(id, target, window, cx);
             }
-            if let Some(target) = view.read(cx).target().cloned() {
-                self.file_tree.update(cx, |tree, cx| tree.reveal(target.path(), cx));
+            if let Some(path) = view.read(cx).target().map(|target| target.path().to_owned()) {
+                self.file_tree.update(cx, |tree, cx| tree.reveal(path, cx));
             }
         }
         cx.notify();
@@ -88,7 +87,7 @@ impl WorkspaceView {
         });
     }
 
-    pub fn normalize_file_path(&self, path: &Path, cx: &App) -> PathBuf {
+    pub fn normalize_file_path(&self, path: impl Into<PathBuf>, cx: &App) -> PathBuf {
         self.file_tree.read(cx).normalize_path(path)
     }
 
@@ -110,9 +109,8 @@ impl WorkspaceView {
         };
         let path = target.path().to_owned();
         let task = cx.spawn_in(window, async move |this, cx| {
-            let request = path.clone();
-            let canonical =
-                cx.background_spawn(async move { std::fs::canonicalize(request).ok() }).await;
+            let (canonical, path) =
+                cx.background_spawn(async move { (std::fs::canonicalize(&path).ok(), path) }).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 let Some(tab) = this.tabs.iter_mut().find(|tab| tab.id() == id) else {
                     return;
@@ -181,13 +179,10 @@ impl WorkspaceView {
                         this.focus_active_tab(window, cx);
                         if let Some(line) = line
                             && let Some(view) = this.active_file_view()
-                            && let Some(current) = view.read(cx).target().cloned()
+                            && let Some(current) = view.read(cx).target()
                         {
-                            let target = OpenFile::new(
-                                current.directory().to_owned(),
-                                current.path().to_owned(),
-                            )
-                            .with_line(line);
+                            let target =
+                                OpenFile::new(current.directory(), current.path()).with_line(line);
                             this.reveal_file_tab(keep, target, window, cx);
                         }
                     }
@@ -208,16 +203,16 @@ impl WorkspaceView {
             let tree = self.file_tree.read(cx);
             let event = match event {
                 FileActionEvent::Renamed { from, to } => {
-                    FileActionEvent::renamed(tree.normalize_path(&from), tree.normalize_path(&to))
+                    FileActionEvent::renamed(tree.normalize_path(from), tree.normalize_path(to))
                 },
                 FileActionEvent::Deleted(path) => {
-                    FileActionEvent::deleted(tree.normalize_path(&path))
+                    FileActionEvent::deleted(tree.normalize_path(path))
                 },
                 FileActionEvent::Refresh(path) => {
-                    FileActionEvent::refresh(tree.normalize_path(&path))
+                    FileActionEvent::refresh(tree.normalize_path(path))
                 },
                 FileActionEvent::Created(path) => {
-                    FileActionEvent::created(tree.normalize_path(&path))
+                    FileActionEvent::created(tree.normalize_path(path))
                 },
             };
             self.tabs

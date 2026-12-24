@@ -298,11 +298,10 @@ impl Ipc {
         Self { client, _shutdown: shutdown }
     }
 
-    pub fn init(runtime: &Handle, context: &GlobalContext, cx: &mut App) {
+    pub fn init(runtime: Handle, context: GlobalContext, cx: &mut App) {
         let (state, readiness) = watch::channel(Readiness::starting());
-        let context = context.clone();
         let mut server =
-            Some(ServerTask::spawn(runtime, |shutdown| start(context, state, shutdown)));
+            Some(ServerTask::spawn(&runtime, |shutdown| start(context, state, shutdown)));
         let runtime_for_shutdown = runtime.clone();
         let shutdown = cx.on_app_quit(move |_| {
             let task = server
@@ -314,7 +313,7 @@ impl Ipc {
                 }
             }
         });
-        cx.set_global(Self::new(Client::new(runtime.clone(), readiness), shutdown));
+        cx.set_global(Self::new(Client::new(runtime, readiness), shutdown));
     }
 
     pub fn client(&self) -> Client {

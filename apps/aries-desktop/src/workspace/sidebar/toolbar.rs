@@ -67,11 +67,7 @@ impl<'a> SessionToolbar<'a> {
                             .small()
                             .text_color(p.muted())
                             .on_click(cx.listener(|this, _, _, cx| {
-                                let directory = this.directory().to_owned();
-                                this.with_sidebar(|sidebar| {
-                                    sidebar.list_mut().expand_all();
-                                    sidebar.list_mut().expand_project(&directory);
-                                });
+                                this.expand_all_projects();
                                 cx.notify();
                             })),
                     )

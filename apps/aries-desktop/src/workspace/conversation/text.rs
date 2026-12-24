@@ -16,7 +16,8 @@ use crate::workspace::files::OpenFile;
 use crate::workspace::settings::typography;
 
 pub fn single_line(text: impl AsRef<str>) -> String {
-    text.as_ref().split_whitespace().collect::<Vec<_>>().join(" ")
+    let text = text.as_ref();
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 pub fn file_button(
@@ -93,10 +94,9 @@ fn code_block_actions(
     code_block: &CodeBlock,
     muted: Hsla,
 ) -> AnyElement {
-    let code = SharedString::from(code_block.code().to_string());
-    let id = copy_id(namespace, &code);
-    let lang =
-        code_block.lang().map(|lang| div().text_xs().text_color(muted).child(lang.to_string()));
+    let code = code_block.code();
+    let id = copy_id(namespace, code.as_str());
+    let lang = code_block.lang().map(|lang| div().text_xs().text_color(muted).child(lang));
     div()
         .flex()
         .items_center()
@@ -122,10 +122,8 @@ fn link_handler(
         }
         if !url.starts_with('#')
             && let Some(session) = session.upgrade()
-            && let Some(target) = OpenFile::from_location(
-                session.read(cx).execution().directory().to_owned(),
-                url.as_ref(),
-            )
+            && let Some(target) =
+                OpenFile::from_location(session.read(cx).execution().directory(), url.as_str())
         {
             session.update(cx, |this, cx| this.open_file(target, window, cx));
         } else {

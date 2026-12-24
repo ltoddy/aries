@@ -24,7 +24,7 @@ impl FileActions {
         let valid = form
             .input
             .as_ref()
-            .is_none_or(|input| validate_basename(&input.read(cx).value()).is_ok());
+            .is_none_or(|input| validate_basename(input.read(cx).value().as_str()).is_ok());
         let cancel = owner.clone();
         let dialog_id = form.dialog_id;
         let dismiss = move |window: &mut Window, cx: &mut App| {

@@ -162,7 +162,7 @@ impl GitPanel {
                 Err(error) => {
                     if view
                         .update_in(cx, |_, window, cx| {
-                            report(text::read_backup_failed(), &error, window, cx)
+                            report(text::read_backup_failed().into(), &error, window, cx)
                         })
                         .is_err()
                     {
@@ -176,7 +176,7 @@ impl GitPanel {
                     return;
                 }
                 if let Some(error) = &error {
-                    report(text::some_backups_failed(), error, window, cx);
+                    report(text::some_backups_failed().into(), error, window, cx);
                 }
                 let error = error.as_ref().map(|error| details(error));
                 let owner = cx.weak_entity();

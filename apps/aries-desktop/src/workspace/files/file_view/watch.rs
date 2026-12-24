@@ -98,7 +98,7 @@ impl FileView {
         let failure = WatchFileError::new(source);
         let message = error::details(&failure);
         if self.watch_error.as_ref() != Some(&message) {
-            error::report(text::file_watch_unavailable(), &failure, window, cx);
+            error::report(text::file_watch_unavailable().into(), &failure, window, cx);
             self.watch_error = Some(message);
             cx.notify();
         }

@@ -50,7 +50,7 @@ impl FileView {
                 let previous_save_error = this.save_error.clone();
                 let content = this.editor.read(cx).value();
                 this.dirty = this.document.as_ref().is_some_and(|document| {
-                    document.preserve_draft_on_refresh(content.as_ref(), &result, &mut this.save_error)
+                    document.preserve_draft_on_refresh(content.as_str(), &result, &mut this.save_error)
                 });
                 if this.dirty {
                     let cleared_refresh_error = this.refresh_error.take().is_some();

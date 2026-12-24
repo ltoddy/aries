@@ -9,6 +9,10 @@ pub struct SubagentMessage {
 }
 
 impl SubagentMessage {
+    fn new(message_id: MessageId, text: String) -> Self {
+        Self { message_id, text }
+    }
+
     pub fn message_id(&self) -> &MessageId {
         &self.message_id
     }
@@ -60,16 +64,15 @@ impl SubagentState {
         if let Some(msg) = self.messages.iter_mut().find(|m| m.message_id == message_id) {
             msg.text = text;
         } else {
-            self.messages.push(SubagentMessage { message_id, text });
+            self.messages.push(SubagentMessage::new(message_id, text));
         }
     }
 
-    pub fn append_chunk(&mut self, message_id: &MessageId, text: &str) {
+    pub fn append_chunk(&mut self, message_id: &MessageId, text: String) {
         if let Some(msg) = self.messages.iter_mut().find(|m| &m.message_id == message_id) {
-            msg.text.push_str(text);
+            msg.text.push_str(&text);
         } else {
-            self.messages
-                .push(SubagentMessage { message_id: message_id.clone(), text: text.into() });
+            self.messages.push(SubagentMessage::new(message_id.clone(), text));
         }
     }
 

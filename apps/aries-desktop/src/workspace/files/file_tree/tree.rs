@@ -2,7 +2,8 @@ use crate::workspace::files::file_tree::render::{build_items, status_item};
 use crate::workspace::files::file_tree::*;
 
 impl FileTree {
-    pub fn new(directory: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(directory: impl Into<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let directory: PathBuf = directory.into();
         let state = cx.new(|cx| TreeState::new(cx));
         let tree_subscription = cx.subscribe(&state, |this, _, event, cx| {
             let event = event.clone();
@@ -109,12 +110,13 @@ impl FileTree {
         }
     }
 
-    pub fn set_directory(&mut self, directory: PathBuf, cx: &mut Context<Self>) {
+    pub fn set_directory(&mut self, directory: impl AsRef<Path>, cx: &mut Context<Self>) {
+        let directory = directory.as_ref();
         if self.directory == directory {
             return;
         }
-        self.root = absolute_path(&directory).unwrap_or_else(|_| directory.clone());
-        self.directory = directory;
+        self.root = absolute_path(directory).unwrap_or_else(|_| directory.to_owned());
+        self.directory = directory.to_owned();
         self.resolved_root = None;
         self.git_status = TreeGitStatus::new();
         self.search.active = false;
@@ -173,8 +175,12 @@ impl FileTree {
         self.refresh_git_status(cx);
         let mut targets: Vec<PathBuf> = Vec::new();
         for path in paths {
-            let path = map_root_path(path, &self.root, self.resolved_root.as_deref());
-            for target in [path.parent(), Some(path.as_path())].into_iter().flatten() {
+            let path = map_root_path(
+                Cow::Borrowed(path.as_path()),
+                &self.root,
+                self.resolved_root.as_deref(),
+            );
+            for target in [path.parent(), Some(path.as_ref())].into_iter().flatten() {
                 if !target.starts_with(&self.root) {
                     continue;
                 }
@@ -214,15 +220,18 @@ impl FileTree {
         }));
     }
 
-    pub fn request_directory(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    pub fn request_directory(&mut self, path: impl AsRef<Path>, cx: &mut Context<Self>) {
+        let path = path.as_ref();
         self.spawn_read(path, false, cx);
     }
 
-    pub fn refresh_directory(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    pub fn refresh_directory(&mut self, path: impl AsRef<Path>, cx: &mut Context<Self>) {
+        let path = path.as_ref();
         self.spawn_read(path, true, cx);
     }
 
-    fn readable(&self, path: &Path, reload: bool) -> bool {
+    fn readable(&self, path: impl AsRef<Path>, reload: bool) -> bool {
+        let path = path.as_ref();
         match self.directories.get(path) {
             None => true,
             Some(contents) if reload => !matches!(contents.status, DirectoryStatus::Loading),
@@ -230,19 +239,20 @@ impl FileTree {
         }
     }
 
-    fn spawn_read(&mut self, path: PathBuf, reload: bool, cx: &mut Context<Self>) {
-        if self.tasks.contains_key(&path) || !self.readable(&path, reload) {
+    fn spawn_read(&mut self, path: impl AsRef<Path>, reload: bool, cx: &mut Context<Self>) {
+        let path = path.as_ref();
+        if self.tasks.contains_key(path) || !self.readable(path, reload) {
             if reload {
-                self.requeue.insert(path);
+                self.requeue.insert(path.to_owned());
             }
             return;
         }
-        self.directories.entry(path.clone()).or_insert_with(DirectoryContents::new).status =
+        self.directories.entry(path.to_owned()).or_insert_with(DirectoryContents::new).status =
             DirectoryStatus::loading();
         self.pending_reads += 1;
         let generation = self.generation;
         let root = path == self.root;
-        let request_path = path.clone();
+        let request_path = path.to_owned();
         let task = cx.spawn(async move |view, cx| {
             let read_path = request_path.clone();
             let contents =
@@ -278,7 +288,7 @@ impl FileTree {
                 this.flush(cx);
             });
         });
-        self.tasks.insert(path, task);
+        self.tasks.insert(path.to_owned(), task);
     }
 
     fn flush(&mut self, cx: &mut Context<Self>) {
@@ -294,12 +304,12 @@ impl FileTree {
     }
 
     pub fn request_expanded(&mut self, cx: &mut Context<Self>) {
-        let mut pending = vec![self.root.clone()];
+        let mut pending = vec![self.root.as_path()];
         let mut requests = Vec::new();
         while let Some(path) = pending.pop() {
-            match self.directories.get(&path) {
+            match self.directories.get(path) {
                 None | Some(DirectoryContents { status: DirectoryStatus::Unloaded, .. }) => {
-                    requests.push(path)
+                    requests.push(path.to_owned());
                 },
                 Some(contents)
                     if matches!(
@@ -315,7 +325,7 @@ impl FileTree {
                             .entries
                             .iter()
                             .filter(|entry| entry.directory && self.expanded.contains(&entry.path))
-                            .map(|entry| entry.path.clone()),
+                            .map(|entry| entry.path.as_path()),
                     );
                 },
                 Some(_) => {},
@@ -394,7 +404,8 @@ impl FileTree {
                 if this.generation == generation {
                     this.resolved_root = resolved;
                     this.current_file = this.current_file.take().map(|path| {
-                        map_root_path(&path, &this.root, this.resolved_root.as_deref())
+                        map_root_path(Cow::Owned(path), &this.root, this.resolved_root.as_deref())
+                            .into_owned()
                     });
                     match status {
                         Ok(status) => this.git_status = status,

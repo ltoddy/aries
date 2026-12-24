@@ -113,7 +113,7 @@ impl SessionView {
             .send_enabled(self.can_send(cx))
             .attachments_enabled(self.attachments_available())
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
-                this.attach_paths(paths.0.iter().cloned(), window, cx);
+                this.attach_paths(paths.paths(), window, cx);
             }))
             .on_paste(move |item, window, cx| {
                 paste_view

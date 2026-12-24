@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use gpui_kit::component::diff::DiffParseError;
 use thiserror::Error;
@@ -16,12 +16,12 @@ pub enum RepositoryError {
 }
 
 impl RepositoryError {
-    pub fn git(operation: &'static str, path: &Path, source: git2::Error) -> Self {
-        Self::Git { operation, path: path.to_owned(), source }
+    pub fn git(operation: &'static str, path: impl Into<PathBuf>, source: git2::Error) -> Self {
+        Self::Git { operation, path: path.into(), source }
     }
 
-    pub fn patch_unavailable(path: &Path) -> Self {
-        Self::PatchUnavailable { path: path.to_owned() }
+    pub fn patch_unavailable(path: impl Into<PathBuf>) -> Self {
+        Self::PatchUnavailable { path: path.into() }
     }
 
     pub fn head_target_missing() -> Self {
@@ -54,20 +54,20 @@ impl WatchError {
         Self::LockPoisoned
     }
 
-    pub fn discover(path: &Path, source: git2::Error) -> Self {
-        Self::Discover { path: path.to_owned(), source }
+    pub fn discover(path: impl Into<PathBuf>, source: git2::Error) -> Self {
+        Self::Discover { path: path.into(), source }
     }
 
-    pub fn resolve(path: &Path, source: std::io::Error) -> Self {
-        Self::Resolve { path: path.to_owned(), source }
+    pub fn resolve(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::Resolve { path: path.into(), source }
     }
 
     pub fn create(source: notify::Error) -> Self {
         Self::Create { source }
     }
 
-    pub fn watch(path: &Path, source: notify::Error) -> Self {
-        Self::Watch { path: path.to_owned(), source }
+    pub fn watch(path: impl Into<PathBuf>, source: notify::Error) -> Self {
+        Self::Watch { path: path.into(), source }
     }
 }
 
@@ -80,8 +80,8 @@ pub enum DiffLoadError {
 }
 
 impl DiffLoadError {
-    pub fn display_patch(path: &Path, source: DiffParseError) -> Self {
-        Self::DisplayPatch { path: path.to_owned(), source }
+    pub fn display_patch(path: impl Into<PathBuf>, source: DiffParseError) -> Self {
+        Self::DisplayPatch { path: path.into(), source }
     }
 }
 
@@ -98,7 +98,7 @@ pub enum GitIoError {
 }
 
 impl GitIoError {
-    pub fn new(operation: &'static str, path: &Path, source: std::io::Error) -> Self {
-        Self::File { operation, path: path.to_owned(), source }
+    pub fn new(operation: &'static str, path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::File { operation, path: path.into(), source }
     }
 }

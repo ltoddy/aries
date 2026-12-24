@@ -85,7 +85,7 @@ impl Session {
     }
 
     pub fn start(
-        directory: impl AsRef<Path>,
+        directory: impl Into<PathBuf>,
         grid_size: GridSize,
         notifications: async_channel::Sender<()>,
     ) -> Result<Self, StartError> {
@@ -93,7 +93,7 @@ impl Session {
         let (completed, completion) = async_channel::bounded(1);
         let (session, worker) = Self::new(grid_size, notifications.clone(), completion);
         let status = session.status.clone();
-        let directory = directory.as_ref().to_owned();
+        let directory = directory.into();
         thread::Builder::new()
             .name("terminal-pty".into())
             .spawn(move || {

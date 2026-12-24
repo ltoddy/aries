@@ -31,12 +31,13 @@ impl ModelSuggestions {
         Self { models, filtered: Vec::new(), browse_query: None, selected: None, input }
     }
 
-    pub fn context_window(&self, id: &str) -> Option<u64> {
+    pub fn context_window(&self, id: impl AsRef<str>) -> Option<u64> {
+        let id = id.as_ref();
         self.models.iter().find(|model| model.id.as_ref() == id)?.context_window
     }
 
-    pub fn show_all(&mut self, query: &str) {
-        self.browse_query = Some(query.to_owned());
+    pub fn show_all(&mut self, query: String) {
+        self.browse_query = Some(query);
         self.filtered = self.models.iter().map(|model| model.id.clone()).collect();
     }
 }

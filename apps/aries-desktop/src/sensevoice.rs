@@ -21,7 +21,10 @@ const PREVIEW_INTERVAL_SAMPLES: usize = SAMPLE_RATE as usize;
 const INFERENCE_TIMEOUT: Duration = Duration::from_secs(60);
 pub const STOP_TIMEOUT: Duration = Duration::from_secs(INFERENCE_TIMEOUT.as_secs() + 10);
 
-pub fn recognizer(state: WeakEntity<SpeechState>, model: PathBuf) -> impl SpeechRecognizer {
+pub fn recognizer(
+    state: WeakEntity<SpeechState>,
+    model: impl Into<PathBuf>,
+) -> impl SpeechRecognizer {
     SenseVoice::new(state, model)
 }
 
@@ -31,8 +34,8 @@ struct SenseVoice {
 }
 
 impl SenseVoice {
-    fn new(state: WeakEntity<SpeechState>, model: PathBuf) -> Self {
-        Self { state, model }
+    fn new(state: WeakEntity<SpeechState>, model: impl Into<PathBuf>) -> Self {
+        Self { state, model: model.into() }
     }
 }
 
@@ -53,7 +56,7 @@ impl SpeechRecognizer for SenseVoice {
             )));
         }
         sink.ready(cx);
-        Ok(Box::new(Session::new(self.state.clone(), self.model.clone(), sink, cx)))
+        Ok(Box::new(Session::new(self.state.clone(), self.model.as_path(), sink, cx)))
     }
 }
 
@@ -70,10 +73,16 @@ struct Session {
 }
 
 impl Session {
-    fn new(state: WeakEntity<SpeechState>, model: PathBuf, sink: SpeechSink, cx: &mut App) -> Self {
+    fn new(
+        state: WeakEntity<SpeechState>,
+        model: impl Into<PathBuf>,
+        sink: SpeechSink,
+        cx: &mut App,
+    ) -> Self {
         let (snapshots, audio) = async_channel::bounded(1);
         let (previews, updates) = async_channel::bounded(1);
         let cancel = CancelToken::new();
+        let model = model.into();
         let worker = cx.background_executor().spawn(native::transcribe(
             model,
             audio,

@@ -43,7 +43,7 @@ impl RenderOnce for DictationButton {
                 .ghost()
                 .on_click(|_, _, cx| Installation::download(cx))
         };
-        let model = match installation.status() {
+        match installation.status() {
             Status::Checking => {
                 return Button::new("check-sensevoice")
                     .small()
@@ -77,12 +77,17 @@ impl RenderOnce for DictationButton {
                     .child(text::downloading(percent))
                     .into_any_element();
             },
-            Status::Ready(path) => path.clone(),
-        };
+            Status::Ready(_) => {},
+        }
         let id =
             SharedString::from(format!("dictation:{}:{}", self.view.entity_id(), self.session));
-        let dictation =
-            window.use_keyed_state(id, cx, |window, cx| Dictation::new(self, model, window, cx));
+        let dictation = window.use_keyed_state(id, cx, |window, cx| {
+            let Status::Ready(model) = cx.global::<Installation>().status() else {
+                unreachable!("dictation state is initialized only when the model is ready");
+            };
+            let model = model.clone();
+            Dictation::new(self, model, window, cx)
+        });
         SpeechButton::new(&dictation.read(cx).speech).small().into_any_element()
     }
 }
@@ -136,14 +141,14 @@ impl Dictation {
                 },
                 SpeechEvent::Partial(text) => {
                     if let Some(edit) = &mut this.edit
-                        && !edit.preview(text, window, cx)
+                        && !edit.preview(text.as_str(), window, cx)
                     {
                         this.cancel(cx);
                     }
                 },
                 SpeechEvent::Final(text) => {
                     if let Some(edit) = this.edit.take() {
-                        edit.finish(text, window, cx);
+                        edit.finish(text.as_str(), window, cx);
                     }
                 },
                 SpeechEvent::Cancelled => this.discard(window, cx),
@@ -154,7 +159,7 @@ impl Dictation {
                         SpeechError::NoInputDevice => text::no_microphone(),
                         _ => text::dictation_failed(),
                     };
-                    report(title, error, window, cx);
+                    report(title.into(), error, window, cx);
                 },
             }
         })
@@ -222,7 +227,8 @@ impl DictationEdit {
         })
     }
 
-    fn preview(&mut self, text: &str, window: &mut Window, cx: &mut App) -> bool {
+    fn preview(&mut self, text: impl AsRef<str>, window: &mut Window, cx: &mut App) -> bool {
+        let text = text.as_ref();
         if !self.reconcile(window, cx) {
             return false;
         }
@@ -237,7 +243,8 @@ impl DictationEdit {
         true
     }
 
-    fn finish(self, text: &str, window: &mut Window, cx: &mut App) {
+    fn finish(self, text: impl AsRef<str>, window: &mut Window, cx: &mut App) {
+        let text = text.as_ref();
         if !self.reconcile(window, cx) {
             return;
         }

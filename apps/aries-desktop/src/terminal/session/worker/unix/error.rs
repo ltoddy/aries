@@ -67,11 +67,11 @@ impl WorkerError {
     pub fn listener_lock_poisoned() -> Self {
         Self::ListenerLockPoisoned
     }
-    pub fn not_directory(path: PathBuf) -> Self {
-        Self::NotDirectory(path)
+    pub fn not_directory(path: impl Into<PathBuf>) -> Self {
+        Self::NotDirectory(path.into())
     }
-    pub fn resolve_directory(path: PathBuf, source: std::io::Error) -> Self {
-        Self::ResolveDirectory { path, source }
+    pub fn resolve_directory(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::ResolveDirectory { path: path.into(), source }
     }
     pub fn open_pty(source: Box<dyn std::error::Error + Send + Sync>) -> Self {
         Self::OpenPty { source }
@@ -86,11 +86,11 @@ impl WorkerError {
         Self::Nonblocking { source }
     }
     pub fn spawn_shell(
-        shell: PathBuf,
-        directory: PathBuf,
+        shell: impl Into<PathBuf>,
+        directory: impl Into<PathBuf>,
         source: Box<dyn std::error::Error + Send + Sync>,
     ) -> Self {
-        Self::SpawnShell { shell, directory, source }
+        Self::SpawnShell { shell: shell.into(), directory: directory.into(), source }
     }
     pub fn wait_without_process_id(source: std::io::Error) -> Self {
         Self::WaitWithoutProcessId { source }

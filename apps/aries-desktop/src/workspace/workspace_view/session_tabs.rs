@@ -2,9 +2,10 @@ use crate::pet::{PetActivity, PetSession};
 use crate::workspace::workspace_view::*;
 
 fn matching_git_source<'a, T>(
-    directory: &Path,
+    directory: impl AsRef<Path>,
     mut sources: impl Iterator<Item = (T, &'a Path)>,
 ) -> Option<T> {
+    let directory = directory.as_ref();
     sources.find_map(|(source, configured)| (configured == directory).then_some(source))
 }
 
@@ -35,12 +36,12 @@ impl WorkspaceView {
                 .filter_map(WorkspaceTab::session)
                 .chain(std::iter::once(&self.sidebar))
                 .map(|view| (view, view.read(cx).git_panel().directory()));
-            matching_git_source(&directory, sources)
+            matching_git_source(directory, sources)
         })
     }
 
     pub fn current_directory(&self, cx: &App) -> PathBuf {
-        self.selected_file_directory(cx).unwrap_or_else(|| self.cwd.clone())
+        self.selected_file_directory(cx).unwrap_or(&self.cwd).to_owned()
     }
 
     pub fn session_views(&self) -> impl Iterator<Item = &Entity<SessionView>> {
@@ -117,8 +118,7 @@ impl WorkspaceView {
         if let Some(view) = self.selected_session_view() {
             view.update(cx, |view, cx| view.new_chat_in_current_directory(window, cx));
         } else {
-            let directory =
-                self.selected_file_directory(cx).unwrap_or_else(|| self.home_dir.clone());
+            let directory = self.selected_file_directory(cx).unwrap_or(&self.home_dir).to_owned();
             self.sidebar.update(cx, |view, cx| view.new_chat_in_directory(directory, window, cx));
         }
     }
@@ -129,16 +129,13 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.create_tab(directory.into(), window, cx);
-    }
-
-    pub fn create_tab(&mut self, directory: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         if !self.pending_file_operations.is_empty() {
             return;
         }
         if !self.file_tree.update(cx, |tree, cx| tree.cancel_actions(window, cx)) {
             return;
         }
+        let directory = directory.into();
         self.file_navigation_revision = self.file_navigation_revision.wrapping_add(1);
         let id = self.next_id;
         self.next_id += 1;
@@ -152,7 +149,7 @@ impl WorkspaceView {
         );
         let subscription = Self::observe_tab(&view, window, cx);
         let index = self.push_tab(WorkspaceTab::new_session(id, view.clone(), subscription));
-        self.file_tree.update(cx, |tree, cx| tree.set_directory(directory.clone(), cx));
+        self.file_tree.update(cx, |tree, cx| tree.set_directory(&directory, cx));
         self.activate_tab(index, window, cx);
         let view = view.downgrade();
         cx.spawn_in(window, async move |_, cx| {
@@ -301,9 +298,15 @@ impl WorkspaceView {
             }
         }
     }
-    pub fn sync_session_title(&mut self, id: &SessionId, title: String, cx: &mut Context<Self>) {
+    pub fn sync_session_title(
+        &mut self,
+        id: &SessionId,
+        title: impl AsRef<str>,
+        cx: &mut Context<Self>,
+    ) {
+        let title = title.as_ref();
         for view in self.session_views() {
-            view.update(cx, |view, cx| view.sync_session_title(id, title.clone(), cx));
+            view.update(cx, |view, cx| view.sync_session_title(id, title, cx));
         }
         self.sync_sidebar_active_session(cx);
         cx.notify();

@@ -60,7 +60,8 @@ impl ReadFileError {
     }
 }
 
-fn open_regular_file(path: &Path) -> Result<fs::File, ReadFileError> {
+fn open_regular_file(path: impl AsRef<Path>) -> Result<fs::File, ReadFileError> {
+    let path = path.as_ref();
     let metadata = fs::metadata(path).map_err(ReadFileError::io)?;
     if !metadata.is_file() {
         return Err(ReadFileError::not_regular());
@@ -127,12 +128,9 @@ pub struct FileDocument {
 }
 
 impl FileDocument {
-    fn new(
-        _source_path: PathBuf,
-        location: PathBuf,
-        original: Vec<u8>,
-    ) -> Result<Self, ReadFileError> {
-        let metadata = fs::metadata(&location).map_err(ReadFileError::io)?;
+    fn new(location: impl AsRef<Path>, original: Vec<u8>) -> Result<Self, ReadFileError> {
+        let location = location.as_ref();
+        let metadata = fs::metadata(location).map_err(ReadFileError::io)?;
         let bom = original.starts_with(UTF8_BOM);
         Self::new_with_bom(metadata, original, bom)
     }
@@ -181,7 +179,8 @@ impl FileDocument {
         })
     }
 
-    fn encode(&self, content: &str) -> Vec<u8> {
+    fn encode(&self, content: impl AsRef<str>) -> Vec<u8> {
+        let content = content.as_ref();
         let mut bytes = Vec::with_capacity(content.len() + self.endings.len() + UTF8_BOM.len());
         if self.bom {
             bytes.extend_from_slice(UTF8_BOM);
@@ -217,10 +216,11 @@ impl FileDocument {
 
     pub fn preserve_draft_on_refresh(
         &self,
-        draft: &str,
+        draft: impl AsRef<str>,
         disk: &Result<FileContent, ReadFileError>,
         save_error: &mut Option<String>,
     ) -> bool {
+        let draft = draft.as_ref();
         if draft == self.content.as_ref() {
             return false;
         }
@@ -336,23 +336,26 @@ fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
     None
 }
 
-pub fn read_file(path: &Path) -> Result<FileContent, ReadFileError> {
+pub fn read_file(path: impl AsRef<Path>) -> Result<FileContent, ReadFileError> {
+    let path = path.as_ref();
     read_file_with_identity(path).1
 }
 
 pub fn read_file_with_identity(
-    path: &Path,
+    path: impl AsRef<Path>,
 ) -> (Option<PathBuf>, Result<FileContent, ReadFileError>) {
+    let path = path.as_ref();
     match fs::canonicalize(path).map_err(ReadFileError::io) {
         Ok(location) => {
-            let result = read_resolved_file(path, &location);
+            let result = read_resolved_file(&location);
             (Some(location), result)
         },
         Err(error) => (GitWatch::file_identity(path), Err(error)),
     }
 }
 
-fn read_resolved_file(path: &Path, location: &Path) -> Result<FileContent, ReadFileError> {
+fn read_resolved_file(location: impl AsRef<Path>) -> Result<FileContent, ReadFileError> {
+    let location = location.as_ref();
     let file = open_regular_file(location)?;
     let metadata = file.metadata().map_err(ReadFileError::io)?;
     if metadata.len() > MAX_FILE_BYTES {
@@ -366,7 +369,7 @@ fn read_resolved_file(path: &Path, location: &Path) -> Result<FileContent, ReadF
     if let Some(format) = image_format(&bytes) {
         return Ok(FileContent::image(ImageDocument::new(format, bytes)));
     }
-    let mut document = FileDocument::new(path.to_owned(), location.to_owned(), bytes)?;
+    let mut document = FileDocument::new(location, bytes)?;
     document.metadata = metadata;
     Ok(FileContent::text(document))
 }
@@ -391,8 +394,8 @@ impl SaveFileError {
         ) || matches!(self, Self::Io { source, .. } if source.kind() == io::ErrorKind::NotFound)
     }
 
-    fn io(path: &Path, source: io::Error) -> Self {
-        Self::Io { path: path.to_owned(), source }
+    fn io(path: impl Into<PathBuf>, source: io::Error) -> Self {
+        Self::Io { path: path.into(), source }
     }
 
     fn conflict() -> Self {
@@ -438,7 +441,8 @@ fn same_file_version(first: &fs::Metadata, second: &fs::Metadata) -> bool {
     }
 }
 
-fn check_original(path: &Path, original: &[u8]) -> Result<fs::Metadata, SaveFileError> {
+fn check_original(path: impl AsRef<Path>, original: &[u8]) -> Result<fs::Metadata, SaveFileError> {
+    let path = path.as_ref();
     let file = open_regular_file(path).map_err(SaveFileError::read)?;
     let before = file.metadata().map_err(|error| SaveFileError::io(path, error))?;
     if before.len() != original.len() as u64 {
@@ -461,7 +465,8 @@ fn check_original(path: &Path, original: &[u8]) -> Result<fs::Metadata, SaveFile
     Ok(current)
 }
 
-fn create_temporary(location: &Path) -> Result<(PathBuf, fs::File), SaveFileError> {
+fn create_temporary(location: impl AsRef<Path>) -> Result<(PathBuf, fs::File), SaveFileError> {
+    let location = location.as_ref();
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -476,7 +481,7 @@ fn create_temporary(location: &Path) -> Result<(PathBuf, fs::File), SaveFileErro
         match options.open(&temporary) {
             Ok(file) => return Ok((temporary, file)),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(SaveFileError::io(&temporary, error)),
+            Err(error) => return Err(SaveFileError::io(temporary, error)),
         }
     }
     Err(SaveFileError::io(
@@ -486,10 +491,11 @@ fn create_temporary(location: &Path) -> Result<(PathBuf, fs::File), SaveFileErro
 }
 
 pub fn save_document(
-    path: &Path,
+    path: impl AsRef<Path>,
     document: &FileDocument,
     content: SharedString,
 ) -> Result<FileDocument, SaveFileError> {
+    let path = path.as_ref();
     let location = fs::canonicalize(path).map_err(|error| SaveFileError::io(path, error))?;
     let metadata = check_original(&location, &document.original)?;
     if !same_file_identity(&document.metadata, &metadata) {
@@ -498,7 +504,7 @@ pub fn save_document(
     if metadata.permissions().readonly() {
         return Err(SaveFileError::readonly());
     }
-    let bytes = document.encode(&content);
+    let bytes = document.encode(content.as_str());
     let mut saved = FileDocument::new_with_bom(metadata.clone(), bytes, document.bom)
         .map_err(SaveFileError::read)?;
     saved.content = content;

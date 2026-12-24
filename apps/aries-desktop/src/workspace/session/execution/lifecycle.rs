@@ -68,7 +68,7 @@ impl Execution {
                 self.bridge = Some(bridge);
             },
             Err(error) => {
-                crate::error::report(text::agent_start_failed(), &error, window, cx);
+                crate::error::report(text::agent_start_failed().into(), &error, window, cx);
                 self.apply_event(
                     ui,
                     Event::Disconnected(text::agent_start_error(crate::error::details(&error))),
@@ -158,7 +158,7 @@ impl Execution {
             },
             Err(error) => {
                 self.conversation.finish(Some(text::load_error(crate::error::details(&error))));
-                crate::error::report(text::load_failed(), &error, window, cx);
+                crate::error::report(text::load_failed().into(), &error, window, cx);
             },
         }
         if ui.sidebar.list_mut().take_refresh_request() {
@@ -204,7 +204,7 @@ impl Execution {
                 };
                 let directory = cx
                     .background_executor()
-                    .spawn(async move { validate_directory(&path) })
+                    .spawn(async move { validate_directory(path) })
                     .await
                     .map_err(SelectDirectoryError::validate)?;
                 Ok(Some(directory))
@@ -226,7 +226,12 @@ impl Execution {
                     },
                     Ok(None) => {},
                     Err(error) => {
-                        crate::error::report(text::select_project_failed(), &error, window, cx);
+                        crate::error::report(
+                            text::select_project_failed().into(),
+                            &error,
+                            window,
+                            cx,
+                        );
                     },
                 }
                 cx.notify();
@@ -238,19 +243,15 @@ impl Execution {
 
     pub fn new_chat_in_directory(
         &mut self,
-        ui: &mut SessionParts<'_>,
         directory: impl Into<PathBuf>,
         window: &mut Window,
         cx: &mut Context<SessionView>,
     ) {
-        if !self.can_start_new_chat(ui) {
-            return;
-        }
         let directory = directory.into();
         self.choosing_directory = true;
         cx.spawn_in(window, async move |view, cx| {
             let result =
-                cx.background_executor().spawn(async move { validate_directory(&directory) }).await;
+                cx.background_executor().spawn(async move { validate_directory(directory) }).await;
             let _ = view.update_in(cx, |this, window, cx| {
                 this.finish_directory_selection();
                 match result {
@@ -267,7 +268,12 @@ impl Execution {
                         }
                     },
                     Err(error) => {
-                        crate::error::report(text::create_in_project_failed(), &error, window, cx);
+                        crate::error::report(
+                            text::create_in_project_failed().into(),
+                            &error,
+                            window,
+                            cx,
+                        );
                     },
                 }
                 cx.notify();
@@ -284,9 +290,7 @@ impl Execution {
         window: &mut Window,
         cx: &mut Context<SessionView>,
     ) {
-        if !self.is_session_idle(ui) {
-            return;
-        }
+        let directory = directory.into();
         self.dismiss_permissions();
         self.save_draft(ui, cx);
         if self.disconnected {
@@ -294,7 +298,7 @@ impl Execution {
             self.bridge = None;
         }
         self.reset_chat(ui);
-        self.cwd = directory.into();
+        self.cwd = directory;
         ui.git_panel.set_directory(self.cwd.clone());
         ui.git_panel.watch_info(cx);
         self.session_directory_selected = true;

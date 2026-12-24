@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -39,10 +40,7 @@ impl<'a> ProjectView<'a> {
         let sessions_expanded = self.sidebar.is_sessions_expanded(cwd);
         let visible_count = if sessions_expanded { count } else { count.min(SESSION_LIMIT) };
         let directory = cwd.file_name().unwrap_or(cwd.as_os_str()).to_string_lossy();
-        let path = cwd.to_owned();
-        let delete_path = path.clone();
-        let more_path = path.clone();
-        let delete_anchor = format!("project:{}", delete_path.display());
+        let path: Arc<Path> = Arc::from(cwd);
         let has_sessions = !sessions.is_empty();
         let delete_enabled = self.owner.can_manage_sessions()
             && self.owner.supports_session_deletion()
@@ -95,14 +93,18 @@ impl<'a> ProjectView<'a> {
                             } else {
                                 text::expand_directory(cwd.display())
                             })
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.with_sidebar(|sidebar| {
-                                    sidebar.list_mut().toggle_project(&path)
-                                });
-                                cx.notify();
+                            .on_click(cx.listener({
+                                let path = Arc::clone(&path);
+                                move |this, _, _, cx| {
+                                    this.with_sidebar(|sidebar| {
+                                        sidebar.list_mut().toggle_project(path.as_ref());
+                                    });
+                                    cx.notify();
+                                }
                             })),
                     )
                     .when(self.owner.supports_session_deletion(), |project| {
+                        let delete_anchor = format!("project:{}", cwd.display());
                         project.child(
                             div()
                                 .relative()
@@ -113,6 +115,7 @@ impl<'a> ProjectView<'a> {
                                     text::more_project_actions(cwd.display()),
                                     |button| button.disabled(!delete_enabled),
                                     {
+                                        let delete_path = Arc::clone(&path);
                                         let delete_anchor = delete_anchor.clone();
                                         move |menu, _, cx| {
                                             let mut menu = menu;
@@ -121,11 +124,14 @@ impl<'a> ProjectView<'a> {
                                                     && view.upgrade().is_some_and(|view| {
                                                         !view
                                                             .read(cx)
-                                                            .old_session_ids(&delete_path, days)
+                                                            .old_session_ids(
+                                                                delete_path.as_ref(),
+                                                                days,
+                                                            )
                                                             .is_empty()
                                                     });
                                                 let view = view.clone();
-                                                let path = delete_path.clone();
+                                                let path = Arc::clone(&delete_path);
                                                 menu = menu.item(
                                                     PopupMenuItem::new(text::delete_old_sessions(
                                                         days,
@@ -134,11 +140,14 @@ impl<'a> ProjectView<'a> {
                                                     .disabled(!enabled)
                                                     .on_click(move |_, window, cx| {
                                                         let view = view.clone();
-                                                        let path = path.clone();
+                                                        let path = Arc::clone(&path);
                                                         window.defer(cx, move |window, cx| {
                                                             let _ = view.update(cx, |this, cx| {
                                                                 this.delete_old_sessions(
-                                                                    &path, days, window, cx,
+                                                                    path.as_ref(),
+                                                                    days,
+                                                                    window,
+                                                                    cx,
                                                                 );
                                                             });
                                                         });
@@ -146,7 +155,7 @@ impl<'a> ProjectView<'a> {
                                                 );
                                             }
                                             let view = view.clone();
-                                            let delete_path = delete_path.clone();
+                                            let delete_path = Arc::clone(&delete_path);
                                             let delete_anchor = delete_anchor.clone();
                                             menu.item(PopupMenuItem::separator()).item(
                                                 PopupMenuItem::new(text::delete_project_sessions())
@@ -154,8 +163,9 @@ impl<'a> ProjectView<'a> {
                                                     .disabled(!delete_enabled)
                                                     .on_click(move |_, _, cx| {
                                                         let _ = view.update(cx, |this, cx| {
-                                                            let ids = this
-                                                                .session_ids(Some(&delete_path));
+                                                            let ids = this.session_ids(Some(
+                                                                delete_path.as_ref(),
+                                                            ));
                                                             this.prepare_session_deletion(
                                                                 ids,
                                                                 delete_anchor.clone(),
@@ -213,7 +223,7 @@ impl<'a> ProjectView<'a> {
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| {
                                         this.with_sidebar(|sidebar| {
-                                            sidebar.toggle_sessions(&more_path)
+                                            sidebar.toggle_sessions(path.as_ref());
                                         });
                                         cx.notify();
                                     },

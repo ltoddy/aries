@@ -4,7 +4,8 @@ use crate::workspace::git::diff_patch::error::{PartialPatchError, PatchError, Re
 use crate::workspace::git::diff_patch::{DiffPatch, PatchHunk, SourceLine};
 
 impl DiffPatch {
-    pub fn parse(raw: &str) -> Result<Self> {
+    pub fn parse(raw: impl AsRef<str>) -> Result<Self> {
+        let raw = raw.as_ref();
         if raw.is_empty() {
             return Err(PatchError::patch_is_empty());
         }
@@ -124,7 +125,8 @@ impl DiffPatch {
     }
 }
 
-pub fn change_prefix(path: &str, prefix: char) -> Result<String> {
+pub fn change_prefix(path: impl AsRef<str>, prefix: char) -> Result<String> {
+    let path = path.as_ref();
     if let Some(rest) = path.strip_prefix("a/").or_else(|| path.strip_prefix("b/")) {
         return Ok(format!("{prefix}/{rest}"));
     }
@@ -136,14 +138,16 @@ pub fn change_prefix(path: &str, prefix: char) -> Result<String> {
 
 type HunkHeader = ((u32, u32), (u32, u32), String);
 
-fn parse_hunk_header(line: &str) -> Result<HunkHeader> {
+fn parse_hunk_header(line: impl AsRef<str>) -> Result<HunkHeader> {
+    let line = line.as_ref();
     let rest = line.strip_prefix("@@ -").ok_or_else(PatchError::invalid_hunk_header)?;
     let (old, rest) = rest.split_once(" +").ok_or_else(PatchError::invalid_hunk_coordinates)?;
     let (new, label) = rest.split_once(" @@").ok_or_else(PatchError::invalid_hunk_label)?;
     Ok((parse_range(old)?, parse_range(new)?, label.trim_end_matches('\n').to_owned()))
 }
 
-fn parse_range(raw: &str) -> Result<(u32, u32)> {
+fn parse_range(raw: impl AsRef<str>) -> Result<(u32, u32)> {
+    let raw = raw.as_ref();
     match raw.split_once(',') {
         Some((start, count)) => Ok((
             start.parse().map_err(|source| PatchError::coordinate(start, source))?,

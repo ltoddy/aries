@@ -197,10 +197,8 @@ impl RenderOnce for Attachment {
         let Self { id, text, icon, image, palette: p, uri, session } = self;
         let open = session.and_then(|session| {
             let view = session.upgrade()?;
-            let target = OpenFile::from_location(
-                view.read(cx).execution().directory().to_owned(),
-                uri.as_deref()?,
-            )?;
+            let target =
+                OpenFile::from_location(view.read(cx).execution().directory(), uri.as_deref()?)?;
             Some(
                 file_button(
                     SharedString::from(format!("{id}:open-file")),

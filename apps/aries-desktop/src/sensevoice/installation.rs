@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use gpui_kit::{App, Global};
 use tokio::runtime::Handle;
@@ -23,13 +23,10 @@ pub struct Installation {
 impl Global for Installation {}
 
 impl Installation {
-    pub fn init(root: &Path, runtime: &Handle, cx: &mut App) {
-        cx.set_global(Self {
-            root_dir: root.to_owned(),
-            runtime: runtime.clone(),
-            status: Status::Checking,
-        });
-        let check = runtime.spawn(model::installed(root.to_owned()));
+    pub fn init(root: impl Into<PathBuf>, runtime: Handle, cx: &mut App) {
+        let root = root.into();
+        cx.set_global(Self { root_dir: root.clone(), runtime, status: Status::Checking });
+        let check = cx.global::<Self>().runtime.spawn(model::installed(root));
         cx.spawn(async move |cx| {
             let status = match check.await {
                 Ok(Ok(Some(path))) => Status::Ready(path),

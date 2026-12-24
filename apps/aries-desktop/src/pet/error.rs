@@ -1,5 +1,5 @@
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use thiserror::Error;
 
@@ -26,12 +26,12 @@ pub enum PetError {
 }
 
 impl PetError {
-    pub fn io(path: &Path, source: io::Error) -> Self {
-        Self::Io { path: path.to_owned(), source }
+    pub fn io(path: impl Into<PathBuf>, source: io::Error) -> Self {
+        Self::Io { path: path.into(), source }
     }
 
-    pub fn metadata(path: &Path, source: serde_json::Error) -> Self {
-        Self::Metadata { path: path.to_owned(), source }
+    pub fn metadata(path: impl Into<PathBuf>, source: serde_json::Error) -> Self {
+        Self::Metadata { path: path.into(), source }
     }
 
     pub fn unsupported(reason: String) -> Self {
