@@ -17,6 +17,11 @@ use crate::workspace::settings::palette::Palette;
 use crate::workspace::settings::typography;
 use crate::workspace::{SessionView, UserAvatar};
 
+mod send;
+
+use self::send::FlightSample;
+pub use self::send::SendAnimation;
+
 const LINE_HEIGHT_REM: f32 = 1.5;
 const PREVIEW_LINES: f32 = 5.;
 const FADE_HEIGHT_LINES: f32 = 2.;
@@ -31,6 +36,7 @@ pub struct UserMessage {
     palette: Palette,
     session: WeakEntity<SessionView>,
     expanded: bool,
+    flight: Option<FlightSample>,
 }
 
 impl UserMessage {
@@ -64,6 +70,11 @@ impl UserMessage {
         self
     }
 
+    pub fn with_flight(mut self, flight: FlightSample) -> Self {
+        self.flight = Some(flight);
+        self
+    }
+
     fn new(
         index: usize,
         text: SharedString,
@@ -71,13 +82,13 @@ impl UserMessage {
         palette: Palette,
         session: WeakEntity<SessionView>,
     ) -> Self {
-        Self { index, text, attachments, palette, session, expanded: false }
+        Self { index, text, attachments, palette, session, expanded: false, flight: None }
     }
 }
 
 impl RenderOnce for UserMessage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { index, text, attachments, palette: p, session, expanded } = self;
+        let Self { index, text, attachments, palette: p, session, expanded, flight } = self;
         let message = text.clone();
         let bubble = div()
             .id(("user-message-bubble", index))
@@ -132,6 +143,10 @@ impl RenderOnce for UserMessage {
                 .into_any_element(),
                 collapse_button,
             )
+        };
+        let bubble = match flight {
+            Some(flight) => flight.wrap(bubble),
+            None => bubble,
         };
         div()
             .id(("message", index))

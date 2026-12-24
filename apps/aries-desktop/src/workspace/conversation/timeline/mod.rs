@@ -24,7 +24,7 @@ use crate::workspace::conversation::timeline::turns::TurnLayout;
 use crate::workspace::conversation::timeline::user_anchors::UserAnchors;
 use crate::workspace::conversation::tool_content::ToolDiffs;
 use crate::workspace::conversation::tool_message::{MessageStatusIcon, ToolMessage};
-use crate::workspace::conversation::user_message::UserMessage;
+use crate::workspace::conversation::user_message::{SendAnimation, UserMessage};
 use crate::workspace::settings::palette::Palette;
 
 pub struct Timeline {
@@ -35,6 +35,7 @@ pub struct Timeline {
     language: Language,
     expanded_user_messages: HashSet<usize>,
     auto_expanded_user_message: Option<usize>,
+    send_animation: Option<SendAnimation>,
     expanded_thoughts: HashSet<usize>,
     collapsed_streaming_thoughts: HashSet<usize>,
     expanded_turns: HashSet<usize>,
@@ -63,6 +64,7 @@ impl Timeline {
             language: Language::current(),
             expanded_user_messages: HashSet::new(),
             auto_expanded_user_message: None,
+            send_animation: None,
             expanded_thoughts: HashSet::new(),
             collapsed_streaming_thoughts: HashSet::new(),
             expanded_turns: HashSet::new(),
@@ -82,6 +84,7 @@ impl Timeline {
         self.event_displays.clear();
         self.expanded_user_messages.clear();
         self.auto_expanded_user_message = None;
+        self.send_animation = None;
         self.expanded_thoughts.clear();
         self.collapsed_streaming_thoughts.clear();
         self.expanded_turns.clear();
@@ -114,6 +117,9 @@ impl Timeline {
                 self.list.remeasure_items(index..index + 1);
             }
         }
+    }
+    pub fn animate_send(&mut self, index: usize, source: Bounds<Pixels>, cx: &App) {
+        self.send_animation = Some(SendAnimation::new(index, source, cx));
     }
     fn is_user_message_expanded(&self, index: usize) -> bool {
         self.auto_expanded_user_message == Some(index)
