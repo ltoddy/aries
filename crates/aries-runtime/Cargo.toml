@@ -39,7 +39,7 @@ reqwest = { workspace = true, features = ["json"] }
 reqwest-middleware = "0.5"
 reqwest-retry = "0.9"
 rig = { workspace = true, features = ["reqwest-middleware", "rmcp"] }
-rmcp = { version = "3.14", features = [
+rmcp = { version = "3.17", features = [
     "client",
     "transport-child-process",
     "transport-streamable-http-client-reqwest",

@@ -32,7 +32,7 @@ ferris-says = "0.3"
 futures.workspace = true
 itertools.workspace = true
 jiff.workspace = true
-mimalloc = "0.1"
+mimalloc = "3.7"
 nanoid.workspace = true
 rig.workspace = true
 rustyline = { version = "19.0", default-features = false, features = ["with-file-history"] }

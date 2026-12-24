@@ -27,7 +27,7 @@ readme = "README.md"
 repository = "https://github.com/ltoddy/aries"
 
 [workspace.dependencies]
-agent-client-protocol = "5.9"
+agent-client-protocol = "5.10"
 aries-apis = { version = "0.1.0", path = "crates/aries-apis" }
 aries-communicate = { version = "0.1.0", path = "crates/aries-communicate" }
 aries-extension = { version = "0.1.0", path = "crates/aries-extension" }
