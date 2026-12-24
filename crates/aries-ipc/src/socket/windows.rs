@@ -93,7 +93,7 @@ pub fn endpoint_label(root_dir: impl AsRef<Path>) -> String {
 
 pub async fn bind(
     root_dir: impl AsRef<Path>,
-) -> io::Result<(Socket, impl Stream<Item = io::Result<PipeConnection>> + use<>)> {
+) -> io::Result<(Socket, impl Stream<Item = io::Result<PipeConnection>> + 'static)> {
     let root_dir = root_dir.as_ref();
     fs::create_dir_all(root_dir)?;
 
