@@ -5,7 +5,6 @@ use crate::keymap::{
     CLOSE_TERMINAL, HIDE, NEW_SESSION, NEW_TERMINAL, NEXT_TERMINAL, OPEN_SETTINGS,
     PREVIOUS_TERMINAL, TERMINAL_CONTEXT, TOGGLE_TERMINAL,
 };
-use crate::workspace::files::PreviewFile;
 use crate::{
     CloseTerminal, Hide, NewSession, NewTerminal, NextTerminal, OpenSettings, PreviousTerminal,
     Quit, ToggleTerminal,
@@ -27,13 +26,12 @@ pub fn new_session_hint() -> String {
     text::new_session_shortcut_hint("⌘N")
 }
 
-pub fn extra_bindings() -> [KeyBinding; 10] {
+pub fn extra_bindings() -> [KeyBinding; 9] {
     [
         KeyBinding::new("ctrl-q", Quit, None),
         KeyBinding::new(HIDE, Hide, None),
         KeyBinding::new(OPEN_SETTINGS, OpenSettings, None),
         KeyBinding::new(NEW_SESSION, NewSession, None),
-        KeyBinding::new("cmd-y", PreviewFile::new(), Some("FileView && previewable")),
         KeyBinding::new(TOGGLE_TERMINAL, ToggleTerminal, None),
         KeyBinding::new(NEW_TERMINAL, NewTerminal, Some(TERMINAL_CONTEXT)),
         KeyBinding::new(CLOSE_TERMINAL, CloseTerminal, Some(TERMINAL_CONTEXT)),
