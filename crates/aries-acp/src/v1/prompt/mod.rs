@@ -18,7 +18,6 @@ use tracing::{info, instrument};
 
 use self::message::into_user_contents;
 use self::session_update::SessionUpdates;
-use self::usage::into_acp_usage;
 
 #[instrument(name = "acp.prompt", skip_all, fields(session_id = %req.session_id))]
 pub async fn prompt(
@@ -48,11 +47,9 @@ pub async fn prompt(
     };
 
     let result = session.prompt(into_user_contents(req.prompt), callback).await;
-    let (stop_reason, usage) = match result {
-        Ok(PromptOutcome::Completed(prompt_res)) => {
-            (StopReason::EndTurn, Some(into_acp_usage(prompt_res.usage())))
-        },
-        Ok(PromptOutcome::Cancelled) => (StopReason::Cancelled, None),
+    let stop_reason = match result {
+        Ok(PromptOutcome::Completed(_)) => StopReason::EndTurn,
+        Ok(PromptOutcome::Cancelled) => StopReason::Cancelled,
         Err(err) => return responder.respond_with_internal_error(err.to_string()),
     };
 
@@ -64,5 +61,5 @@ pub async fn prompt(
         SessionUpdate::SessionInfoUpdate(update),
     ));
 
-    responder.respond(PromptResponse::new(stop_reason).usage(usage))
+    responder.respond(PromptResponse::new(stop_reason))
 }
