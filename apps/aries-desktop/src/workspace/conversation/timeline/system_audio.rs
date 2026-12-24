@@ -3,8 +3,13 @@ use thiserror::Error;
 pub const BAND_COUNT: usize = 24;
 pub type Spectrum = [f32; BAND_COUNT];
 
+#[cfg(not(target_os = "macos"))]
+mod fallback;
 #[cfg(target_os = "macos")]
 mod macos;
+
+#[cfg(not(target_os = "macos"))]
+pub use self::fallback::SystemAudio;
 #[cfg(target_os = "macos")]
 pub use self::macos::SystemAudio;
 
@@ -25,26 +30,5 @@ impl SystemAudioError {
     #[cfg(target_os = "macos")]
     fn start(status: i32) -> Self {
         Self::Start(status)
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-#[derive(Debug)]
-pub struct SystemAudio {
-    _private: (),
-}
-
-#[cfg(not(target_os = "macos"))]
-impl SystemAudio {
-    pub fn is_supported() -> bool {
-        false
-    }
-
-    pub fn start() -> Result<Self, SystemAudioError> {
-        Err(SystemAudioError::unsupported())
-    }
-
-    pub fn spectrum(&mut self) -> Spectrum {
-        [0.0; BAND_COUNT]
     }
 }

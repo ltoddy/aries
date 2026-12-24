@@ -18,6 +18,20 @@ use crate::workspace::settings::{LoadedPreferences, Preferences, load_shared_set
 use crate::workspace::{UserAvatar, WorkspaceView};
 use crate::{OpenWorkspace, Quit, RestoreWorkspace, error, pet};
 
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(not(target_os = "macos"))]
+mod portable;
+
+#[cfg(target_os = "macos")]
+pub use self::macos::{TITLEBAR_INSET, install_menu};
+#[cfg(target_os = "macos")]
+use self::macos::{WINDOW_BACKGROUND, install_actions};
+#[cfg(not(target_os = "macos"))]
+pub use self::portable::{TITLEBAR_INSET, install_menu};
+#[cfg(not(target_os = "macos"))]
+use self::portable::{WINDOW_BACKGROUND, install_actions};
+
 #[derive(Debug, Error)]
 pub enum StartupError {
     #[error("{}", text::runtime_failed())]
@@ -181,15 +195,10 @@ fn launch(
     setup: Option<Setup>,
     agent: AcpAgentConfig,
 ) {
-    #[cfg(target_os = "macos")]
-    crate::sensevoice::installation::Installation::init(context.root_dir(), runtime.clone(), cx);
+    crate::sensevoice::init(context.root_dir(), runtime.clone(), cx);
     Ipc::init(runtime.clone(), context.clone(), cx);
     crate::keymap::init(cx);
-    #[cfg(target_os = "macos")]
-    {
-        cx.on_action(|_: &crate::Hide, cx| cx.hide());
-        install_menu(cx);
-    }
+    install_actions(cx);
     if let Some(setup) = setup {
         let cwd: PathBuf = cwd.into();
         setup.open(cx, move |window, cx| {
@@ -253,23 +262,6 @@ fn workspace_opened(
     cx.activate(true);
 }
 
-#[cfg(target_os = "macos")]
-pub fn install_menu(cx: &mut App) {
-    use crate::{Hide, OpenSettings, ShowFilesSidebar, ShowGitSidebar, ShowSessionsSidebar};
-
-    cx.set_menus([Menu::new("Aries Desktop").items([
-        MenuItem::action(text::show_workspace(), RestoreWorkspace),
-        MenuItem::action(text::settings(), OpenSettings),
-        MenuItem::action(text::show_sessions(), ShowSessionsSidebar),
-        MenuItem::action(text::show_files(), ShowFilesSidebar),
-        MenuItem::action(text::show_git(), ShowGitSidebar),
-        MenuItem::separator(),
-        MenuItem::action(text::hide_app(), Hide),
-        MenuItem::separator(),
-        MenuItem::action(text::quit_app(), Quit),
-    ])]);
-}
-
 fn window_options(cx: &mut App) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -278,11 +270,7 @@ fn window_options(cx: &mut App) -> WindowOptions {
             cx,
         ))),
         window_min_size: Some(size(px(760.), px(520.))),
-        window_background: if cfg!(target_os = "macos") {
-            WindowBackgroundAppearance::Blurred
-        } else {
-            WindowBackgroundAppearance::Opaque
-        },
+        window_background: WINDOW_BACKGROUND,
         titlebar: Some(TitlebarOptions {
             title: Some("Aries Desktop".into()),
             ..TitleBar::title_bar_options()
@@ -317,12 +305,8 @@ fn configure_window(handle: AnyWindowHandle, workspace: &Entity<WorkspaceView>, 
         window.on_window_should_close(cx, move |window, cx| {
             let workspace = workspace.clone();
             window.defer(cx, move |window, cx| {
-                #[cfg(target_os = "macos")]
-                if pet::is_available(cx) {
-                    match pet::hide_main(window) {
-                        Ok(()) => return,
-                        Err(error) => tracing::debug!(%error, "无法隐藏主窗口"),
-                    }
+                if pet::try_hide_main(window, cx) {
+                    return;
                 }
                 let _ = workspace.update(cx, |workspace, cx| workspace.request_quit(window, cx));
             });

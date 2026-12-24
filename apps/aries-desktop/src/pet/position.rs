@@ -115,24 +115,19 @@ impl Position {
         Ok(Desktop::new(display.id(), bounds, visible, uuid.to_string()))
     }
 
+    #[cfg(target_os = "linux")]
     pub fn x(&self) -> f32 {
         self.x
     }
 
+    #[cfg(target_os = "linux")]
     pub fn y(&self) -> f32 {
         self.y
     }
 
+    #[cfg(target_os = "linux")]
     pub fn display_uuid(&self) -> &str {
         &self.display_uuid
-    }
-
-    #[cfg(target_os = "linux")]
-    pub fn moved(&self, delta: Point<Pixels>) -> Self {
-        Self::new(
-            point(px(self.x + f32::from(delta.x)), px(self.y + f32::from(delta.y))),
-            self.display_uuid.clone(),
-        )
     }
 
     pub fn cell(scale: f32) -> Size<Pixels> {

@@ -14,6 +14,16 @@ use tokio::io::AsyncReadExt;
 use tokio::process::{Child, ChildStderr, ChildStdout, Command};
 use tokio::sync::{mpsc, watch};
 
+#[cfg(not(unix))]
+mod portable;
+#[cfg(unix)]
+mod unix;
+
+#[cfg(not(unix))]
+use self::portable::{ProcessGroup, exit_signal};
+#[cfg(unix)]
+use self::unix::{ProcessGroup, exit_signal};
+
 #[derive(Debug, Error)]
 pub enum TerminalError {
     #[error("终端工作目录必须为绝对路径")]
@@ -129,8 +139,7 @@ impl Terminals {
         if let Some(cwd) = &request.cwd {
             command.current_dir(cwd);
         }
-        #[cfg(unix)]
-        command.process_group(0);
+        ProcessGroup::configure(&mut command);
         let child = command.spawn().map_err(TerminalError::spawn)?;
         let mut process = Process::new(child);
         let stdout = process.child.stdout.take().ok_or_else(TerminalError::missing_stdout)?;
@@ -223,21 +232,16 @@ impl Terminals {
 
 struct Process {
     child: Child,
-    group: Option<u32>,
+    group: ProcessGroup,
 }
 
 impl Process {
     fn new(child: Child) -> Self {
-        Self { group: child.id(), child }
+        Self { group: ProcessGroup::new(&child), child }
     }
 
     fn kill(&mut self) {
-        #[cfg(unix)]
-        if let Some(group) = self.group {
-            unsafe {
-                libc::kill(-(group as i32), libc::SIGKILL);
-            }
-        }
+        self.group.kill();
         let _ = self.child.start_kill();
     }
 }
@@ -322,13 +326,9 @@ async fn run(
             _ = kills.recv(), if !killed => { process.kill(); killed = true; }
             result = process.child.wait(), if status.is_none() => {
                 status = Some(match result {
-                    Ok(exit) => {
-                        #[cfg_attr(not(unix), allow(unused_mut))]
-                        let mut status = TerminalExitStatus::new().exit_code(exit.code().and_then(|code| u32::try_from(code).ok()));
-                        #[cfg(unix)]
-                        { use std::os::unix::process::ExitStatusExt; status.signal = exit.signal().map(|signal| signal.to_string()); }
-                        status
-                    }
+                    Ok(exit) => TerminalExitStatus::new()
+                        .exit_code(exit.code().and_then(|code| u32::try_from(code).ok()))
+                        .signal(exit_signal(&exit)),
                     Err(error) => {
                         let error = TerminalError::wait(error);
                         append(&output, &mut out_pending, error.to_string().as_bytes(), true, limit);

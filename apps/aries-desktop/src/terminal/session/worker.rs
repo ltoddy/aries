@@ -10,9 +10,9 @@ mod unix;
 mod unsupported;
 
 #[cfg(unix)]
-pub use self::unix::run;
+pub use self::unix::{AVAILABLE, run};
 #[cfg(not(unix))]
-pub use self::unsupported::run;
+pub use self::unsupported::{AVAILABLE, run};
 
 #[cfg_attr(not(unix), allow(dead_code))]
 pub struct Worker {

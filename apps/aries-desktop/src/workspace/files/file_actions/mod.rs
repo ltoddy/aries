@@ -1,3 +1,4 @@
+use std::fs::Metadata;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -13,8 +14,6 @@ use crate::i18n::tools as text;
 mod form;
 mod fs;
 mod prepare;
-
-use self::prepare::PreparedAction;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileCommand {
@@ -134,6 +133,24 @@ impl FileActionError {
     fn partial_delete(path: impl Into<PathBuf>, source: io::Error) -> Self {
         Self::PartialDelete { path: path.into(), source }
     }
+
+    fn refresh_path(&self) -> Option<&Path> {
+        match self {
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            Self::PartialDelete { path, .. } => Some(path),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct PreparedAction {
+    command: FileCommand,
+    root: PathBuf,
+    root_metadata: Metadata,
+    parent: PathBuf,
+    parent_metadata: Metadata,
+    entry_metadata: Option<Metadata>,
 }
 
 struct FileActionForm {
@@ -376,9 +393,8 @@ impl FileActions {
             },
             Err(error) => {
                 self.error = Some(error.to_string());
-                #[cfg(any(target_os = "macos", target_os = "linux"))]
-                if let FileActionError::PartialDelete { path, .. } = &error {
-                    cx.emit(FileActionEvent::refresh(path.clone()));
+                if let Some(path) = error.refresh_path() {
+                    cx.emit(FileActionEvent::refresh(path));
                 }
                 false
             },
@@ -404,30 +420,8 @@ fn validate_basename(name: impl AsRef<str>) -> Result<(), FileActionError> {
     if name.eq_ignore_ascii_case(".git") {
         return Err(FileActionError::invalid_name(text::name_git()));
     }
-    #[cfg(target_os = "macos")]
-    if name.contains(':') {
-        return Err(FileActionError::invalid_name(text::name_colon()));
+    match fs::basename_error(name) {
+        Some(reason) => Err(FileActionError::invalid_name(reason)),
+        None => Ok(()),
     }
-    #[cfg(windows)]
-    {
-        if name.contains(['<', '>', ':', '"', '|', '?', '*'])
-            || name.chars().any(|ch| ch < ' ')
-            || name.ends_with(['.', ' '])
-        {
-            return Err(FileActionError::invalid_name(text::name_windows_invalid()));
-        }
-        let stem = name.split('.').next().unwrap_or_default().trim_end().to_uppercase();
-        let device = stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT"));
-        if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CLOCK$" | "CONIN$" | "CONOUT$")
-            || device.is_some_and(|number| {
-                matches!(
-                    number,
-                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-                )
-            })
-        {
-            return Err(FileActionError::invalid_name(text::name_windows_reserved()));
-        }
-    }
-    Ok(())
 }

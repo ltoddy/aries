@@ -159,8 +159,7 @@ impl Render for WorkspaceView {
                                 .px_2()
                                 .gap_2()
                                 .when(sidebar_visible, |group| {
-                                    let inset =
-                                        if cfg!(target_os = "macos") { px(80.) } else { px(12.) };
+                                    let inset = px(crate::startup::TITLEBAR_INSET);
                                     group.w(sidebar_width - inset).child(
                                         div()
                                             .text_sm()

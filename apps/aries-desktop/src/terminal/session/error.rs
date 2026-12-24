@@ -1,6 +1,7 @@
 use thiserror::Error;
 
-use crate::terminal::session::*;
+use crate::i18n::tools as text;
+use crate::terminal::session::{InvalidDimensions, LockError};
 
 #[derive(Debug, Error)]
 pub enum StartError {

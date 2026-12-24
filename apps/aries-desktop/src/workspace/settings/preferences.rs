@@ -138,13 +138,7 @@ impl SendKey {
     pub fn send_label(self) -> &'static str {
         match self {
             Self::Enter => "Enter",
-            Self::CommandEnter => {
-                if cfg!(target_os = "macos") {
-                    "Command + Enter"
-                } else {
-                    "Ctrl + Enter"
-                }
-            },
+            Self::CommandEnter => crate::keymap::SEND_WITH_MODIFIER_LABEL,
         }
     }
 

@@ -9,6 +9,7 @@ use gpui_kit::{App, Div, Hsla, ParentElement, Styled, div};
 use thiserror::Error;
 
 use crate::i18n::tools as text;
+use crate::workspace::files::fs::path_from_bytes;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EntryGitStatus {
@@ -378,17 +379,4 @@ fn is_tree_path(path: impl AsRef<Path>) -> bool {
         Component::CurDir => true,
         _ => false,
     })
-}
-
-#[cfg(unix)]
-fn path_from_bytes(bytes: &[u8]) -> PathBuf {
-    use std::ffi::OsStr;
-    use std::os::unix::ffi::OsStrExt;
-
-    PathBuf::from(OsStr::from_bytes(bytes))
-}
-
-#[cfg(not(unix))]
-fn path_from_bytes(bytes: &[u8]) -> PathBuf {
-    PathBuf::from(String::from_utf8_lossy(bytes).as_ref())
 }
