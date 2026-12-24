@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 620" role="img" aria-labelledby="title description">
   <title id="title">会话标签布局示意图</title>
-  <desc id="description">会话标签内是居中的对话列：上部为可滚动时间线（用户消息、助手回复、工具调用、轮次摘要与 token 分隔），下部依次是计划区、权限等辅助区、消息输入卡片和配置与快捷键页脚。</desc>
+  <desc id="description">会话标签内是居中的对话列：上部为可滚动时间线（用户消息、助手回复、工具调用与轮次摘要），下部依次是计划区、权限等辅助区、消息输入卡片和配置与快捷键页脚。</desc>
   <style>
     text { font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #15243a; }
     .label { font-size: 16px; font-weight: 650; }
@@ -43,10 +43,6 @@
 
   <rect x="198" y="262" width="286" height="22" rx="11" fill="#eef3f9"/>
   <text class="caption" x="212" y="277">轮次摘要 · 2 个工具调用 · 可展开</text>
-
-  <line x1="330" y1="298" x2="430" y2="298" stroke="#c9d5e4"/>
-  <text class="caption" x="484" y="302" text-anchor="middle">1,284 tokens · ↑ 902 ↓ 382</text>
-  <line x1="538" y1="298" x2="638" y2="298" stroke="#c9d5e4"/>
 
   <rect x="520" y="316" width="250" height="30" rx="10" fill="#dceaf8"/>
   <text class="detail" x="532" y="336">再补一张标签级示意图</text>
