@@ -212,7 +212,7 @@ impl FileTree {
         if entry.directory {
             self.expanded.insert(entry.path.clone());
         } else {
-            cx.emit(OpenFile::new(self.directory.clone(), entry.path.clone()));
+            cx.emit(OpenFile::new(&self.directory, &entry.path));
         }
         self.reveal(&entry.path, cx);
     }
@@ -228,7 +228,8 @@ impl FileTree {
     }
 }
 
-fn read_search_index(root: &Path) -> Result<Vec<DiskEntry>, FileTreeError> {
+fn read_search_index(root: impl AsRef<Path>) -> Result<Vec<DiskEntry>, FileTreeError> {
+    let root = root.as_ref();
     let mut contents = DirectoryContents::new();
     contents.read_entries(root, true, None)?;
     contents.entries.sort_by(|left, right| left.path.cmp(&right.path));

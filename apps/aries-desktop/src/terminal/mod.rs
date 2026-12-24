@@ -64,8 +64,8 @@ pub struct TerminalView {
 }
 
 impl TerminalView {
-    pub fn open(directory: PathBuf, cx: &mut App) -> Option<Entity<Self>> {
-        cfg!(unix).then(|| cx.new(|cx| Self::new(directory, cx)))
+    pub fn open(directory: impl Into<PathBuf>, cx: &mut App) -> Option<Entity<Self>> {
+        cfg!(unix).then(|| cx.new(|cx| Self::new(directory.into(), cx)))
     }
 
     fn new(directory: PathBuf, cx: &mut Context<Self>) -> Self {
@@ -164,7 +164,7 @@ impl TerminalView {
         self.scroll_remainder = 0.;
         self.selecting = false;
         if let Err(error) = self.start() {
-            crate::error::report(text::restart_failed(), &error, window, cx);
+            crate::error::report(text::restart_failed().into(), &error, window, cx);
         }
         window.focus(&self.focus_handle, cx);
         window.notify_text_input_changed(&self.focus_handle);
@@ -178,7 +178,7 @@ impl TerminalView {
         let mut screen = match session.screen() {
             Ok(screen) => screen,
             Err(error) => {
-                crate::error::report(text::clear_failed(), &error, window, cx);
+                crate::error::report(text::clear_failed().into(), &error, window, cx);
                 return;
             },
         };
@@ -202,13 +202,19 @@ impl TerminalView {
         cx.notify();
     }
 
-    pub fn paste(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn paste(&mut self, text: impl AsRef<str>, window: &mut Window, cx: &mut Context<Self>) {
+        let text = text.as_ref();
         if let Err(error) = self.paste_text(text, cx) {
-            crate::error::report(text::paste_failed(), &error, window, cx);
+            crate::error::report(text::paste_failed().into(), &error, window, cx);
         }
     }
 
-    fn paste_text(&mut self, text: &str, cx: &mut Context<Self>) -> Result<(), WriteError> {
+    fn paste_text(
+        &mut self,
+        text: impl AsRef<str>,
+        cx: &mut Context<Self>,
+    ) -> Result<(), WriteError> {
+        let text = text.as_ref();
         let session = self.session.as_ref().ok_or_else(WriteError::not_running)?;
         let bracketed = session
             .screen()

@@ -87,12 +87,9 @@ impl SessionList {
         &self,
         cwd: P,
     ) -> impl ExactSizeIterator<Item = &SessionInfo> + use<'_, P> {
-        self.projects
-            .get(cwd.as_ref())
-            .map(Vec::as_slice)
-            .unwrap_or_default()
-            .iter()
-            .map(|&index| &self.entries[index])
+        let cwd = cwd.as_ref();
+        let indices = self.projects.get(cwd).map(Vec::as_slice).unwrap_or_default();
+        indices.iter().map(|&index| &self.entries[index])
     }
 
     fn rebuild_projects(&mut self) {
@@ -237,7 +234,8 @@ impl SessionList {
     }
 
     pub fn is_project_expanded(&self, cwd: impl AsRef<Path>) -> bool {
-        self.expanded_cwds.contains(cwd.as_ref())
+        let cwd = cwd.as_ref();
+        self.expanded_cwds.contains(cwd)
     }
 
     pub fn expand_project(&mut self, cwd: impl AsRef<Path>) {

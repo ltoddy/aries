@@ -213,8 +213,8 @@ impl PatchError {
     pub fn git(operation: &'static str, source: git2::Error) -> Self {
         Self::Git { operation, source }
     }
-    pub fn coordinate(value: &str, source: std::num::ParseIntError) -> Self {
-        Self::Coordinate { value: value.to_owned(), source }
+    pub fn coordinate(value: impl Into<String>, source: std::num::ParseIntError) -> Self {
+        Self::Coordinate { value: value.into(), source }
     }
     pub fn partial(source: PartialPatchError) -> Self {
         Self::Partial { source }

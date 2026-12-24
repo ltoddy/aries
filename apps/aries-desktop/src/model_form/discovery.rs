@@ -7,7 +7,11 @@ use crate::i18n::settings as text;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
-pub async fn fetch_models(endpoint: String, api_key: &str) -> Result<Vec<Model>, text::Message> {
+pub async fn fetch_models(
+    endpoint: String,
+    api_key: impl AsRef<str>,
+) -> Result<Vec<Model>, text::Message> {
+    let api_key = api_key.as_ref();
     let client = OpenAICompatibleClient::new(endpoint, api_key.trim()).map_err(error_message)?;
     let mut models = tokio::time::timeout(REQUEST_TIMEOUT, client.models())
         .await

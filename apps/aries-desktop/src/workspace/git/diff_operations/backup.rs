@@ -212,7 +212,7 @@ impl DiscardBackup {
             match DiscardBackupEntry::read_if_present(&directory) {
                 Ok(Some(entry)) if entry.root() == root => backups.push(entry),
                 Ok(_) => {},
-                Err(error) => errors.push(GitOperationError::backup_entry(&directory, error)),
+                Err(error) => errors.push(GitOperationError::backup_entry(directory, error)),
             }
         }
         Ok((backups, errors))
@@ -262,7 +262,7 @@ impl DiscardBackup {
                 })();
                 if let Err(error) = installation {
                     if let Err(cleanup) = fs::remove_file(&temporary) {
-                        return Err(GitOperationError::restore_cleanup(&temporary, error, cleanup));
+                        return Err(GitOperationError::restore_cleanup(temporary, error, cleanup));
                     }
                     return Err(error);
                 }
@@ -295,21 +295,20 @@ impl DiscardBackup {
 
     pub fn prepare(
         base: impl AsRef<Path>,
-        root: impl AsRef<Path>,
-        path: impl AsRef<Path>,
+        root: impl Into<PathBuf>,
+        path: impl Into<PathBuf>,
         original: FileSnapshot,
         patch: impl AsRef<str>,
     ) -> Result<Self> {
         let base = base.as_ref();
-        let root = root.as_ref();
-        let path = path.as_ref();
         let patch = patch.as_ref();
         create_private_directory(base)?;
         let directory = base.join(unique_name()?);
         create_private_directory(&directory)?;
         let preview = directory.join("preview");
         create_private_directory(&preview)?;
-        let target = preview.join(path);
+        let path: PathBuf = path.into();
+        let target = preview.join(&path);
         fs::create_dir_all(target.parent().ok_or_else(GitOperationError::missing_preview_parent)?)
             .map_err(|source| GitIoError::new(text::create_preview(), &target, source))?;
         if let Some(bytes) = &original.bytes {
@@ -323,7 +322,7 @@ impl DiscardBackup {
             set_mode(&target, original.mode)?;
             resulting = FileSnapshot::read(&target)?;
         }
-        let backup = Self::new(directory, root.to_owned(), path.to_owned(), original, resulting);
+        let backup = Self::new(directory, root, path, original, resulting);
         write_private(backup.directory.join("backup.json"), &serde_json::to_vec(&backup)?)?;
         sync_directory(&backup.directory)?;
         sync_directory(base)?;
@@ -427,9 +426,9 @@ fn set_mode(path: impl AsRef<Path>, mode: u32) -> Result<()> {
 }
 
 fn sync_directory(path: impl AsRef<Path>) -> Result<()> {
+    let path = path.as_ref();
     #[cfg(unix)]
     {
-        let path = path.as_ref();
         File::open(path)
             .and_then(|file| file.sync_all())
             .map_err(|source| GitIoError::new(text::sync_directory(), path, source))?;
@@ -439,7 +438,13 @@ fn sync_directory(path: impl AsRef<Path>) -> Result<()> {
     Ok(())
 }
 
-pub fn verify_discard(root: &Path, path: &Path, backup: &DiscardBackup) -> Result<()> {
+pub fn verify_discard(
+    root: impl AsRef<Path>,
+    path: impl AsRef<Path>,
+    backup: &DiscardBackup,
+) -> Result<()> {
+    let root = root.as_ref();
+    let path = path.as_ref();
     let target = root.join(path);
     let actual = FileSnapshot::read(&target)?;
     if actual.bytes != backup.resulting.bytes {

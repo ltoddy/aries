@@ -131,7 +131,7 @@ impl RenderOnce for ToolDetails {
                         .child(
                             TextView::markdown(
                                 SharedString::from(format!("{id}:{suffix}")),
-                                code_block("json", text.as_ref()),
+                                code_block("json", text.as_str()),
                             )
                             .w_full()
                             .min_w_0()

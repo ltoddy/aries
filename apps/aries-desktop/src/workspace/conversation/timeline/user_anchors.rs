@@ -21,7 +21,8 @@ struct Anchor {
 }
 
 impl Anchor {
-    fn new(item_ix: usize, message: &str) -> Self {
+    fn new(item_ix: usize, message: impl AsRef<str>) -> Self {
+        let message = message.as_ref();
         let mut chars = message.trim().chars();
         let mut preview: String = chars.by_ref().take(PREVIEW_LIMIT).collect();
         if chars.next().is_some() {

@@ -143,14 +143,14 @@ impl Execution {
                         .filter(|title| !title.trim().is_empty())
                         .map(str::to_owned)
                         .unwrap_or_else(|| id.to_string());
-                    crate::error::log(&format!("无法删除会话 {title}"), error);
+                    crate::error::log(format!("无法删除会话 {title}"), error);
                     text::deletion_error(title, crate::error::details(error))
                 })
                 .collect::<Vec<_>>()
                 .join("\n")
         });
         if let Some((_, error)) = failed.first() {
-            crate::error::report(notice, error, window, cx);
+            crate::error::report(notice.into(), error, window, cx);
         } else {
             window.push_notification(Notification::success(notice).autohide(true), cx);
         }
@@ -194,19 +194,20 @@ impl Execution {
     pub fn prompt_capabilities(&self) -> &PromptCapabilities {
         &self.prompt_capabilities
     }
-    pub fn set_session_title(&mut self, id: &SessionId, title: String) {
+    pub fn set_session_title(&mut self, id: &SessionId, title: impl AsRef<str>) {
+        let title = title.as_ref();
         if self.matches_session(id) {
-            self.conversation.set_title(Some(title.clone()));
+            self.conversation.set_title(Some(title.to_owned()));
         }
         if let Some(session) = &mut self.loading_session
             && session.session_id() == id
         {
-            session.set_title(title.clone());
+            session.set_title(title.to_owned());
         }
         if let Some(session) = &mut self.queued_session_load
             && &session.session_id == id
         {
-            session.title = Some(title);
+            session.title = Some(title.to_owned());
         }
     }
     pub fn conversation(&self) -> &Conversation {
@@ -365,16 +366,16 @@ enum ValidateDirectoryError {
 }
 
 impl ValidateDirectoryError {
-    fn canonicalize(path: &Path, source: std::io::Error) -> Self {
-        Self::Canonicalize { path: path.to_path_buf(), source }
+    fn canonicalize(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::Canonicalize { path: path.into(), source }
     }
 
-    fn metadata(path: &Path, source: std::io::Error) -> Self {
-        Self::Metadata { path: path.to_path_buf(), source }
+    fn metadata(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::Metadata { path: path.into(), source }
     }
 
-    fn not_directory(path: PathBuf) -> Self {
-        Self::NotDirectory { path }
+    fn not_directory(path: impl Into<PathBuf>) -> Self {
+        Self::NotDirectory { path: path.into() }
     }
 }
 

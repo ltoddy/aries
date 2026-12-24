@@ -52,28 +52,28 @@ pub enum AttachmentError {
 }
 
 impl AttachmentError {
-    fn access(path: &Path, source: std::io::Error) -> Self {
-        Self::Access { path: path.to_owned(), source }
+    fn access(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::Access { path: path.into(), source }
     }
 
-    fn open(path: &Path, source: std::io::Error) -> Self {
-        Self::Open { path: path.to_owned(), source }
+    fn open(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::Open { path: path.into(), source }
     }
 
-    fn metadata(path: &Path, source: std::io::Error) -> Self {
-        Self::Metadata { path: path.to_owned(), source }
+    fn metadata(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::Metadata { path: path.into(), source }
     }
 
-    fn read(path: &Path, source: std::io::Error) -> Self {
-        Self::Read { path: path.to_owned(), source }
+    fn read(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::Read { path: path.into(), source }
     }
 
-    fn not_file(path: &Path) -> Self {
-        Self::NotFile { path: path.to_owned() }
+    fn not_file(path: impl Into<PathBuf>) -> Self {
+        Self::NotFile { path: path.into() }
     }
 
-    fn file_uri(path: &Path) -> Self {
-        Self::FileUri { path: path.to_owned() }
+    fn file_uri(path: impl Into<PathBuf>) -> Self {
+        Self::FileUri { path: path.into() }
     }
 
     pub fn empty(name: String) -> Self {
@@ -100,16 +100,16 @@ impl AttachmentError {
         Self::ImageFormatUnsupported { name, mime_type }
     }
 
-    fn invalid_pdf(path: &Path) -> Self {
-        Self::InvalidPdf { path: path.to_owned() }
+    fn invalid_pdf(path: impl Into<PathBuf>) -> Self {
+        Self::InvalidPdf { path: path.into() }
     }
 
-    fn utf8(path: &Path, source: std::string::FromUtf8Error) -> Self {
-        Self::Utf8 { path: path.to_owned(), source }
+    fn utf8(path: impl Into<PathBuf>, source: std::string::FromUtf8Error) -> Self {
+        Self::Utf8 { path: path.into(), source }
     }
 
-    fn binary(path: &Path) -> Self {
-        Self::Binary { path: path.to_owned() }
+    fn binary(path: impl Into<PathBuf>) -> Self {
+        Self::Binary { path: path.into() }
     }
 }
 
@@ -187,8 +187,10 @@ impl PromptAttachment {
         let path = path.as_ref();
         let path = path.canonicalize().map_err(|source| AttachmentError::access(path, source))?;
         let file = File::open(&path).map_err(|source| AttachmentError::open(&path, source))?;
-        if !file.metadata().map_err(|source| AttachmentError::metadata(&path, source))?.is_file() {
-            return Err(AttachmentError::not_file(&path));
+        let metadata =
+            file.metadata().map_err(|source| AttachmentError::metadata(&path, source))?;
+        if !metadata.is_file() {
+            return Err(AttachmentError::not_file(path));
         }
         let mut bytes = Vec::new();
         file.take(MAX_ATTACHMENT_BYTES as u64 + 1)
@@ -249,7 +251,7 @@ impl PromptAttachment {
             }
             let resource = if mime_type == "application/pdf" {
                 if !bytes.starts_with(b"%PDF-") {
-                    return Err(AttachmentError::invalid_pdf(&path));
+                    return Err(AttachmentError::invalid_pdf(path));
                 }
                 EmbeddedResourceResource::BlobResourceContents(
                     BlobResourceContents::new(STANDARD.encode(bytes), uri)
@@ -259,7 +261,7 @@ impl PromptAttachment {
                 let text = String::from_utf8(bytes)
                     .map_err(|source| AttachmentError::utf8(&path, source))?;
                 if text.contains('\0') {
-                    return Err(AttachmentError::binary(&path));
+                    return Err(AttachmentError::binary(path));
                 }
                 EmbeddedResourceResource::TextResourceContents(
                     TextResourceContents::new(text, uri).mime_type(mime_type.to_owned()),

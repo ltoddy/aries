@@ -17,7 +17,8 @@ use rustix::fs::{self as fd_fs, AtFlags, Dir, FileType, Mode, OFlags, RenameFlag
 use crate::i18n::tools as text;
 use crate::workspace::files::file_actions::FileActionError;
 
-pub fn require_absolute(path: &Path) -> Result<(), FileActionError> {
+pub fn require_absolute(path: impl AsRef<Path>) -> Result<(), FileActionError> {
+    let path = path.as_ref();
     let bytes = path.as_os_str().as_encoded_bytes();
     if !path.is_absolute()
         || bytes.ends_with(b"/.")
@@ -34,7 +35,8 @@ pub fn require_absolute(path: &Path) -> Result<(), FileActionError> {
     Ok(())
 }
 
-pub fn reject_git(path: &Path) -> Result<(), FileActionError> {
+pub fn reject_git(path: impl AsRef<Path>) -> Result<(), FileActionError> {
+    let path = path.as_ref();
     if path.components().any(|component| {
         matches!(component, Component::Normal(name) if name.to_string_lossy().eq_ignore_ascii_case(".git"))
     }) {
@@ -43,18 +45,25 @@ pub fn reject_git(path: &Path) -> Result<(), FileActionError> {
     Ok(())
 }
 
-pub fn check_containment(root: &Path, parent: &Path) -> Result<(), FileActionError> {
+pub fn check_containment(
+    root: impl AsRef<Path>,
+    parent: impl AsRef<Path>,
+) -> Result<(), FileActionError> {
+    let root = root.as_ref();
+    let parent = parent.as_ref();
     if !parent.starts_with(root) {
         return Err(FileActionError::refused(text::parent_outside_root()));
     }
     reject_git(parent)
 }
 
-pub fn entry_metadata(path: &Path) -> Result<Metadata, FileActionError> {
+pub fn entry_metadata(path: impl AsRef<Path>) -> Result<Metadata, FileActionError> {
+    let path = path.as_ref();
     fs::symlink_metadata(path).map_err(|error| FileActionError::io(path, error))
 }
 
-pub fn canonical_directory(path: &Path) -> Result<PathBuf, FileActionError> {
+pub fn canonical_directory(path: impl AsRef<Path>) -> Result<PathBuf, FileActionError> {
+    let path = path.as_ref();
     let canonical = fs::canonicalize(path).map_err(|error| FileActionError::io(path, error))?;
     if !entry_metadata(&canonical)?.is_dir() {
         return Err(FileActionError::refused(text::not_directory(path.display())));
@@ -62,7 +71,8 @@ pub fn canonical_directory(path: &Path) -> Result<PathBuf, FileActionError> {
     Ok(canonical)
 }
 
-pub fn check_identity(path: &Path, expected: &Metadata) -> Result<(), FileActionError> {
+pub fn check_identity(path: impl AsRef<Path>, expected: &Metadata) -> Result<(), FileActionError> {
+    let path = path.as_ref();
     if !same_entry(&entry_metadata(path)?, expected) {
         return Err(FileActionError::refused(text::entry_changed(path.display())));
     }
@@ -90,9 +100,10 @@ pub fn same_entry(_: &Metadata, _: &Metadata) -> bool {
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn check_file_identity(
     file: &File,
-    path: &Path,
+    path: impl AsRef<Path>,
     expected: &Metadata,
 ) -> Result<(), FileActionError> {
+    let path = path.as_ref();
     let metadata = file.metadata().map_err(|error| FileActionError::io(path, error))?;
     if !same_entry(&metadata, expected) {
         return Err(changed_entry(path));
@@ -104,8 +115,9 @@ pub fn check_file_identity(
 pub fn open_directory_at(
     parent: &File,
     name: &OsStr,
-    path: &Path,
+    path: impl AsRef<Path>,
 ) -> Result<File, FileActionError> {
+    let path = path.as_ref();
     fd_fs::openat(
         parent,
         name,
@@ -117,7 +129,8 @@ pub fn open_directory_at(
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn stat_at(parent: &File, name: &OsStr, path: &Path) -> Result<Stat, FileActionError> {
+fn stat_at(parent: &File, name: &OsStr, path: impl AsRef<Path>) -> Result<Stat, FileActionError> {
+    let path = path.as_ref();
     fd_fs::statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)
         .map_err(|error| FileActionError::io(path, error.into()))
 }
@@ -145,17 +158,20 @@ fn same_stat(left: &Stat, right: &Stat) -> bool {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn changed_entry(path: &Path) -> FileActionError {
+fn changed_entry(path: impl AsRef<Path>) -> FileActionError {
+    let path = path.as_ref();
     FileActionError::refused(text::entry_changed(path.display()))
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn rename_without_replacement(
     parent_file: &File,
-    from: &Path,
-    to: &Path,
+    from: impl AsRef<Path>,
+    to: impl AsRef<Path>,
     expected: &Metadata,
 ) -> Result<(), FileActionError> {
+    let from = from.as_ref();
+    let to = to.as_ref();
     let parent = from.parent().ok_or_else(|| FileActionError::refused(text::no_parent()))?;
     if to.parent() != Some(parent) {
         return Err(FileActionError::refused(text::rename_in_place()));
@@ -172,7 +188,8 @@ pub fn rename_without_replacement(
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn directory_names(file: &File, path: &Path) -> Result<Vec<OsString>, FileActionError> {
+fn directory_names(file: &File, path: impl AsRef<Path>) -> Result<Vec<OsString>, FileActionError> {
+    let path = path.as_ref();
     let directory =
         Dir::read_from(file).map_err(|error| FileActionError::io(path, error.into()))?;
     let mut names = Vec::new();
@@ -207,9 +224,10 @@ impl DeleteEntry {
         parent: &File,
         name: OsString,
         stat: Stat,
-        path: &Path,
+        path: impl AsRef<Path>,
         root: &Metadata,
     ) -> Result<Self, FileActionError> {
+        let path = path.as_ref();
         reject_git(path)?;
         if stat_matches_metadata(&stat, root) {
             return Err(FileActionError::refused(text::cannot_delete_root()));
@@ -228,7 +246,8 @@ impl DeleteEntry {
         Ok(Self { name, stat, directory })
     }
 
-    fn check(&self, parent: &File, path: &Path) -> Result<(), FileActionError> {
+    fn check(&self, parent: &File, path: impl AsRef<Path>) -> Result<(), FileActionError> {
+        let path = path.as_ref();
         if !same_stat(&stat_at(parent, &self.name, path)?, &self.stat) {
             return Err(changed_entry(path));
         }
@@ -242,7 +261,8 @@ impl DeleteEntry {
         Ok(())
     }
 
-    fn preflight(&self, parent: &File, path: &Path) -> Result<(), FileActionError> {
+    fn preflight(&self, parent: &File, path: impl AsRef<Path>) -> Result<(), FileActionError> {
+        let path = path.as_ref();
         self.check(parent, path)?;
         if let Some(directory) = &self.directory {
             let names = directory_names(&directory.file, path)?;
@@ -252,7 +272,7 @@ impl DeleteEntry {
                 return Err(changed_entry(path));
             }
             for entry in &directory.entries {
-                entry.preflight(&directory.file, &path.join(&entry.name))?;
+                entry.preflight(&directory.file, path.join(&entry.name))?;
             }
         }
         Ok(())
@@ -261,15 +281,16 @@ impl DeleteEntry {
     fn remove(
         &self,
         parent: &File,
-        path: &Path,
+        path: impl AsRef<Path>,
         removed: &mut bool,
     ) -> Result<(), FileActionError> {
+        let path = path.as_ref();
         self.check(parent, path)?;
         let flags = if let Some(directory) = &self.directory {
             self.preflight(parent, path)?;
             for entry in &directory.entries {
                 self.check(parent, path)?;
-                entry.remove(&directory.file, &path.join(&entry.name), removed)?;
+                entry.remove(&directory.file, path.join(&entry.name), removed)?;
             }
             if !directory_names(&directory.file, path)?.is_empty() {
                 return Err(changed_entry(path));
@@ -294,7 +315,8 @@ struct DeleteDirectory {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 impl DeleteDirectory {
-    fn new(file: File, path: &Path, root: &Metadata) -> Result<Self, FileActionError> {
+    fn new(file: File, path: impl AsRef<Path>, root: &Metadata) -> Result<Self, FileActionError> {
+        let path = path.as_ref();
         let names = directory_names(&file, path)?;
         let mut entries = Vec::with_capacity(names.len());
         for name in names {
@@ -309,10 +331,11 @@ impl DeleteDirectory {
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn delete_at(
     parent: &File,
-    path: &Path,
+    path: impl AsRef<Path>,
     expected: &Metadata,
     root: &Metadata,
 ) -> Result<(), FileActionError> {
+    let path = path.as_ref();
     let name =
         path.file_name().ok_or_else(|| FileActionError::refused(text::invalid_old_name()))?;
     let stat = stat_at(parent, name, path)?;

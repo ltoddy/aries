@@ -2,7 +2,8 @@ use std::path::Path;
 
 use gpui_kit::assets::IconName;
 
-pub fn file_icon(path: &Path) -> IconName {
+pub fn file_icon(path: impl AsRef<Path>) -> IconName {
+    let path = path.as_ref();
     let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
     match name {
         _ if name == ".env" || name.starts_with(".env.") => return IconName::FileKey,

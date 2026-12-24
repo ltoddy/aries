@@ -40,8 +40,8 @@ pub struct DiffTarget {
 }
 
 impl DiffTarget {
-    fn new(path: PathBuf, group: ChangeGroup) -> Self {
-        Self { path, group }
+    fn new(path: impl Into<PathBuf>, group: ChangeGroup) -> Self {
+        Self { path: path.into(), group }
     }
 
     pub fn path(&self) -> &Path {
@@ -120,12 +120,12 @@ mod render;
 impl GitDiffView {
     pub fn new(
         owner: WeakEntity<SessionView>,
-        directory: impl AsRef<Path>,
-        backups_dir: impl AsRef<Path>,
+        directory: impl Into<PathBuf>,
+        backups_dir: impl Into<PathBuf>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let directory = directory.as_ref().to_path_buf();
-        let backups_dir = backups_dir.as_ref().to_path_buf();
+        let directory = directory.into();
+        let backups_dir = backups_dir.into();
         let state = cx.new(|cx| DiffState::new(Vec::new(), cx).with_context_lines(None));
         let subscription = cx.observe(&state, |this, _, cx| {
             this.selection_changed(cx);
@@ -222,28 +222,29 @@ impl GitDiffView {
 
     pub fn open(
         &mut self,
-        path: impl Into<PathBuf>,
+        path: impl AsRef<Path>,
         group: ChangeGroup,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let path = path.as_ref();
         if !self.is_open() {
             self.previous_focus = window.focused(cx);
         }
-        self.open_target(path.into(), group, window, cx);
+        let target = (!self.is_selected(path, group)).then(|| DiffTarget::new(path, group));
+        self.open_target(target, window, cx);
         self.focus(window, cx);
     }
 
     fn open_target(
         &mut self,
-        path: PathBuf,
-        group: ChangeGroup,
+        target: Option<DiffTarget>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.window = Some(window.to_async(cx));
-        if !self.is_selected(&path, group) {
-            self.target = Some(DiffTarget::new(path, group));
+        if let Some(target) = target {
+            self.target = Some(target);
             self.reset(cx);
             self.load_backups(window, cx);
             cx.emit(DiffTargetChanged::new());
@@ -321,7 +322,7 @@ impl GitDiffView {
                         return Ok::<_, DiffLoadError>(None);
                     }
                     let files = DiffFile::parse(&display_patch)
-                        .map_err(|error| DiffLoadError::display_patch(&target.path, error))?;
+                        .map_err(|error| DiffLoadError::display_patch(target.path, error))?;
                     let model = if patch.is_empty() {
                         Ok(None)
                     } else {
@@ -427,8 +428,7 @@ impl GitDiffView {
             .into_iter()
             .flat_map(|group| {
                 files.iter().filter_map(move |file| {
-                    file.change(group)
-                        .map(|change| DiffTarget::new(change.path().to_owned(), group))
+                    file.change(group).map(|change| DiffTarget::new(change.path(), group))
                 })
             })
             .collect::<Vec<_>>();
@@ -466,7 +466,8 @@ impl GitDiffView {
             .or_else(|| self.group_targets(ChangeGroup::Unstaged).last())
             .cloned();
         if let Some(target) = next {
-            self.open_target(target.path, target.group, window, cx);
+            let target = (!self.is_selected(target.path(), target.group())).then_some(target);
+            self.open_target(target, window, cx);
         }
     }
 

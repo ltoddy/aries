@@ -7,6 +7,7 @@ impl SessionView {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        let anchor = anchor.as_ref();
         crate::workspace::session::deletion::render_session_delete_popup(self, anchor, p, cx)
     }
     pub fn render_session_config(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement {

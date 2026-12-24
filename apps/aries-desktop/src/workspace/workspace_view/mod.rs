@@ -340,7 +340,7 @@ impl WorkspaceView {
             cx,
         );
         let sidebar_subscription = Self::observe_tab(&sidebar, window, cx);
-        let file_tree = cx.new(|cx| FileTree::new(cwd.clone(), window, cx));
+        let file_tree = cx.new(|cx| FileTree::new(&cwd, window, cx));
         let file_subscription =
             cx.subscribe_in(&file_tree, window, |this, _, event: &OpenFile, window, cx| {
                 this.open_file(event.clone(), window, cx);
@@ -353,7 +353,7 @@ impl WorkspaceView {
                 });
             });
         let usage = cx.new(|cx| UsageView::new(window, cx));
-        let extensions = cx.new(|cx| ExtensionsView::new(root_dir.to_path_buf(), cx));
+        let extensions = cx.new(|cx| ExtensionsView::new(root_dir, cx));
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         let tab_dragging = Rc::new(Cell::new(false));

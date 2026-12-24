@@ -165,8 +165,8 @@ impl GitDiffView {
             return;
         };
         let request = DiffRequest::new(
-            self.directory.clone(),
-            target.path.clone(),
+            &self.directory,
+            &target.path,
             target.group,
             self.patch.clone(),
             patch_scope,

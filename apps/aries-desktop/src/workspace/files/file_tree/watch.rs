@@ -13,9 +13,11 @@ impl FileTree {
         self.watch_task = Some(cx.spawn(async move |this, cx| {
             let (sender, receiver) = async_channel::bounded(1);
             let executor = cx.background_executor().clone();
-            let directory = root.clone();
-            let watcher = cx
-                .background_spawn(async move { GitWatch::start(&directory, sender, executor) })
+            let (root, watcher) = cx
+                .background_spawn(async move {
+                    let watcher = GitWatch::start(&root, sender, executor);
+                    (root, watcher)
+                })
                 .await;
             let watcher = match watcher {
                 Ok(watcher) => watcher,

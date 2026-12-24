@@ -9,24 +9,32 @@ impl FileTree {
         let Some(entry) = self.paths.get(id).filter(|entry| entry.directory) else {
             return;
         };
-        let path = entry.path.clone();
+        let path = if matches!(event, TreeEvent::Expanded(_)) {
+            Some(entry.path.clone())
+        } else {
+            self.expanded.remove(&entry.path);
+            None
+        };
         self.remember_selection(cx);
         self.cancel_reveal();
-        self.set_expanded(path, matches!(event, TreeEvent::Expanded(_)), cx);
+        if let Some(path) = path {
+            self.set_expanded(path, true, cx);
+        }
         self.rebuild(cx);
     }
 
-    pub fn set_expanded(&mut self, path: PathBuf, expanded: bool, cx: &mut Context<Self>) {
+    pub fn set_expanded(&mut self, path: impl AsRef<Path>, expanded: bool, cx: &mut Context<Self>) {
+        let path = path.as_ref();
         if expanded {
-            self.expanded.insert(path.clone());
-            if let Some(contents) = self.directories.get_mut(&path)
+            if let Some(contents) = self.directories.get_mut(path)
                 && matches!(contents.status, DirectoryStatus::Failed(_))
             {
                 contents.status = DirectoryStatus::unloaded();
             }
+            self.expanded.insert(path.to_owned());
             self.request_expanded(cx);
         } else {
-            self.expanded.remove(&path);
+            self.expanded.remove(path);
         }
     }
 
@@ -53,21 +61,22 @@ impl FileTree {
             self.set_expanded(entry.path, expanded, cx);
             self.rebuild(cx);
         } else {
-            cx.emit(OpenFile::new(self.directory.clone(), entry.path));
+            cx.emit(OpenFile::new(&self.directory, entry.path));
         }
     }
 
     pub fn clicked_entry(
         &mut self,
-        id: &SharedString,
+        id: impl AsRef<str>,
         generation: u64,
         reveal_id: u64,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let id = id.as_ref();
         if generation != self.generation
             || reveal_id != self.reveal_id
-            || self.state.read(cx).selected_item().is_none_or(|item| &item.id != id)
+            || self.state.read(cx).selected_item().is_none_or(|item| item.id.as_str() != id)
         {
             return;
         }
@@ -80,7 +89,7 @@ impl FileTree {
         if let Some(entry) = self.paths.get(id) {
             self.selected = Some(entry.path.clone());
             if !entry.directory {
-                cx.emit(OpenFile::new(self.directory.clone(), entry.path.clone()));
+                cx.emit(OpenFile::new(&self.directory, &entry.path));
             }
         }
         cx.notify();
@@ -123,12 +132,12 @@ impl FileTree {
         resolved_root: Option<&Path>,
         cx: &mut Context<Self>,
     ) {
-        let map = |path: &Path| map_root_path(path, &self.root, resolved_root);
+        let map = |path| map_root_path(Cow::Owned(path), &self.root, resolved_root).into_owned();
         let event = match event {
-            FileActionEvent::Created(path) => FileActionEvent::created(map(&path)),
-            FileActionEvent::Renamed { from, to } => FileActionEvent::renamed(map(&from), map(&to)),
-            FileActionEvent::Deleted(path) => FileActionEvent::deleted(map(&path)),
-            FileActionEvent::Refresh(path) => FileActionEvent::refresh(map(&path)),
+            FileActionEvent::Created(path) => FileActionEvent::created(map(path)),
+            FileActionEvent::Renamed { from, to } => FileActionEvent::renamed(map(from), map(to)),
+            FileActionEvent::Deleted(path) => FileActionEvent::deleted(map(path)),
+            FileActionEvent::Refresh(path) => FileActionEvent::refresh(map(path)),
         };
         self.remember_selection(cx);
         self.leave_search(cx);
@@ -221,7 +230,7 @@ impl FileTree {
             TreeCommand::Open(entry) => {
                 self.leave_search(cx);
                 self.focus(window, cx);
-                cx.emit(OpenFile::new(self.directory.clone(), entry.path.clone()));
+                cx.emit(OpenFile::new(&self.directory, &entry.path));
                 self.reveal(&entry.path, cx);
             },
             TreeCommand::Expand(path) => {

@@ -121,7 +121,7 @@ fn render_file_entry_row(
             let id = id.clone();
             window.defer(cx, move |window, cx| {
                 let _ = view.update(cx, |this, cx| {
-                    this.clicked_entry(&id, generation, reveal_id, window, cx);
+                    this.clicked_entry(id.as_str(), generation, reveal_id, window, cx);
                 });
             });
         })
@@ -162,7 +162,7 @@ impl FileTree {
             menu,
             if entry.directory { text::expand_one_level() } else { text::open_file() },
             if entry.directory {
-                TreeCommand::expand(entry.path.clone())
+                TreeCommand::expand(&entry.path)
             } else {
                 TreeCommand::open(entry.clone())
             },
@@ -240,26 +240,24 @@ impl FileTree {
     pub fn menu_item(
         &self,
         menu: PopupMenu,
-        label: &str,
+        label: impl Into<SharedString>,
         command: TreeCommand,
         disabled: bool,
         owner: WeakEntity<Self>,
     ) -> PopupMenu {
         let root = self.root.clone();
-        menu.item(PopupMenuItem::new(label.to_owned()).disabled(disabled).on_click(
-            move |_, window, cx| {
-                let owner = owner.clone();
-                let root = root.clone();
-                let command = command.clone();
-                window.defer(cx, move |window, cx| {
-                    let _ = owner.update(cx, |this, cx| {
-                        if this.root == root {
-                            this.execute_command(command, window, cx);
-                        }
-                    });
+        menu.item(PopupMenuItem::new(label).disabled(disabled).on_click(move |_, window, cx| {
+            let owner = owner.clone();
+            let root = root.clone();
+            let command = command.clone();
+            window.defer(cx, move |window, cx| {
+                let _ = owner.update(cx, |this, cx| {
+                    if this.root == root {
+                        this.execute_command(command, window, cx);
+                    }
                 });
-            },
-        ))
+            });
+        }))
     }
 
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -308,16 +306,18 @@ impl FileTree {
     }
 }
 
-pub fn status_item(path: &Path, label: String) -> TreeItem {
+pub fn status_item(path: impl AsRef<Path>, label: String) -> TreeItem {
+    let path = path.as_ref();
     TreeItem::new(format!("status:{}", path_id(path)), label).disabled(true)
 }
 
 pub fn build_items(
-    path: &Path,
+    path: impl AsRef<Path>,
     directories: &HashMap<PathBuf, DirectoryContents>,
     expanded: &HashSet<PathBuf>,
     paths: &mut HashMap<SharedString, DiskEntry>,
 ) -> Vec<TreeItem> {
+    let path = path.as_ref();
     let Some(contents) = directories.get(path) else {
         return vec![status_item(path, text::expand_to_load().into())];
     };
@@ -492,9 +492,9 @@ impl Render for FileTree {
                                 if this.root != root || this.generation != generation {
                                     return menu;
                                 }
-                                let entry = this.selected_entry(cx).unwrap_or_else(|| {
-                                    DiskEntry::new(this.root.clone(), true, false)
-                                });
+                                let entry = this
+                                    .selected_entry(cx)
+                                    .unwrap_or_else(|| DiskEntry::new(&this.root, true, false));
                                 this.menu(menu, entry, true, header_view.clone(), cx)
                             }),
                     ),

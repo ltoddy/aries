@@ -59,7 +59,8 @@ impl ProfileSettings {
         }
     }
 
-    fn can_save(&self, nickname: &str, cx: &App) -> bool {
+    fn can_save(&self, nickname: impl AsRef<str>, cx: &App) -> bool {
+        let nickname = nickname.as_ref();
         !self.saving
             && !nickname.is_empty()
             && cx

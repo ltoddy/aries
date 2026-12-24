@@ -51,16 +51,16 @@ impl LoadPreferencesError {
         matches!(self, Self::Read { source, .. } if source.kind() == io::ErrorKind::NotFound)
     }
 
-    pub fn read(path: &Path, source: io::Error) -> Self {
-        Self::Read { path: path.to_owned(), source }
+    pub fn read(path: impl Into<PathBuf>, source: io::Error) -> Self {
+        Self::Read { path: path.into(), source }
     }
 
-    pub fn parse(path: &Path, source: serde_json::Error) -> Self {
-        Self::Parse { path: path.to_owned(), source }
+    pub fn parse(path: impl Into<PathBuf>, source: serde_json::Error) -> Self {
+        Self::Parse { path: path.into(), source }
     }
 
-    pub fn validation(path: &Path, source: ValidatePreferencesError) -> Self {
-        Self::Validation { path: path.to_owned(), source }
+    pub fn validation(path: impl Into<PathBuf>, source: ValidatePreferencesError) -> Self {
+        Self::Validation { path: path.into(), source }
     }
 }
 
@@ -77,20 +77,24 @@ pub enum SavePreferencesError {
 }
 
 impl SavePreferencesError {
-    pub fn serialize(path: &Path, source: serde_json::Error) -> Self {
-        Self::Serialize { path: path.to_owned(), source }
+    pub fn serialize(path: impl Into<PathBuf>, source: serde_json::Error) -> Self {
+        Self::Serialize { path: path.into(), source }
     }
 
-    pub fn create_directory(path: &Path, source: io::Error) -> Self {
-        Self::CreateDirectory { path: path.to_owned(), source }
+    pub fn create_directory(path: impl Into<PathBuf>, source: io::Error) -> Self {
+        Self::CreateDirectory { path: path.into(), source }
     }
 
-    pub fn write(path: &Path, source: io::Error) -> Self {
-        Self::Write { path: path.to_owned(), source }
+    pub fn write(path: impl Into<PathBuf>, source: io::Error) -> Self {
+        Self::Write { path: path.into(), source }
     }
 
-    pub fn rename(temporary: &Path, path: &Path, source: io::Error) -> Self {
-        Self::Rename { temporary: temporary.to_owned(), path: path.to_owned(), source }
+    pub fn rename(
+        temporary: impl Into<PathBuf>,
+        path: impl Into<PathBuf>,
+        source: io::Error,
+    ) -> Self {
+        Self::Rename { temporary: temporary.into(), path: path.into(), source }
     }
 }
 
@@ -308,15 +312,13 @@ impl Preferences {
                 .map_err(|source| SavePreferencesError::create_directory(parent, source))?;
         }
         let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
-        let result = fs::write(&temporary, text)
-            .map_err(|source| SavePreferencesError::write(&temporary, source))
-            .and_then(|_| {
-                fs::rename(&temporary, path)
-                    .map_err(|source| SavePreferencesError::rename(&temporary, path, source))
-            });
-        if result.is_err() {
+        if let Err(source) = fs::write(&temporary, text) {
             let _ = fs::remove_file(&temporary);
+            return Err(SavePreferencesError::write(temporary, source));
         }
-        result
+        fs::rename(&temporary, path).map_err(|source| {
+            let _ = fs::remove_file(&temporary);
+            SavePreferencesError::rename(temporary, path, source)
+        })
     }
 }

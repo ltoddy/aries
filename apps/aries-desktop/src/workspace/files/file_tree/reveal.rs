@@ -1,15 +1,20 @@
 use crate::workspace::files::file_tree::*;
 
 impl FileTree {
-    pub fn reveal(&mut self, path: &Path, cx: &mut Context<Self>) {
+    pub fn reveal(&mut self, path: impl AsRef<Path>, cx: &mut Context<Self>) {
+        let path = path.as_ref();
         if self.search.active {
             self.leave_search(cx);
         }
         self.remember_selection(cx);
         self.cancel_reveal();
         self.reveal_error = None;
-        let path = if path.is_absolute() { path.to_owned() } else { self.root.join(path) };
-        match absolute_path(&path) {
+        let absolute = if path.is_absolute() {
+            absolute_path(path)
+        } else {
+            absolute_path(self.root.join(path))
+        };
+        match absolute {
             Ok(path) => {
                 self.pending_reveal = Some(RevealRequest::new(path));
                 self.resolve_reveal(cx);
@@ -109,7 +114,7 @@ impl FileTree {
         };
         let Ok(relative) = target.strip_prefix(&self.root) else {
             self.pending_reveal = None;
-            self.reveal_error = Some(FileTreeError::outside_root(&target));
+            self.reveal_error = Some(FileTreeError::outside_root(target));
             return;
         };
         let mut parent = self.root.clone();
@@ -127,16 +132,16 @@ impl FileTree {
             let Some(entry) = contents.entries.iter().find(|entry| entry.path == path) else {
                 self.reveal_error =
                     Some(if matches!(contents.status, DirectoryStatus::Failed(_)) {
-                        FileTreeError::reveal_blocked(&parent)
+                        FileTreeError::reveal_blocked(parent)
                     } else {
-                        FileTreeError::missing(&target)
+                        FileTreeError::missing(target)
                     });
                 self.pending_reveal = None;
                 return;
             };
             if components.peek().is_none() {
-                self.selected = Some(path.clone());
                 let expanded = entry.directory && self.expanded.contains(&path);
+                self.selected = Some(path);
                 self.pending_reveal = None;
                 if expanded {
                     self.request_expanded(cx);
@@ -152,7 +157,7 @@ impl FileTree {
                 return;
             }
             if !entry.directory {
-                self.reveal_error = Some(FileTreeError::missing(&target));
+                self.reveal_error = Some(FileTreeError::missing(target));
                 self.pending_reveal = None;
                 return;
             }
@@ -161,15 +166,24 @@ impl FileTree {
         }
     }
 
-    pub fn normalize_path(&self, path: &Path) -> PathBuf {
-        let path = if path.is_absolute() { path.to_owned() } else { self.root.join(path) };
-        map_root_path(&path, &self.root, self.resolved_root.as_deref())
+    pub fn normalize_path(&self, path: impl Into<PathBuf>) -> PathBuf {
+        let path = path.into();
+        if let Cow::Owned(normalized) = self.normalized_path(&path) {
+            return normalized;
+        }
+        path
     }
 
-    pub fn track_current_file(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) {
-        let path = path.map(|path| self.normalize_path(&path));
-        if self.current_file != path {
-            self.current_file = path;
+    fn normalized_path<'a>(&self, path: &'a Path) -> Cow<'a, Path> {
+        let path =
+            if path.is_absolute() { Cow::Borrowed(path) } else { Cow::Owned(self.root.join(path)) };
+        map_root_path(path, &self.root, self.resolved_root.as_deref())
+    }
+
+    pub fn track_current_file(&mut self, path: Option<&Path>, cx: &mut Context<Self>) {
+        let path = path.map(|path| self.normalized_path(path));
+        if self.current_file.as_deref() != path.as_deref() {
+            self.current_file = path.map(Cow::into_owned);
             cx.notify();
         }
     }

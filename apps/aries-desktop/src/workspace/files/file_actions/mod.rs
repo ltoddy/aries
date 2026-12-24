@@ -113,8 +113,8 @@ enum FileActionError {
 }
 
 impl FileActionError {
-    fn io(path: &Path, source: io::Error) -> Self {
-        Self::Io { path: path.to_owned(), source }
+    fn io(path: impl Into<PathBuf>, source: io::Error) -> Self {
+        Self::Io { path: path.into(), source }
     }
 
     fn invalid_name(reason: &'static str) -> Self {
@@ -131,8 +131,8 @@ impl FileActionError {
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    fn partial_delete(path: &Path, source: io::Error) -> Self {
-        Self::PartialDelete { path: path.to_owned(), source }
+    fn partial_delete(path: impl Into<PathBuf>, source: io::Error) -> Self {
+        Self::PartialDelete { path: path.into(), source }
     }
 }
 
@@ -236,7 +236,7 @@ impl FileActions {
                                 this.confirm(revision, window, cx);
                             }
                         } else if !this.is_busy() {
-                            this.error = validate_basename(&input.read(cx).value())
+                            this.error = validate_basename(input.read(cx).value().as_str())
                                 .err()
                                 .map(|error| error.to_string());
                             window.refresh();
@@ -324,7 +324,7 @@ impl FileActions {
         let dialog_id = form.dialog_id;
         let name = form.input.as_ref().map(|input| input.read(cx).value().to_string());
         if let Some(name) = &name
-            && let Err(error) = validate_basename(name)
+            && let Err(error) = validate_basename(name.as_str())
         {
             self.error = Some(error.to_string());
             window.refresh();
@@ -388,11 +388,13 @@ impl FileActions {
     }
 }
 
-fn display_name(path: &Path) -> String {
+fn display_name(path: impl AsRef<Path>) -> String {
+    let path = path.as_ref();
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
 }
 
-fn validate_basename(name: &str) -> Result<(), FileActionError> {
+fn validate_basename(name: impl AsRef<str>) -> Result<(), FileActionError> {
+    let name = name.as_ref();
     if name.trim().is_empty() || matches!(name, "." | "..") {
         return Err(FileActionError::invalid_name(text::name_required()));
     }

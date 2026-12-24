@@ -1,10 +1,10 @@
 use std::backtrace::Backtrace;
 use std::io::Write;
 use std::panic::PanicHookInfo;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-pub fn install(log_file: impl AsRef<Path>) {
-    let log_file = log_file.as_ref().to_path_buf();
+pub fn install(log_file: impl Into<PathBuf>) {
+    let log_file = log_file.into();
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         if record(info, &log_file).is_some() {
@@ -14,7 +14,8 @@ pub fn install(log_file: impl AsRef<Path>) {
     }));
 }
 
-fn record(info: &PanicHookInfo<'_>, path: &Path) -> Option<()> {
+fn record(info: &PanicHookInfo<'_>, path: impl AsRef<Path>) -> Option<()> {
+    let path = path.as_ref();
     std::fs::create_dir_all(path.parent()?).ok()?;
     let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path).ok()?;
     let location = match info.location() {

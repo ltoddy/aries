@@ -13,7 +13,8 @@ pub fn copy_button(
     Clipboard::new(id).value(value).accessibility_label(label.clone()).tooltip(label)
 }
 
-pub fn copy_id(namespace: impl std::fmt::Display, value: &str) -> SharedString {
+pub fn copy_id(namespace: impl std::fmt::Display, value: impl AsRef<str>) -> SharedString {
+    let value = value.as_ref();
     let mut hasher = DefaultHasher::new();
     value.hash(&mut hasher);
     SharedString::from(format!("{namespace}:copy:{}", hasher.finish()))

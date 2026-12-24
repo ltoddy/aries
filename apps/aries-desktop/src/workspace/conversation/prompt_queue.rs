@@ -6,7 +6,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, ClickEvent, FontWeight, Window, div, rems};
+use gpui_kit::{AnyElement, App, ClickEvent, FontWeight, SharedString, Window, div, rems};
 
 use crate::i18n::conversation as text;
 use crate::workspace::conversation::draft::{Draft, PromptAttachment};
@@ -186,13 +186,13 @@ impl Default for PromptQueue {
 struct QueuedPrompt {
     id: u64,
     text: String,
-    preview: String,
+    preview: SharedString,
     attachments: Vec<PromptAttachment>,
 }
 
 impl QueuedPrompt {
     fn new(text: String, attachments: Vec<PromptAttachment>) -> Self {
-        let preview = single_line(&text);
+        let preview = single_line(&text).into();
         Self { id: NEXT_PROMPT_ID.fetch_add(1, Ordering::Relaxed), text, preview, attachments }
     }
 
@@ -204,7 +204,7 @@ impl QueuedPrompt {
     ) -> AnyElement {
         let id = self.id;
         let preview = if self.preview.is_empty() {
-            text::attachment_count(self.attachments.len())
+            text::attachment_count(self.attachments.len()).into()
         } else {
             self.preview.clone()
         };

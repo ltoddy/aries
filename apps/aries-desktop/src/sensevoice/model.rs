@@ -30,8 +30,8 @@ pub enum ModelError {
 }
 
 impl ModelError {
-    fn io(path: &Path, source: io::Error) -> Self {
-        Self::Io { path: path.to_owned(), source }
+    fn io(path: impl Into<PathBuf>, source: io::Error) -> Self {
+        Self::Io { path: path.into(), source }
     }
 
     fn hub(source: HFError) -> Self {
@@ -44,7 +44,8 @@ pub async fn installed(root_dir: impl AsRef<Path>) -> Result<Option<PathBuf>, Mo
     verified(model_dir(root_dir).join(FILE_NAME)).await
 }
 
-fn model_dir(root_dir: &Path) -> PathBuf {
+fn model_dir(root_dir: impl AsRef<Path>) -> PathBuf {
+    let root_dir = root_dir.as_ref();
     root_dir.join("sensevoice")
 }
 
@@ -68,21 +69,19 @@ async fn cached(repo: &HFRepository<RepoTypeModel>) -> Result<Option<PathBuf>, M
     }
 }
 
-async fn verified(path: PathBuf) -> Result<Option<PathBuf>, ModelError> {
-    tokio::task::spawn_blocking(move || Ok(valid(&path)?.then_some(path)))
-        .await
-        .map_err(ModelError::Worker)?
-}
-
-fn valid(path: &Path) -> Result<bool, ModelError> {
-    match check_local(path) {
-        Ok(valid) => Ok(valid),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+async fn verified(path: impl Into<PathBuf>) -> Result<Option<PathBuf>, ModelError> {
+    let path = path.into();
+    tokio::task::spawn_blocking(move || match check_local(&path) {
+        Ok(valid) => Ok(valid.then_some(path)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(ModelError::io(path, error)),
-    }
+    })
+    .await
+    .map_err(ModelError::Worker)?
 }
 
-fn check_local(path: &Path) -> io::Result<bool> {
+fn check_local(path: impl AsRef<Path>) -> io::Result<bool> {
+    let path = path.as_ref();
     let metadata = fs::metadata(path)?;
     if !metadata.is_file() || metadata.len() != MODEL_BYTES {
         return Ok(false);
@@ -149,11 +148,15 @@ pub async fn download(
         return Ok(path);
     }
     let dir = model_dir(root_dir);
-    tokio::fs::create_dir_all(&dir).await.map_err(|e| ModelError::io(&dir, e))?;
+    if let Err(error) = tokio::fs::create_dir_all(&dir).await {
+        return Err(ModelError::io(dir, error));
+    }
     let repo = repository()?;
     let path = if let Some(source) = cached(&repo).await? {
         let path = dir.join(FILE_NAME);
-        tokio::fs::copy(source, &path).await.map_err(|e| ModelError::io(&path, e))?;
+        if let Err(error) = tokio::fs::copy(source, &path).await {
+            return Err(ModelError::io(path, error));
+        }
         path
     } else {
         repo.download_file()

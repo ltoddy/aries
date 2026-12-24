@@ -17,7 +17,8 @@ impl SourceText {
         start as usize == self.rows + usize::from(count != 0)
     }
 
-    fn append(&mut self, number: u32, content: &str) -> Option<()> {
+    fn append(&mut self, number: u32, content: impl AsRef<str>) -> Option<()> {
+        let content = content.as_ref();
         if number as usize != self.rows + 1 || (self.rows > 0 && !self.text.ends_with('\n')) {
             return None;
         }
@@ -226,7 +227,9 @@ fn side_index(side: DiffSide) -> usize {
     }
 }
 
-fn inline_ranges(old: &str, new: &str) -> Option<[Range<usize>; 2]> {
+fn inline_ranges(old: impl AsRef<str>, new: impl AsRef<str>) -> Option<[Range<usize>; 2]> {
+    let old = old.as_ref();
+    let new = new.as_ref();
     fn without_ending(line: &str) -> &str {
         line.strip_suffix("\r\n").or_else(|| line.strip_suffix('\n')).unwrap_or(line)
     }

@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use thiserror::Error;
 
@@ -352,27 +352,27 @@ impl GitOperationError {
     pub fn starting_git_apply(source: std::io::Error) -> Self {
         Self::StartingGitApply { source }
     }
-    pub fn backup_retained(directory: &Path, source: GitOperationError) -> Self {
-        Self::BackupRetained { directory: directory.to_owned(), source: Box::new(source) }
+    pub fn backup_retained(directory: impl Into<PathBuf>, source: GitOperationError) -> Self {
+        Self::BackupRetained { directory: directory.into(), source: Box::new(source) }
     }
-    pub fn discard_verification(directory: &Path, source: GitOperationError) -> Self {
-        Self::DiscardVerification { directory: directory.to_owned(), source: Box::new(source) }
+    pub fn discard_verification(directory: impl Into<PathBuf>, source: GitOperationError) -> Self {
+        Self::DiscardVerification { directory: directory.into(), source: Box::new(source) }
     }
-    pub fn backup_entry(directory: &Path, source: GitOperationError) -> Self {
-        Self::BackupEntry { directory: directory.to_owned(), source: Box::new(source) }
+    pub fn backup_entry(directory: impl Into<PathBuf>, source: GitOperationError) -> Self {
+        Self::BackupEntry { directory: directory.into(), source: Box::new(source) }
     }
     pub fn restore_cleanup(
-        temporary: &Path,
+        temporary: impl Into<PathBuf>,
         source: GitOperationError,
         cleanup: std::io::Error,
     ) -> Self {
-        Self::RestoreCleanup { temporary: temporary.to_owned(), source: Box::new(source), cleanup }
+        Self::RestoreCleanup { temporary: temporary.into(), source: Box::new(source), cleanup }
     }
     pub fn applying_partial_index_patch(source: GitOperationError) -> Self {
         Self::ApplyingPartialIndexPatch { source: Box::new(source) }
     }
-    pub fn read_backup(directory: &Path, source: serde_json::Error) -> Self {
-        Self::ReadBackup { directory: directory.to_owned(), source }
+    pub fn read_backup(directory: impl Into<PathBuf>, source: serde_json::Error) -> Self {
+        Self::ReadBackup { directory: directory.into(), source }
     }
     pub fn wait_apply(check: bool, source: std::io::Error) -> Self {
         Self::WaitApply { check, source }

@@ -8,7 +8,8 @@ use crate::workspace::git::diff_operations::error::{GitOperationError, Result};
 use crate::workspace::git::diff_patch::PatchError;
 use crate::workspace::git::error::{GitIoError, RepositoryError};
 
-pub fn validate_patch_for_write(raw: &str) -> Result<()> {
+pub fn validate_patch_for_write(raw: impl AsRef<str>) -> Result<()> {
+    let raw = raw.as_ref();
     let diff = git2::Diff::from_buffer(raw.as_bytes())
         .map_err(|source| PatchError::git(text::validate_patch(), source))?;
     if diff.deltas().len() != 1 {
@@ -38,7 +39,8 @@ pub fn validate_patch_for_write(raw: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn validate_relative_path(path: &Path) -> Result<()> {
+pub fn validate_relative_path(path: impl AsRef<Path>) -> Result<()> {
+    let path = path.as_ref();
     if path.as_os_str().is_empty() || path.as_os_str().as_encoded_bytes().ends_with(b"/") {
         return Err(GitOperationError::invalid_relative_path());
     }
@@ -58,21 +60,35 @@ pub fn repository_root(repository: &Repository) -> Result<PathBuf> {
         .map_err(GitOperationError::resolving_repository_workdir)
 }
 
-pub fn validate_target(repository: &Repository, root: &Path, path: &Path) -> Result<()> {
+pub fn validate_target(
+    repository: &Repository,
+    root: impl AsRef<Path>,
+    path: impl AsRef<Path>,
+) -> Result<()> {
+    let root = root.as_ref();
+    let path = path.as_ref();
     validate_target_for_index(repository, root, path, false)
 }
 
 pub fn validate_target_for_index(
     repository: &Repository,
-    root: &Path,
-    path: &Path,
+    root: impl AsRef<Path>,
+    path: impl AsRef<Path>,
     allow_rename: bool,
 ) -> Result<()> {
+    let root = root.as_ref();
+    let path = path.as_ref();
     validate_target_path(repository, root, path)?;
     validate_target_status(repository, root, path, allow_rename)
 }
 
-fn validate_target_path(repository: &Repository, root: &Path, path: &Path) -> Result<()> {
+fn validate_target_path(
+    repository: &Repository,
+    root: impl AsRef<Path>,
+    path: impl AsRef<Path>,
+) -> Result<()> {
+    let root = root.as_ref();
+    let path = path.as_ref();
     validate_relative_path(path)?;
     let gitdir = fs::canonicalize(repository.path())
         .map_err(|source| GitIoError::new(text::resolve_metadata(), repository.path(), source))?;
@@ -128,10 +144,12 @@ fn validate_target_path(repository: &Repository, root: &Path, path: &Path) -> Re
 
 fn validate_target_status(
     repository: &Repository,
-    root: &Path,
-    path: &Path,
+    root: impl AsRef<Path>,
+    path: impl AsRef<Path>,
     allow_rename: bool,
 ) -> Result<()> {
+    let root = root.as_ref();
+    let path = path.as_ref();
     let mut options = StatusOptions::new();
     options
         .update_index(false)

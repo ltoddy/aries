@@ -92,7 +92,8 @@ impl Sidebar {
         self.created_session.take()
     }
     pub fn is_sessions_expanded(&self, cwd: impl AsRef<Path>) -> bool {
-        self.expanded_sessions.contains(cwd.as_ref())
+        let cwd = cwd.as_ref();
+        self.expanded_sessions.contains(cwd)
     }
     pub fn toggle_sessions(&mut self, cwd: impl AsRef<Path>) {
         let cwd = cwd.as_ref();
@@ -167,7 +168,7 @@ impl Sidebar {
     pub fn sync_sidebar_rows(
         &mut self,
         current: Option<&SessionId>,
-        cwd: impl AsRef<Path>,
+        cwd: impl Into<PathBuf>,
         title: Option<&str>,
         _cx: &mut Context<SessionView>,
     ) {
@@ -178,7 +179,7 @@ impl Sidebar {
     pub fn receive_sidebar_rows(
         &mut self,
         current: Option<&SessionId>,
-        cwd: impl AsRef<Path>,
+        cwd: impl Into<PathBuf>,
         title: Option<&str>,
         _cx: &mut Context<SessionView>,
     ) {
@@ -191,7 +192,7 @@ impl Sidebar {
     fn sidebar_sessions(
         &self,
         current: Option<&SessionId>,
-        cwd: impl AsRef<Path>,
+        cwd: impl Into<PathBuf>,
         title: Option<&str>,
     ) -> Vec<SessionInfo> {
         let mut sessions: Vec<_> =
@@ -201,11 +202,7 @@ impl Sidebar {
             && !self.list.is_archived(id)
             && !sessions.iter().any(|session| &session.session_id == id)
         {
-            sessions.insert(
-                0,
-                SessionInfo::new(id.clone(), cwd.as_ref().to_owned())
-                    .title(title.map(str::to_owned)),
-            );
+            sessions.insert(0, SessionInfo::new(id.clone(), cwd).title(title.map(str::to_owned)));
         }
         sessions
     }
@@ -214,7 +211,7 @@ impl Sidebar {
         &mut self,
         ids: &HashSet<SessionId>,
         current: Option<&SessionId>,
-        cwd: impl AsRef<Path>,
+        cwd: impl Into<PathBuf>,
         title: Option<&str>,
         cx: &mut Context<SessionView>,
     ) {
@@ -228,17 +225,22 @@ impl Sidebar {
         window: &mut Window,
         cx: &mut Context<SessionView>,
     ) {
+        let directory = directory.as_ref();
         let cwd = current
             .and_then(|id| self.list.session(id))
-            .map(|session| session.cwd.clone())
-            .unwrap_or_else(|| directory.as_ref().to_owned());
-        self.list.expand_project(&cwd);
+            .map(|session| session.cwd.as_path())
+            .unwrap_or(directory);
         if let Some(id) = current
-            && self.motion.projects().get(cwd.as_path()).is_some_and(|sessions| {
+            && !self.expanded_sessions.contains(cwd)
+            && self.motion.projects().get(cwd).is_some_and(|sessions| {
                 sessions.iter().skip(SESSION_LIMIT).any(|row| &row.session().session_id == id)
             })
         {
-            self.expanded_sessions.insert(cwd);
+            self.expanded_sessions.insert(cwd.to_owned());
+        }
+        if !self.list.is_project_expanded(cwd) {
+            let cwd = cwd.to_owned();
+            self.list.expand_project(cwd);
         }
         let anchor = self.anchor.clone();
         window.on_next_frame(move |window, cx| {

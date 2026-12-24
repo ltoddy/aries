@@ -331,9 +331,15 @@ impl SessionView {
             cx.notify();
         }
     }
-    pub fn sync_session_title(&mut self, id: &SessionId, title: String, cx: &mut Context<Self>) {
-        self.sidebar.list_mut().set_title(id, title.clone());
-        self.sidebar.motion_mut().set_title(id, &title);
+    pub fn sync_session_title(
+        &mut self,
+        id: &SessionId,
+        title: impl AsRef<str>,
+        cx: &mut Context<Self>,
+    ) {
+        let title = title.as_ref();
+        self.sidebar.list_mut().set_title(id, title.to_owned());
+        self.sidebar.motion_mut().set_title(id, title);
         self.execution.set_session_title(id, title);
         self.sync_sidebar_rows(cx);
         cx.notify();
@@ -383,7 +389,7 @@ impl SessionView {
         let error = match event {
             Event::SessionTitleSet { result, .. } => match result {
                 Ok(title) => {
-                    self.sync_session_title(id, title.clone(), cx);
+                    self.sync_session_title(id, title, cx);
                     if let Some(host) = self.tab_host() {
                         let id = id.clone();
                         let title = title.clone();

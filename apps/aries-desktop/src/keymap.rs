@@ -214,12 +214,14 @@ fn shortcut(label: &'static str, keystrokes: &[&str]) -> (&'static str, String) 
     (label, keys)
 }
 
-fn format_keystroke(keystroke: &str) -> String {
+fn format_keystroke(keystroke: impl AsRef<str>) -> String {
+    let keystroke = keystroke.as_ref();
     let separator = if MACOS { " " } else { " + " };
     keystroke.split('-').map(format_key).collect::<Vec<_>>().join(separator)
 }
 
-fn format_key(key: &str) -> String {
+fn format_key(key: impl AsRef<str>) -> String {
+    let key = key.as_ref();
     let label = match key {
         "cmd" => "⌘",
         "ctrl" => "Ctrl",

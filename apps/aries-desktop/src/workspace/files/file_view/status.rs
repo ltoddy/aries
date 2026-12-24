@@ -23,7 +23,8 @@ impl EditorStatus {
     }
 }
 
-pub fn file_language(path: &Path) -> &'static str {
+pub fn file_language(path: impl AsRef<Path>) -> &'static str {
+    let path = path.as_ref();
     let extension =
         path.extension().and_then(|ext| ext.to_str()).unwrap_or_default().to_ascii_lowercase();
     let name = match extension.as_str() {

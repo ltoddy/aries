@@ -37,8 +37,8 @@ impl StartupError {
         Self::Runtime { source }
     }
 
-    pub fn access(path: PathBuf, source: std::io::Error) -> Self {
-        Self::Access { path, source }
+    pub fn access(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::Access { path: path.into(), source }
     }
 
     fn settings(source: SettingError) -> Self {
@@ -49,8 +49,8 @@ impl StartupError {
         Self::Executable { source }
     }
 
-    fn agent(path: PathBuf, source: std::io::Error) -> Self {
-        Self::Agent { path, source }
+    fn agent(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::Agent { path: path.into(), source }
     }
 }
 
@@ -75,7 +75,7 @@ pub fn run() -> Result<(), StartupError> {
     crate::panic::install(root_dir.join("logs").join("desktop-panic.log"));
     let preferences = Preferences::load_or_default(root_dir.join(Preferences::FILE_NAME));
     preferences.0.language().activate();
-    let directory = context.current_dir().to_path_buf();
+    let directory = context.current_dir();
     let cwd = directory.canonicalize().map_err(|source| StartupError::access(directory, source))?;
     let loader = SettingLoader::new(root_dir);
     let setting = runtime.block_on(load_shared_setting(&loader)).map_err(StartupError::settings)?;
@@ -174,7 +174,7 @@ impl Render for SettingsNotice {
 
 fn launch(
     cx: &mut App,
-    cwd: PathBuf,
+    cwd: impl Into<PathBuf>,
     context: GlobalContext,
     runtime: Handle,
     preferences: LoadedPreferences,
@@ -182,8 +182,8 @@ fn launch(
     agent: AcpAgentConfig,
 ) {
     #[cfg(target_os = "macos")]
-    crate::sensevoice::installation::Installation::init(context.root_dir(), &runtime, cx);
-    Ipc::init(&runtime, &context, cx);
+    crate::sensevoice::installation::Installation::init(context.root_dir(), runtime.clone(), cx);
+    Ipc::init(runtime.clone(), context.clone(), cx);
     crate::keymap::init(cx);
     #[cfg(target_os = "macos")]
     {
@@ -191,6 +191,7 @@ fn launch(
         install_menu(cx);
     }
     if let Some(setup) = setup {
+        let cwd: PathBuf = cwd.into();
         setup.open(cx, move |window, cx| {
             open_workspace(cx, cwd, context, runtime, preferences, agent, Some(window));
         });
@@ -201,13 +202,14 @@ fn launch(
 
 fn open_workspace(
     cx: &mut App,
-    cwd: PathBuf,
+    cwd: impl Into<PathBuf>,
     context: GlobalContext,
     runtime: Handle,
     preferences: LoadedPreferences,
     agent: AcpAgentConfig,
     setup_window: Option<AnyWindowHandle>,
 ) {
+    let cwd: PathBuf = cwd.into();
     let position_file = context.root_dir().join("pet-position.json");
     let window = gpui_kit::open_window(window_options(cx), cx, |window, cx| {
         cx.new(|cx| WorkspaceView::new(cwd, context, runtime, agent, preferences, window, cx))
@@ -233,7 +235,7 @@ fn open_workspace(
 fn workspace_opened(
     handle: AnyWindowHandle,
     workspace: &Entity<WorkspaceView>,
-    position_file: PathBuf,
+    position_file: impl Into<PathBuf>,
     cx: &mut App,
 ) {
     install_quit(handle, workspace, cx);

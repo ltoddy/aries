@@ -86,7 +86,7 @@ pub struct SkillEditor {
 impl EventEmitter<SkillEditorEvent> for SkillEditor {}
 
 impl SkillEditor {
-    pub fn new(location: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(location: impl Into<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| EditorState::new(window, cx).language("markdown").soft_wrap(false));
         let subscription = cx.subscribe(&input, |this, input, event, cx| {
             if matches!(event, InputEvent::Change) {
@@ -125,7 +125,7 @@ impl SkillEditor {
             }
         });
         let mut this = Self {
-            location,
+            location: location.into(),
             original: None,
             input,
             preview: SharedString::default(),
@@ -166,11 +166,12 @@ impl SkillEditor {
         self.error = None;
         let location = self.location.clone();
         let background = cx.background_executor().spawn(async move {
-            let location = fs::canonicalize(&location)
-                .map_err(|error| EditSkillError::io(&location, error))?;
-            let content = fs::read_to_string(&location)
-                .map_err(|error| EditSkillError::io(&location, error))?;
-            Ok::<_, EditSkillError>((location, content))
+            let location =
+                fs::canonicalize(&location).map_err(|error| EditSkillError::io(location, error))?;
+            match fs::read_to_string(&location) {
+                Ok(content) => Ok((location, content)),
+                Err(error) => Err(EditSkillError::io(location, error)),
+            }
         });
         self._task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = background.await;
@@ -512,7 +513,8 @@ impl Render for SkillEditor {
     }
 }
 
-fn preview(content: &str) -> SharedString {
+fn preview(content: impl AsRef<str>) -> SharedString {
+    let content = content.as_ref();
     content
         .strip_prefix("---\n")
         .and_then(|content| content.split_once("\n---\n"))
@@ -536,12 +538,12 @@ enum EditSkillError {
 }
 
 impl EditSkillError {
-    fn io(location: &Path, source: io::Error) -> Self {
-        Self::Io { location: location.to_owned(), source }
+    fn io(location: impl Into<PathBuf>, source: io::Error) -> Self {
+        Self::Io { location: location.into(), source }
     }
 
-    fn document(location: &Path, source: headmatter::Error) -> Self {
-        Self::Document { location: location.to_owned(), source }
+    fn document(location: impl Into<PathBuf>, source: headmatter::Error) -> Self {
+        Self::Document { location: location.into(), source }
     }
 
     fn empty_frontmatter() -> Self {
@@ -555,7 +557,14 @@ impl EditSkillError {
     }
 }
 
-fn save_skill(location: &Path, original: &str, content: &str) -> Result<(), EditSkillError> {
+fn save_skill(
+    location: impl AsRef<Path>,
+    original: impl AsRef<str>,
+    content: impl AsRef<str>,
+) -> Result<(), EditSkillError> {
+    let location = location.as_ref();
+    let original = original.as_ref();
+    let content = content.as_ref();
     let (frontmatter, _) = headmatter::parse::<Frontmatter>(content)
         .map_err(|error| EditSkillError::document(location, error))?;
     if frontmatter.name.trim().is_empty() || frontmatter.description.trim().is_empty() {
@@ -579,8 +588,10 @@ fn save_skill(location: &Path, original: &str, content: &str) -> Result<(), Edit
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let mut file =
-        options.open(&temporary).map_err(|error| EditSkillError::io(&temporary, error))?;
+    let mut file = match options.open(&temporary) {
+        Ok(file) => file,
+        Err(error) => return Err(EditSkillError::io(temporary, error)),
+    };
     let result = (|| {
         #[cfg(target_os = "macos")]
         fs::copy(location, &temporary).map_err(|error| EditSkillError::io(&temporary, error))?;

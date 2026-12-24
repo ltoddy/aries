@@ -97,12 +97,13 @@ impl ToolSnapshot {
 
     fn resolve<T>(
         &self,
-        directory: &Path,
+        directory: impl AsRef<Path>,
         target: Option<&DiffTarget>,
         revision: u64,
         patch: &Arc<String>,
         resolve: impl FnOnce() -> T,
     ) -> Option<T> {
+        let directory = directory.as_ref();
         resolve_tool_snapshot(
             (&self.directory, self.target.as_ref(), self.revision, &self.patch),
             (directory, target, revision, patch),
@@ -198,7 +199,12 @@ impl GitDiffView {
                                     .join("\n"),
                             ));
                             if let Some(error) = errors.first() {
-                                report(text::unreadable_backups(errors.len()), error, window, cx);
+                                report(
+                                    text::unreadable_backups(errors.len()).into(),
+                                    error,
+                                    window,
+                                    cx,
+                                );
                             }
                             for error in errors.iter().skip(1) {
                                 log(text::some_backups_failed(), error);
@@ -207,7 +213,7 @@ impl GitDiffView {
                     },
                     Err(error) => {
                         this.tool_error = Some(text::load_backups_error(details(&error)));
-                        report(text::load_backups_failed(), &error, window, cx);
+                        report(text::load_backups_failed().into(), &error, window, cx);
                     },
                 }
                 cx.notify();

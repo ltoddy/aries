@@ -100,7 +100,8 @@ pub fn key_bytes(key: &Keystroke, mode: TermMode) -> Option<Vec<u8>> {
     Some(if prefix_alt { format!("\x1b{sequence}").into_bytes() } else { sequence.into_bytes() })
 }
 
-fn byte_offset(text: &str, offset: usize) -> usize {
+fn byte_offset(text: impl AsRef<str>, offset: usize) -> usize {
+    let text = text.as_ref();
     let mut utf16 = 0;
     for (byte, character) in text.char_indices() {
         if utf16 >= offset {
@@ -111,10 +112,11 @@ fn byte_offset(text: &str, offset: usize) -> usize {
     text.len()
 }
 
-fn replace_preedit(text: &mut String, range: Option<Range<usize>>, replacement: &str) {
+fn replace_preedit(text: &mut String, range: Option<Range<usize>>, replacement: impl AsRef<str>) {
+    let replacement = replacement.as_ref();
     let range = range.unwrap_or(0..text.encode_utf16().count());
-    let start = byte_offset(text, range.start);
-    let end = byte_offset(text, range.end.max(range.start));
+    let start = byte_offset(text.as_str(), range.start);
+    let end = byte_offset(text.as_str(), range.end.max(range.start));
     text.replace_range(start..end, replacement);
 }
 
@@ -212,7 +214,7 @@ impl TerminalView {
         let text = match session.screen() {
             Ok(screen) => screen.terminal().selection_to_string(),
             Err(error) => {
-                crate::error::report(text::terminal_copy_failed(), &error, window, cx);
+                crate::error::report(text::terminal_copy_failed().into(), &error, window, cx);
                 return;
             },
         };

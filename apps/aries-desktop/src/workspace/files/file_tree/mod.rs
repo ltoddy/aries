@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -96,28 +97,28 @@ enum FileTreeError {
 }
 
 impl FileTreeError {
-    fn read(path: &Path, source: io::Error) -> Self {
-        Self::Read { path: path.to_owned(), source }
+    fn read(path: impl Into<PathBuf>, source: io::Error) -> Self {
+        Self::Read { path: path.into(), source }
     }
 
-    fn walk(path: &Path, source: ignore::Error) -> Self {
-        Self::Walk { path: path.to_owned(), source }
+    fn walk(path: impl Into<PathBuf>, source: ignore::Error) -> Self {
+        Self::Walk { path: path.into(), source }
     }
 
-    fn not_directory(path: &Path) -> Self {
-        Self::NotDirectory(path.to_owned())
+    fn not_directory(path: impl Into<PathBuf>) -> Self {
+        Self::NotDirectory(path.into())
     }
 
-    fn outside_root(path: &Path) -> Self {
-        Self::OutsideRoot(path.to_owned())
+    fn outside_root(path: impl Into<PathBuf>) -> Self {
+        Self::OutsideRoot(path.into())
     }
 
-    fn missing(path: &Path) -> Self {
-        Self::Missing(path.to_owned())
+    fn missing(path: impl Into<PathBuf>) -> Self {
+        Self::Missing(path.into())
     }
 
-    fn reveal_blocked(path: &Path) -> Self {
-        Self::RevealBlocked(path.to_owned())
+    fn reveal_blocked(path: impl Into<PathBuf>) -> Self {
+        Self::RevealBlocked(path.into())
     }
 }
 
@@ -129,8 +130,8 @@ pub struct DiskEntry {
 }
 
 impl DiskEntry {
-    fn new(path: PathBuf, directory: bool, symlink: bool) -> Self {
-        Self { path, directory, symlink }
+    fn new(path: impl Into<PathBuf>, directory: bool, symlink: bool) -> Self {
+        Self { path: path.into(), directory, symlink }
     }
 
     fn kind(&self) -> &'static str {
@@ -218,7 +219,8 @@ impl DirectoryContents {
             && !matches!(other.status, DirectoryStatus::Failed(_))
     }
 
-    fn read(path: &Path, root: bool) -> Self {
+    fn read(path: impl AsRef<Path>, root: bool) -> Self {
+        let path = path.as_ref();
         let mut contents = Self::new();
         let result = contents.read_entries(path, root, Some(1));
         contents.entries.sort_by(|left, right| {
@@ -238,10 +240,11 @@ impl DirectoryContents {
 
     fn read_entries(
         &mut self,
-        path: &Path,
+        path: impl AsRef<Path>,
         root: bool,
         max_depth: Option<usize>,
     ) -> Result<(), FileTreeError> {
+        let path = path.as_ref();
         let metadata = if root { fs::metadata(path) } else { fs::symlink_metadata(path) }
             .map_err(|error| FileTreeError::read(path, error))?;
         if !metadata.is_dir() {
@@ -360,8 +363,8 @@ impl TreeCommand {
     fn open(entry: DiskEntry) -> Self {
         Self::Open(entry)
     }
-    fn expand(path: PathBuf) -> Self {
-        Self::Expand(path)
+    fn expand(path: impl Into<PathBuf>) -> Self {
+        Self::Expand(path.into())
     }
     fn collapse() -> Self {
         Self::Collapse
@@ -424,30 +427,36 @@ pub struct FileTree {
 impl EventEmitter<OpenFile> for FileTree {}
 impl EventEmitter<FileActionEvent> for FileTree {}
 
-fn map_root_path(path: &Path, root: &Path, resolved_root: Option<&Path>) -> PathBuf {
-    if path.starts_with(root) {
-        path.to_owned()
-    } else if let Some(relative) =
-        resolved_root.and_then(|resolved| path.strip_prefix(resolved).ok())
+fn map_root_path<'a>(
+    path: Cow<'a, Path>,
+    root: impl AsRef<Path>,
+    resolved_root: Option<&Path>,
+) -> Cow<'a, Path> {
+    let root = root.as_ref();
+    if !path.starts_with(root)
+        && let Some(relative) = resolved_root.and_then(|resolved| path.strip_prefix(resolved).ok())
     {
-        root.join(relative)
-    } else {
-        path.to_owned()
+        return Cow::Owned(root.join(relative));
     }
+    path
 }
 
-fn replace_prefix(path: PathBuf, from: &Path, to: &Path) -> PathBuf {
+fn replace_prefix(path: PathBuf, from: impl AsRef<Path>, to: impl AsRef<Path>) -> PathBuf {
+    let from = from.as_ref();
+    let to = to.as_ref();
     match path.strip_prefix(from) {
         Ok(relative) => to.join(relative),
         Err(_) => path,
     }
 }
 
-fn absolute_path(path: &Path) -> Result<PathBuf, FileTreeError> {
+fn absolute_path(path: impl AsRef<Path>) -> Result<PathBuf, FileTreeError> {
+    let path = path.as_ref();
     std::path::absolute(path).map_err(|error| FileTreeError::read(path, error))
 }
 
-fn path_id(path: &Path) -> SharedString {
+fn path_id(path: impl AsRef<Path>) -> SharedString {
+    let path = path.as_ref();
     let mut id = String::from("path:");
     for byte in path.as_os_str().as_encoded_bytes() {
         let _ = write!(id, "{byte:02x}");

@@ -27,18 +27,18 @@ pub fn details(error: &(dyn Error + 'static)) -> String {
     message
 }
 
-pub fn log(title: &str, error: &(dyn Error + 'static)) {
+pub fn log(title: impl AsRef<str>, error: &(dyn Error + 'static)) {
+    let title = title.as_ref();
     tracing::error!(operation = title, error = %details(error), "操作失败");
 }
 
 pub fn report(
-    title: impl Into<SharedString>,
+    title: SharedString,
     error: &(dyn Error + 'static),
     window: &mut Window,
     cx: &mut App,
 ) {
-    let title = title.into();
-    log(title.as_ref(), error);
+    log(title.as_str(), error);
     let details = text::error_details(&title, details(error));
     let key = SharedString::from(details.clone());
     window.push_notification(

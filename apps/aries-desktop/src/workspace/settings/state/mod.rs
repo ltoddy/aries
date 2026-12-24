@@ -288,7 +288,9 @@ impl SettingsState {
         self.settings_error = Some(text::error_details(title, details(&error)));
         let window = self.window;
         cx.defer(move |cx| {
-            if cx.update_window(window, |_, window, cx| report(title, &error, window, cx)).is_err()
+            if cx
+                .update_window(window, |_, window, cx| report(title.into(), &error, window, cx))
+                .is_err()
             {
                 log(title, &error);
             }

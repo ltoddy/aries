@@ -79,8 +79,8 @@ impl ModelChange {
         Self::Save { original, config }
     }
 
-    fn set_default(provider: &Provider, model: &str) -> Self {
-        Self::SetDefault(provider.clone(), model.to_owned())
+    fn set_default(provider: Provider, model: String) -> Self {
+        Self::SetDefault(provider, model)
     }
 
     fn delete(expected: ModelConfig, warned_last: bool) -> Self {
@@ -275,22 +275,24 @@ impl ModelSettings {
     fn set_default(
         &mut self,
         provider: &Provider,
-        model: &str,
+        model: impl AsRef<str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let model = model.as_ref();
         if self.list_enabled() {
-            self.persist(ModelChange::set_default(provider, model), window, cx);
+            self.persist(ModelChange::set_default(provider.clone(), model.to_owned()), window, cx);
         }
     }
 
     fn confirm_delete(
         &mut self,
         provider: &Provider,
-        model: &str,
+        model: impl AsRef<str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let model = model.as_ref();
         if !self.list_enabled() {
             return;
         }

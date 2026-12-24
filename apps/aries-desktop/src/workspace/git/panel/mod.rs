@@ -47,12 +47,12 @@ pub struct GitPanel {
 
 impl GitPanel {
     pub fn new(
-        cwd: impl AsRef<Path>,
-        backups_dir: impl AsRef<Path>,
+        cwd: impl Into<PathBuf>,
+        backups_dir: impl Into<PathBuf>,
         cx: &mut Context<SessionView>,
     ) -> Self {
-        let cwd = cwd.as_ref().to_path_buf();
-        let backups_dir = backups_dir.as_ref().to_path_buf();
+        let cwd = cwd.into();
+        let backups_dir = backups_dir.into();
         let owner = cx.weak_entity();
         let diff = cx.new(|cx| GitDiffView::new(owner, &cwd, &backups_dir, cx));
         let diff_subscription = cx.subscribe(&diff, |_, _, _: &DiffTargetChanged, cx| cx.notify());
@@ -84,12 +84,12 @@ impl GitPanel {
     }
     pub fn open_diff(
         &mut self,
-        path: impl Into<PathBuf>,
+        path: impl AsRef<Path>,
         group: ChangeGroup,
         window: &mut Window,
         cx: &mut Context<SessionView>,
     ) {
-        let path = path.into();
+        let path = path.as_ref();
         self.diff.update(cx, |diff, cx| {
             diff.set_targets(self.info.as_ref(), cx);
             diff.open(path, group, window, cx);

@@ -211,8 +211,9 @@ impl ExtensionsView {
                             view.directory.as_deref(),
                             cx,
                             move |path, window, cx| {
-                                let _ =
-                                    owner.update(cx, |view, cx| view.edit_skill(path, window, cx));
+                                let _ = owner.update(cx, |view, cx| {
+                                    view.edit_skill(path, window, cx);
+                                });
                             },
                         )
                     })
@@ -240,13 +241,13 @@ fn render_extension_row(
         .display()
         .to_string();
     let action = if entry.is_skill() {
-        let path = entry.path.clone();
+        let entry = Arc::clone(entry);
         Button::new("edit-skill")
             .ghost()
             .small()
             .label(text::edit())
             .accessibility_label(text::edit_named(&entry.name))
-            .on_click(move |_, window, cx| on_edit_skill(&path, window, cx))
+            .on_click(move |_, window, cx| on_edit_skill(&entry.path, window, cx))
     } else {
         let title = entry.name.clone();
         let entry = entry.clone();
@@ -342,8 +343,8 @@ fn render_extension_row(
 }
 
 fn summary(text: impl AsRef<str>) -> String {
-    text.as_ref()
-        .split(['\r', '\n'])
+    let text = text.as_ref();
+    text.split(['\r', '\n'])
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .collect::<Vec<_>>()

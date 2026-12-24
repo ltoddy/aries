@@ -95,18 +95,18 @@ impl ExtensionsView {
 
     pub fn open(
         &mut self,
-        directory: impl Into<PathBuf>,
+        directory: impl AsRef<Path>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let directory = directory.into();
+        let directory = directory.as_ref();
         if let Some(editor) = &self.editor {
             editor.update(cx, |editor, cx| editor.focus(window, cx));
         } else {
             self.list_focus.focus(window, cx);
         }
-        if self.directory.as_ref() != Some(&directory) {
-            self.directory = Some(directory);
+        if self.directory.as_deref() != Some(directory) {
+            self.directory = Some(directory.to_owned());
             self.data = None;
             self.refresh(window, cx);
         } else if self.data.is_none() && !self.loading {
@@ -145,7 +145,6 @@ impl ExtensionsView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let location = location.into();
         let editor = cx.new(|cx| SkillEditor::new(location, window, cx));
         editor.update(cx, |editor, cx| editor.focus(window, cx));
         self._editor_subscription =

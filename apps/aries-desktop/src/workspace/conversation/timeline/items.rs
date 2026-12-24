@@ -49,9 +49,10 @@ impl Timeline {
     fn markdown_state(
         &mut self,
         index: usize,
-        text: &str,
+        text: impl AsRef<str>,
         cx: &mut Context<SessionView>,
     ) -> Entity<TextViewState> {
+        let text = text.as_ref();
         let value = if text.is_empty() { text::empty_content() } else { text };
         let state = self
             .markdown

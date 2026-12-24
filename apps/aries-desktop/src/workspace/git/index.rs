@@ -39,6 +39,7 @@ pub fn update_index(
     path: impl AsRef<Path>,
     action: IndexAction,
 ) -> Result<(), UpdateIndexError> {
+    let cwd = cwd.as_ref();
     let path = path.as_ref();
     if path.as_os_str().is_empty()
         || path.components().any(|component| !matches!(component, Component::Normal(_)))

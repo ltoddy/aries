@@ -37,7 +37,8 @@ impl PendingDeletion {
     }
 
     pub fn is_anchor(&self, anchor: impl AsRef<str>) -> bool {
-        self.anchor == anchor.as_ref()
+        let anchor = anchor.as_ref();
+        self.anchor == anchor
     }
 }
 

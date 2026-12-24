@@ -80,13 +80,17 @@ pub struct OpenFile {
 }
 
 impl OpenFile {
-    pub fn new(directory: PathBuf, path: PathBuf) -> Self {
-        let directory = std::path::absolute(&directory).unwrap_or(directory);
+    pub fn new(directory: impl AsRef<Path>, path: impl Into<PathBuf>) -> Self {
+        let directory = directory.as_ref();
+        let directory = std::path::absolute(directory).unwrap_or_else(|_| directory.to_owned());
+        let path: PathBuf = path.into();
         let path = if path.is_absolute() { path } else { directory.join(path) };
         Self { directory, path, line: None }
     }
 
-    pub fn from_location(directory: PathBuf, location: &str) -> Option<Self> {
+    pub fn from_location(directory: impl AsRef<Path>, location: impl AsRef<str>) -> Option<Self> {
+        let directory = directory.as_ref();
+        let location = location.as_ref();
         let location = location.trim();
         if location.is_empty() || location.contains('\0') {
             return None;
@@ -95,7 +99,7 @@ impl OpenFile {
             Some((path, line)) => (path, Some(line.parse::<NonZeroUsize>().ok()?)),
             None => (location, None),
         };
-        let directory = std::path::absolute(&directory).unwrap_or(directory);
+        let directory = std::path::absolute(directory).unwrap_or_else(|_| directory.to_owned());
         let (path, suffix_line) = match Url::parse(location) {
             Ok(url) if url.scheme() == "file" => {
                 if url.query().is_some() || url.fragment().is_some() {

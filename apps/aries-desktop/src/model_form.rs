@@ -132,8 +132,10 @@ impl ModelForm {
         self.lookup_task = cx.spawn_in(window, async move |form, cx| {
             cx.background_executor().timer(Duration::from_millis(500)).await;
             let mut requests = JoinSet::new();
-            requests
-                .spawn_on(async move { discovery::fetch_models(endpoint, &key).await }, &runtime);
+            requests.spawn_on(
+                async move { discovery::fetch_models(endpoint, key.as_str()).await },
+                &runtime,
+            );
             let result = requests
                 .join_next()
                 .await
@@ -269,7 +271,7 @@ impl ModelForm {
                 .on_click(move |_, window, cx| {
                     let query = model.read(cx).value();
                     list.update(cx, |list, cx| {
-                        list.delegate_mut().show_all(query.trim());
+                        list.delegate_mut().show_all(query.trim().to_owned());
                         list.set_selected_index(None, window, cx);
                         cx.notify();
                     });

@@ -72,6 +72,11 @@ impl SessionView {
             cx,
         );
     }
+    pub fn expand_all_projects(&mut self) {
+        let list = self.sidebar.list_mut();
+        list.expand_all();
+        list.expand_project(self.execution.directory());
+    }
     pub fn locate_current_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar.locate_current_session(
             self.execution.session_id(),
@@ -116,10 +121,10 @@ impl SessionView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let cwd = cwd.as_ref();
         if !self.can_manage_sessions() || !self.supports_session_deletion() {
             return;
         }
-        let cwd = cwd.as_ref();
         let ids = self.old_session_ids(cwd, days);
         if ids.is_empty() {
             return;

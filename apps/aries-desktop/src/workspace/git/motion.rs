@@ -280,5 +280,7 @@ pub fn accept_result(
     result_cwd: impl AsRef<Path>,
     result_revision: u64,
 ) -> bool {
-    cwd.as_ref() == result_cwd.as_ref() && revision == result_revision
+    let cwd = cwd.as_ref();
+    let result_cwd = result_cwd.as_ref();
+    cwd == result_cwd && revision == result_revision
 }

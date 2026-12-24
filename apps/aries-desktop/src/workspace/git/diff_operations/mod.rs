@@ -71,6 +71,7 @@ impl DiffRequest {
     }
 
     pub fn execute(&self, backups_dir: impl AsRef<Path>) -> Result<Option<DiscardBackup>> {
+        let backups_dir = backups_dir.as_ref();
         with_git_write(|| {
             execute(
                 &self.directory,
@@ -79,7 +80,7 @@ impl DiffRequest {
                 self.patch.as_str(),
                 &self.scope,
                 self.action,
-                backups_dir.as_ref(),
+                backups_dir,
             )
         })
     }

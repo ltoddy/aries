@@ -144,12 +144,12 @@ pub enum ReadTreeGitStatusError {
 }
 
 impl ReadTreeGitStatusError {
-    pub fn resolve(path: &Path, source: io::Error) -> Self {
-        Self::Resolve { path: path.to_owned(), source }
+    pub fn resolve(path: impl Into<PathBuf>, source: io::Error) -> Self {
+        Self::Resolve { path: path.into(), source }
     }
 
-    pub fn git(operation: &'static str, path: &Path, source: git2::Error) -> Self {
-        Self::Git { operation, path: path.to_owned(), source }
+    pub fn git(operation: &'static str, path: impl Into<PathBuf>, source: git2::Error) -> Self {
+        Self::Git { operation, path: path.into(), source }
     }
 }
 
@@ -181,7 +181,8 @@ impl TreeGitStatus {
         }
     }
 
-    pub fn read(root: &Path) -> Result<Self, ReadTreeGitStatusError> {
+    pub fn read(root: impl AsRef<Path>) -> Result<Self, ReadTreeGitStatusError> {
+        let root = root.as_ref();
         let resolved_root = fs::canonicalize(root)
             .map_err(|source| ReadTreeGitStatusError::resolve(root, source))?;
         let repository = match Repository::discover(&resolved_root) {
@@ -295,7 +296,8 @@ impl TreeGitStatus {
         Ok(tree)
     }
 
-    pub fn status(&self, path: &Path) -> Option<EntryGitStatus> {
+    pub fn status(&self, path: impl AsRef<Path>) -> Option<EntryGitStatus> {
+        let path = path.as_ref();
         let root = self.root.as_deref()?;
         let resolved_root = self.resolved_root.as_deref()?;
         let path = std::path::absolute(path).ok()?;
@@ -327,7 +329,13 @@ impl TreeGitStatus {
         tree
     }
 
-    fn insert_repository_path(&mut self, workdir: &Path, bytes: &[u8], status: EntryGitStatus) {
+    fn insert_repository_path(
+        &mut self,
+        workdir: impl AsRef<Path>,
+        bytes: &[u8],
+        status: EntryGitStatus,
+    ) {
+        let workdir = workdir.as_ref();
         let relative = path_from_bytes(bytes);
         if !is_tree_path(&relative) {
             return;
@@ -363,7 +371,8 @@ impl TreeGitStatus {
     }
 }
 
-fn is_tree_path(path: &Path) -> bool {
+fn is_tree_path(path: impl AsRef<Path>) -> bool {
+    let path = path.as_ref();
     path.components().all(|component| match component {
         Component::Normal(name) => name != ".git",
         Component::CurDir => true,

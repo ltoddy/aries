@@ -27,17 +27,20 @@ impl GitWatch {
         sender: Sender<()>,
         executor: BackgroundExecutor,
     ) -> Result<Self, WatchError> {
-        let (paths, repository_path) = watch_paths(cwd.as_ref())?;
+        let cwd = cwd.as_ref();
+        let (paths, repository_path) = watch_paths(cwd)?;
         let mut filter = WorkdirFilter::new(repository_path);
         Self::start_filtered(paths, sender, executor, move |event| filter.accepts(event))
     }
 
     pub fn start_file(
-        directory: &Path,
-        path: &Path,
+        directory: impl AsRef<Path>,
+        path: impl AsRef<Path>,
         sender: Sender<()>,
         executor: BackgroundExecutor,
     ) -> Result<(Self, Option<PathBuf>), WatchError> {
+        let directory = directory.as_ref();
+        let path = path.as_ref();
         let path = std::path::absolute(path).map_err(|source| WatchError::resolve(path, source))?;
         let directory = std::path::absolute(directory)
             .map_err(|source| WatchError::resolve(directory, source))?;
@@ -73,7 +76,8 @@ impl GitWatch {
         Ok((watcher, identity))
     }
 
-    pub fn file_identity(path: &Path) -> Option<PathBuf> {
+    pub fn file_identity(path: impl AsRef<Path>) -> Option<PathBuf> {
+        let path = path.as_ref();
         let mut path = std::path::absolute(path).ok()?;
         for _ in 0..40 {
             if let Ok(resolved) = path.canonicalize() {
@@ -129,7 +133,7 @@ impl GitWatch {
         for path in paths {
             watcher
                 .watch(&path, RecursiveMode::Recursive)
-                .map_err(|source| WatchError::watch(&path, source))?;
+                .map_err(|source| WatchError::watch(path, source))?;
         }
         Ok(Self { watcher: Some(watcher), executor, error, paths: touched })
     }
@@ -167,11 +171,11 @@ impl WorkdirFilter {
         if event.need_rescan() || event.paths.is_empty() {
             return true;
         }
-        let Some(repository_path) = self.repository_path.clone() else {
+        let Some(repository_path) = self.repository_path.as_deref() else {
             return true;
         };
         if self.repository.as_ref().is_none_or(|repository| !repository.path().exists()) {
-            self.repository = Repository::open(&repository_path).ok();
+            self.repository = Repository::open(repository_path).ok();
             self.ignored_dirs.clear();
         }
         let Some(repository) = self.repository.as_ref() else {
@@ -234,8 +238,9 @@ impl WorkdirFilter {
 fn is_ignored_directory(
     repository: &Repository,
     cache: &mut HashMap<PathBuf, bool>,
-    relative: &Path,
+    relative: impl AsRef<Path>,
 ) -> bool {
+    let relative = relative.as_ref();
     if let Some(ignored) = cache.get(relative) {
         return *ignored;
     }
@@ -244,7 +249,8 @@ fn is_ignored_directory(
     ignored
 }
 
-fn watch_paths(cwd: &Path) -> Result<(Vec<PathBuf>, Option<PathBuf>), WatchError> {
+fn watch_paths(cwd: impl AsRef<Path>) -> Result<(Vec<PathBuf>, Option<PathBuf>), WatchError> {
+    let cwd = cwd.as_ref();
     let repository = match Repository::discover(cwd) {
         Ok(repository) => repository,
         Err(error) if error.code() == ErrorCode::NotFound => {
@@ -270,7 +276,8 @@ fn insert_watch_path(paths: &mut Vec<PathBuf>, path: PathBuf) {
     }
 }
 
-fn existing_watch_root(path: &Path) -> Result<PathBuf, WatchError> {
+fn existing_watch_root(path: impl AsRef<Path>) -> Result<PathBuf, WatchError> {
+    let path = path.as_ref();
     for ancestor in path.ancestors() {
         match ancestor.canonicalize() {
             Ok(resolved) if resolved.is_dir() => return Ok(resolved),

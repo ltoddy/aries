@@ -68,7 +68,7 @@ impl SessionView {
 
     pub fn attach_paths(
         &mut self,
-        paths: impl IntoIterator<Item = PathBuf>,
+        paths: impl IntoIterator<Item = impl Into<PathBuf>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -100,16 +100,16 @@ impl SessionView {
             window.push_notification(Notification::warning(text::attachment_busy()), cx);
             return true;
         }
-        let paths: Vec<_> = item
+        let mut paths = item
             .entries
             .iter()
             .filter_map(|entry| match entry {
-                ClipboardEntry::ExternalPaths(paths) => Some(paths.0.iter().cloned()),
+                ClipboardEntry::ExternalPaths(paths) => Some(paths.paths()),
                 _ => None,
             })
             .flatten()
-            .collect();
-        if !paths.is_empty() {
+            .peekable();
+        if paths.peek().is_some() {
             self.attach_paths(paths, window, cx);
             return true;
         }
@@ -239,11 +239,13 @@ impl SessionView {
                     for result in batch.attachments {
                         match result {
                             Ok(attachment) => composer.attachments.push(attachment),
-                            Err(error) => report(text::add_attachment_failed(), &error, window, cx),
+                            Err(error) => {
+                                report(text::add_attachment_failed().into(), &error, window, cx)
+                            },
                         }
                     }
                 },
-                Err(error) => report(text::add_attachment_failed(), &error, window, cx),
+                Err(error) => report(text::add_attachment_failed().into(), &error, window, cx),
             }
         });
         cx.notify();
@@ -277,8 +279,8 @@ enum LoadAttachmentError {
 }
 
 impl LoadAttachmentError {
-    fn path(path: PathBuf, source: AttachmentError) -> Self {
-        Self::Path { path, source }
+    fn path(path: impl Into<PathBuf>, source: AttachmentError) -> Self {
+        Self::Path { path: path.into(), source }
     }
 
     fn image(source: AttachmentError) -> Self {

@@ -81,7 +81,8 @@ impl<'a> GitChangeList<'a> {
     }
 }
 
-fn render_file_label(path: &Path, selected: bool, cx: &App) -> Div {
+fn render_file_label(path: impl AsRef<Path>, selected: bool, cx: &App) -> Div {
+    let path = path.as_ref();
     let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
     let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty());
     div()
@@ -191,7 +192,7 @@ fn render_git_change_row(
                     view.update(cx, |this, cx| {
                         if this.directory() == directory {
                             this.with_git_panel(|panel| {
-                                panel.change_git_index(target.clone(), action, window, cx);
+                                panel.change_git_index(&target, action, window, cx);
                             });
                         }
                     });
@@ -218,7 +219,7 @@ fn render_git_change_row(
                     diff_view.update(cx, |this, cx| {
                         if this.directory() == diff_directory {
                             this.with_git_panel(|panel| {
-                                panel.open_diff(diff_target.clone(), group, window, cx);
+                                panel.open_diff(&diff_target, group, window, cx);
                             });
                         }
                     });

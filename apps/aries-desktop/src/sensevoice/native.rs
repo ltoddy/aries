@@ -1,5 +1,5 @@
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use async_channel::{Receiver, Sender};
 use tokio::sync::Mutex;
@@ -13,11 +13,12 @@ const MIN_FRAME_SAMPLES: usize = SAMPLE_RATE as usize / 40;
 const SILENCE_PEAK: u16 = 32;
 
 pub async fn transcribe(
-    path: PathBuf,
+    path: impl AsRef<Path>,
     snapshots: Receiver<Vec<i16>>,
     previews: Sender<String>,
     cancel: CancelToken,
 ) -> io::Result<String> {
+    let path = path.as_ref();
     let mut session = None;
     let mut transcript = String::new();
     let mut decoded = 0;
@@ -37,7 +38,7 @@ pub async fn transcribe(
         }
         let session = match &mut session {
             Some(session) => session,
-            None => session.insert(load(&path, &cancel)?),
+            None => session.insert(load(path, &cancel)?),
         };
         if cancel.is_cancelled() {
             break;
@@ -60,7 +61,8 @@ pub async fn transcribe(
     Ok(transcript)
 }
 
-fn load(path: &Path, cancel: &CancelToken) -> io::Result<Session> {
+fn load(path: impl AsRef<Path>, cancel: &CancelToken) -> io::Result<Session> {
+    let path = path.as_ref();
     let model = Model::load(path)
         .map_err(|e| io::Error::other(text::model_load_failed(path.display(), e)))?;
     tracing::info!(backend = %model.backend(), "SenseVoice inference backend");

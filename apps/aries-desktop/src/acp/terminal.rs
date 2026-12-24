@@ -255,7 +255,8 @@ fn append(
     eof: bool,
     limit: usize,
 ) {
-    pending.extend_from_slice(bytes.as_ref());
+    let bytes = bytes.as_ref();
+    pending.extend_from_slice(bytes);
     let mut complete = 0;
     while complete < pending.len() {
         match std::str::from_utf8(&pending[complete..]) {
