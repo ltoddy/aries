@@ -27,9 +27,19 @@ impl Execution {
             if !self.conversation.is_busy() {
                 self.send_prompt_queue(ui, window, cx);
             }
-        } else if self.send_content(ui, session_id.clone(), ui.composer.content(cx), window, cx) {
-            ui.composer.clear(window, cx);
-            self.drafts.remove(&session_id);
+        } else {
+            let index = self.conversation.messages().len();
+            let input = ui.composer.input().read(cx);
+            let source = (!cx.reduce_motion() && !input.value().trim().is_empty())
+                .then(|| input.text_bounds())
+                .flatten();
+            if self.send_content(ui, session_id.clone(), ui.composer.content(cx), window, cx) {
+                if let Some(source) = source {
+                    ui.timeline.animate_send(index, source, cx);
+                }
+                ui.composer.clear(window, cx);
+                self.drafts.remove(&session_id);
+            }
         }
         cx.notify();
     }

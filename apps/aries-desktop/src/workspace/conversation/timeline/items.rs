@@ -142,8 +142,10 @@ impl Timeline {
         if message.role() == Role::User {
             let bubble =
                 UserMessage::from_message(index, message, &self.images, p, cx.weak_entity());
+            let flight = self.send_animation.as_ref().and_then(|motion| motion.sample(index, cx));
             return bubble
                 .when(self.is_user_message_expanded(index), UserMessage::expanded)
+                .when_some(flight, UserMessage::with_flight)
                 .into_any_element();
         }
         let compaction = message.compaction();

@@ -33,6 +33,11 @@ impl Timeline {
             self.event_displays.clear();
             self.list.remeasure_items(0..self.list.item_count());
         }
+        if self.send_animation.as_ref().is_some_and(|motion| motion.is_finished(cx))
+            || !self.list.is_following_tail()
+        {
+            self.send_animation = None;
+        }
         self.sync_timeline_items(conversation);
         let layout = TurnLayout::new(conversation);
         self.sync_live_turn(conversation, &layout);
