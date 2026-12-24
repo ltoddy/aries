@@ -30,8 +30,12 @@ messages! {
     collapse_queue: ("收起待发送队列", "Collapse message queue"),
     expand_queue: ("展开待发送队列", "Expand message queue"),
     attachment_count(count): ("{count} 个附件", "Attachments: {count}"),
-    remove: ("移除", "Remove"),
-    remove_queued_message(position): ("移除第 {position} 条待发送消息", "Remove queued message {position}"),
+    copy_queued_message(position): ("复制第 {position} 条待发送消息", "Copy queued message {position}"),
+    restore_queued: ("移回输入框", "Move to input"),
+    restore_queued_message(position): ("将第 {position} 条待发送消息移回输入框", "Move queued message {position} back to the input"),
+    restore_queued_loading: ("请等附件添加完成后，再将消息移回输入框。", "Wait for attachments to finish loading before moving the message back."),
+    restore_queued_count(limit): ("合并后会超过 {limit} 个附件。请先从输入框移除一些附件，待发送消息仍在队列中。", "Moving this message back would exceed {limit} attachments. Remove attachments from the input first. The message is still queued."),
+    restore_queued_size(limit): ("合并后附件会超过 {limit} MiB。请先从输入框移除一些附件，待发送消息仍在队列中。", "Moving this message back would exceed the {limit} MiB attachment limit. Remove attachments from the input first. The message is still queued."),
 }
 
 messages! {

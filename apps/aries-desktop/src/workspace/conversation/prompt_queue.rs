@@ -8,6 +8,7 @@ use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, ClickEvent, FontWeight, SharedString, Window, div, rems};
 
+use crate::copy::copy_button;
 use crate::i18n::conversation as text;
 use crate::workspace::conversation::draft::{Draft, PromptAttachment};
 use crate::workspace::conversation::single_line;
@@ -59,7 +60,7 @@ impl PromptQueue {
         let prompt = self.prompts.first()?;
         let mut content = Vec::new();
         if !prompt.text.trim().is_empty() {
-            content.push(ContentBlock::from(prompt.text.clone()));
+            content.push(ContentBlock::from(prompt.text.as_ref()));
         }
         content.extend(prompt.attachments.iter().map(|attachment| attachment.content().clone()));
         Some((prompt.id, content))
@@ -81,8 +82,17 @@ impl PromptQueue {
         self.expanded = !self.expanded;
     }
 
-    pub fn remove(&mut self, id: u64) {
-        self.prompts.retain(|prompt| prompt.id != id);
+    pub fn attachments(&self, id: u64) -> Option<&[PromptAttachment]> {
+        self.prompts
+            .iter()
+            .find(|prompt| prompt.id == id)
+            .map(|prompt| prompt.attachments.as_slice())
+    }
+
+    pub fn remove(&mut self, id: u64) -> Option<Draft> {
+        let ix = self.prompts.iter().position(|prompt| prompt.id == id)?;
+        let prompt = self.prompts.remove(ix);
+        Some(Draft::new(prompt.text.to_string(), prompt.attachments))
     }
 
     pub fn render<Remove>(
@@ -185,7 +195,7 @@ impl Default for PromptQueue {
 
 struct QueuedPrompt {
     id: u64,
-    text: String,
+    text: SharedString,
     preview: SharedString,
     attachments: Vec<PromptAttachment>,
 }
@@ -193,7 +203,12 @@ struct QueuedPrompt {
 impl QueuedPrompt {
     fn new(text: String, attachments: Vec<PromptAttachment>) -> Self {
         let preview = single_line(&text).into();
-        Self { id: NEXT_PROMPT_ID.fetch_add(1, Ordering::Relaxed), text, preview, attachments }
+        Self {
+            id: NEXT_PROMPT_ID.fetch_add(1, Ordering::Relaxed),
+            text: text.into(),
+            preview,
+            attachments,
+        }
     }
 
     fn render(
@@ -232,13 +247,25 @@ impl QueuedPrompt {
                         .child(text::attachment_count(self.attachments.len())),
                 )
             })
+            .when(!self.preview.is_empty(), |row| {
+                row.child(
+                    div().flex_shrink_0().child(
+                        copy_button(
+                            ("copy-queued-prompt", id),
+                            self.text.clone(),
+                            text::copy_queued_message(position),
+                        )
+                        .small(),
+                    ),
+                )
+            })
             .child(
                 Button::new(("remove-queued-prompt", id))
                     .ghost()
                     .small()
                     .flex_shrink_0()
-                    .label(text::remove())
-                    .accessibility_label(text::remove_queued_message(position))
+                    .label(text::restore_queued())
+                    .accessibility_label(text::restore_queued_message(position))
                     .on_click(on_remove),
             )
             .into_any_element()

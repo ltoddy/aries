@@ -104,7 +104,7 @@ impl Execution {
         let sent = self.send_content(ui, id, content, window, cx);
         if sent {
             self.with_prompt_queue(|queue| {
-                queue.remove(prompt_id);
+                let _ = queue.remove(prompt_id);
                 queue.resume();
             });
         }

@@ -9,9 +9,18 @@ impl SessionView {
         cx.notify();
     }
     pub fn remove_queued_prompt(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
-        self.execution.with_prompt_queue(|queue| queue.remove(id));
-        self.input().update(cx, |input, cx| input.focus(window, cx));
-        cx.notify();
+        self.execution.with_prompt_queue(|queue| {
+            let Some(attachments) = queue.attachments(id) else {
+                return;
+            };
+            if !self.composer.check_queued_attachments(attachments, window, cx) {
+                return;
+            }
+            if let Some(draft) = queue.remove(id) {
+                self.composer.append_draft(draft, window, cx);
+                cx.notify();
+            }
+        });
     }
     pub fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.coordinate(|execution, parts| execution.stop(parts, window, cx));
