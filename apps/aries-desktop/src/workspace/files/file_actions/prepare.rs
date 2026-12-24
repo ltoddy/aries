@@ -1,9 +1,6 @@
-use std::fs::Metadata;
-
 use crate::i18n::tools as text;
 use crate::workspace::files::file_actions::fs::{
-    self, canonical_directory, check_containment, check_identity, entry_metadata, reject_git,
-    require_absolute, same_entry,
+    self, canonical_directory, check_containment, entry_metadata, reject_git, require_absolute,
 };
 use crate::workspace::files::file_actions::{
     FileActionError, FileActionEvent, FileCommand, PreparedAction,
@@ -31,31 +28,21 @@ impl PreparedAction {
         if root.parent().is_none() {
             return Err(FileActionError::refused(text::cannot_modify_fs_root()));
         }
-        let root_metadata = entry_metadata(&root)?;
-        let (path, metadata) = if let Some(path) = path {
+        let (path, is_symlink) = if let Some(path) = path {
             require_absolute(path)?;
             reject_git(path)?;
             let name = path
                 .file_name()
                 .ok_or_else(|| FileActionError::refused(text::cannot_modify_root_or_dot()))?;
-            if name == "." || name == ".." {
-                return Err(FileActionError::refused(text::cannot_modify_dot()));
-            }
             let path = parent.join(name);
             if path == root {
                 return Err(FileActionError::refused(text::cannot_modify_root()));
             }
-            let metadata = entry_metadata(&path)?;
-            if metadata.is_dir() && same_entry(&metadata, &root_metadata) {
-                return Err(FileActionError::refused(text::cannot_modify_root()));
-            }
-            (path, Some(metadata))
+            let is_symlink = entry_metadata(&path)?.file_type().is_symlink();
+            (path, is_symlink)
         } else {
-            (parent.clone(), None)
+            (parent.clone(), false)
         };
-        reject_git(&parent)?;
-        reject_git(&path)?;
-        let parent_metadata = entry_metadata(&parent)?;
         let command = match command {
             FileCommand::CreateFile { .. } => {
                 FileCommand::create_file(root.clone(), parent.clone())
@@ -66,15 +53,15 @@ impl PreparedAction {
             FileCommand::Rename { .. } => FileCommand::rename(root.clone(), path),
             FileCommand::Delete { .. } => FileCommand::delete(root.clone(), path),
         };
-        Ok(Self { command, root, root_metadata, parent, parent_metadata, entry_metadata: metadata })
+        Ok(Self { command, root, parent, is_symlink })
     }
 
     pub fn command(&self) -> &FileCommand {
         &self.command
     }
 
-    pub fn entry_metadata(&self) -> Option<&Metadata> {
-        self.entry_metadata.as_ref()
+    pub fn is_symlink(&self) -> bool {
+        self.is_symlink
     }
 
     fn revalidate(&self) -> Result<(), FileActionError> {
@@ -83,17 +70,11 @@ impl PreparedAction {
         if root != self.root || parent != self.parent {
             return Err(FileActionError::refused(text::directory_moved()));
         }
-        check_containment(&root, &parent)?;
-        check_identity(&root, &self.root_metadata)?;
-        check_identity(&parent, &self.parent_metadata)?;
-        if let Some(metadata) = &self.entry_metadata {
-            check_identity(self.command.path(), metadata)?;
-        }
-        Ok(())
+        check_containment(&root, &parent)
     }
 
     pub fn execute(&self, name: Option<&str>) -> Result<FileActionEvent, FileActionError> {
         self.revalidate()?;
-        fs::execute(self, name)
+        fs::execute(&self.command, name)
     }
 }
