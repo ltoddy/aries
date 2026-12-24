@@ -48,6 +48,45 @@ jobs:
       - if: ${{ !cancelled() && steps.audit.outcome == 'success' }}
         run: cargo deny check
 
+      - name: Install Linux desktop dependencies
+        if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
+        id: desktop-dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            pkg-config \
+            libasound2-dev \
+            libfontconfig1-dev \
+            libfreetype6-dev \
+            libwayland-dev \
+            wayland-protocols \
+            libx11-dev \
+            libx11-xcb-dev \
+            libxcb1-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxrandr-dev \
+            libxi-dev \
+            libxcursor-dev \
+            libxfixes-dev \
+            libxrender-dev \
+            libxinerama-dev \
+            libxtst-dev
+
+      - if: ${{ !cancelled() && steps.desktop-dependencies.outcome == 'success' }}
+        run: cargo clippy -p aries-desktop --all-targets -- -D warnings
+
+      - if: ${{ !cancelled() && steps.desktop-dependencies.outcome == 'success' }}
+        run: cargo build -p aries-desktop --bins
+
+      - if: ${{ !cancelled() && steps.desktop-dependencies.outcome == 'success' }}
+        run: cargo test -p aries-desktop --bins --tests
+
   ci-windows:
     name: CI (windows)
     runs-on: windows-latest
@@ -65,6 +104,15 @@ jobs:
 
       - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
         run: cargo test -p aries-cli --bins --tests
+
+      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
+        run: cargo clippy -p aries-desktop --all-targets -- -D warnings
+
+      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
+        run: cargo build -p aries-desktop --bins
+
+      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
+        run: cargo test -p aries-desktop --bins --tests
 
   ci-macos:
     name: CI (macos)

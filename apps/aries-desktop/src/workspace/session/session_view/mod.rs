@@ -116,7 +116,7 @@ impl SessionView {
             render_mode: SessionRenderMode::Full,
             tab_session_request: None,
             tab_new_request: false,
-            _subscriptions: [changes, quit, avatar, escape].into_iter().chain(dictation).collect(),
+            _subscriptions: vec![changes, quit, avatar, dictation, escape],
         }
     }
     fn coordinate<R>(

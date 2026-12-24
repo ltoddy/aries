@@ -4,7 +4,7 @@ use gpui_kit::{App, Global};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
-use crate::sensevoice::macos::model;
+use crate::sensevoice::local::model;
 
 pub enum Status {
     Checking,

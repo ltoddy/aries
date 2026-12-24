@@ -28,8 +28,8 @@ pub fn init(root_dir: impl Into<PathBuf>, runtime: Handle, cx: &mut App) {
     Installation::init(root_dir, runtime, cx);
 }
 
-pub fn observe_installation<T: 'static>(cx: &mut Context<T>) -> Option<Subscription> {
-    Some(cx.observe_global::<Installation>(|_, cx| cx.notify()))
+pub fn observe_installation<T: 'static>(cx: &mut Context<T>) -> Subscription {
+    cx.observe_global::<Installation>(|_, cx| cx.notify())
 }
 
 pub fn recognizer(
