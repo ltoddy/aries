@@ -1,10 +1,11 @@
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use agent_client_protocol::v1::schema::ContentBlock;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::{ActiveTheme, Sizable};
+use gpui_kit::component::{ActiveTheme, Placement, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, ClickEvent, FontWeight, SharedString, Window, div, rems};
 
@@ -15,6 +16,7 @@ use crate::workspace::conversation::single_line;
 use crate::workspace::settings::palette::Palette;
 
 const MAX_QUEUED_PROMPTS: usize = 5;
+const RESTORE_TOOLTIP_DELAY: Duration = Duration::from_millis(180);
 
 static NEXT_QUEUE_ID: AtomicU64 = AtomicU64::new(1);
 static NEXT_PROMPT_ID: AtomicU64 = AtomicU64::new(1);
@@ -267,11 +269,13 @@ impl QueuedPrompt {
             })
             .child(
                 Button::new(("remove-queued-prompt", id))
-                    .ghost()
+                    .outline()
                     .small()
                     .flex_shrink_0()
-                    .icon(IconName::Undo)
+                    .icon(IconName::CornerDownLeft)
                     .tooltip(text::restore_queued())
+                    .tooltip_show_delay(RESTORE_TOOLTIP_DELAY)
+                    .tooltip_placement(Placement::Top)
                     .accessibility_label(text::restore_queued_message(position))
                     .on_click(on_restore),
             )
