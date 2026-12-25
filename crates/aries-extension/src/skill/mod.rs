@@ -1,6 +1,7 @@
 /// see more: https://agentskills.io/specification
 mod definition;
 mod loader;
+mod render;
 #[cfg(test)]
 mod tests;
 

@@ -54,7 +54,6 @@ reqwest = "0.13"
 rig = { version = "=0.48.0-rc.3", default-features = false, features = ["agent"] }
 serde = "1.0"
 serde_json = "1.0"
-shellexpand = { version = "3.1", default-features = false, features = ["base-0"] }
 similar = "3.3"
 tempfile = "3.27"
 thiserror = "2.0"

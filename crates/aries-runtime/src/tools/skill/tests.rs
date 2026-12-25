@@ -38,19 +38,27 @@ async fn test_call_loads_skill() {
         &tmp,
         "commit",
         SkillFrontmatter::new("commit", "desc"),
-        "Commit $ARGUMENTS and ${ARGUMENTS}.",
+        concat!(
+            "Commit $ARGUMENTS and ${ARGUMENTS}. ",
+            "First: $ARGUMENTS[0]; second: $1; missing: $2. ",
+            "Directory: ${SKILL_DIR} ($SKILL_DIR).",
+        ),
     );
+    let dir = tmp.path().join("commit");
+    let dir = dir.display();
     let mut context = ToolContext::new();
     let tool = SkillTool::new(vec![skill]);
 
     let output = tool
-        .call(&mut context, SkillArgs::new("commit", Some("$1 draft".to_owned())))
+        .call(&mut context, SkillArgs::new("commit", Some(r#"$1 "final draft""#.to_owned())))
         .await
         .expect("test operation should succeed");
     assert_eq!(output.metadata.name, "commit");
     assert!(output.output.contains("<skill_content name=\"commit\">"));
     assert!(output.output.contains("# Skill: commit"));
-    assert!(output.output.contains("Commit $1 draft and $1 draft."));
+    assert!(output.output.contains(r#"Commit $1 "final draft" and $1 "final draft"."#));
+    assert!(output.output.contains("First: $1; second: final draft; missing: ."));
+    assert!(output.output.contains(&format!("Directory: {dir} ({dir}).")));
     assert!(!output.output.contains("ARGUMENTS:"));
 }
 

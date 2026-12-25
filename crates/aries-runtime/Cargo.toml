@@ -47,7 +47,6 @@ rmcp = { version = "3.17", features = [
 schemars = "1.2"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
-shellexpand.workspace = true
 similar.workspace = true
 thiserror.workspace = true
 toasty.workspace = true
