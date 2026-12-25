@@ -107,12 +107,25 @@ impl Execution {
         let Some(id) = self.session_id.clone() else {
             return false;
         };
-        let Some((prompt_id, content)) = self.prompt_queue().and_then(PromptQueue::next_prompt)
-        else {
+        let Some(queue) = self.prompt_queue() else {
             return false;
+        };
+        let Some((prompt_id, content)) = queue.next_prompt() else {
+            return false;
+        };
+        let index = self.conversation.messages().len();
+        let source = if !cx.reduce_motion()
+            && ui.composer.input().read(cx).focus_handle(cx).is_rendered(window)
+        {
+            queue.send_source()
+        } else {
+            None
         };
         let sent = self.send_content(ui, id, content, window, cx);
         if sent {
+            if let Some(source) = source {
+                ui.timeline.animate_send(index, source, cx);
+            }
             self.with_prompt_queue(|queue| {
                 let _ = queue.remove(prompt_id);
                 queue.resume();

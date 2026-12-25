@@ -1,13 +1,16 @@
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use agent_client_protocol::v1::schema::ContentBlock;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Placement, Sizable};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, ClickEvent, FontWeight, SharedString, Window, div, rems};
+use gpui_kit::{
+    AnyElement, App, Bounds, ClickEvent, FontWeight, Pixels, SharedString, Window, div,
+};
 
 use crate::copy::copy_button;
 use crate::i18n::conversation as text;
@@ -26,6 +29,7 @@ pub struct PromptQueue {
     prompts: Vec<QueuedPrompt>,
     expanded: bool,
     automatic: bool,
+    send_source: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
 
 impl PromptQueue {
@@ -35,6 +39,7 @@ impl PromptQueue {
             prompts: Vec::new(),
             expanded: true,
             automatic: true,
+            send_source: Rc::default(),
         }
     }
 
@@ -68,6 +73,10 @@ impl PromptQueue {
         Some((prompt.id, content))
     }
 
+    pub fn send_source(&self) -> Option<Bounds<Pixels>> {
+        self.send_source.get()
+    }
+
     pub fn pause(&mut self) {
         self.automatic = false;
     }
@@ -93,6 +102,9 @@ impl PromptQueue {
 
     pub fn remove(&mut self, id: u64) -> Option<Draft> {
         let ix = self.prompts.iter().position(|prompt| prompt.id == id)?;
+        if ix == 0 && self.expanded {
+            self.send_source.set(None);
+        }
         let prompt = self.prompts.remove(ix);
         Some(Draft::new(prompt.text.to_string(), prompt.attachments))
     }
@@ -114,7 +126,15 @@ impl PromptQueue {
             return div().into_any_element();
         }
         let automatic = running && self.is_automatic();
+        let measure_source = || {
+            let send_source = self.send_source.clone();
+            move |bounds: Vec<Bounds<Pixels>>, window: &mut Window, _: &mut App| {
+                let mask = window.content_mask().bounds;
+                send_source.set(bounds.first().filter(|bounds| bounds.intersects(&mask)).copied());
+            }
+        };
         div()
+            .when(!self.expanded, |queue| queue.on_children_prepainted(measure_source()))
             .id(("prompt-queue", self.id))
             .w_full()
             .min_w_0()
@@ -174,20 +194,16 @@ impl PromptQueue {
             .when(self.expanded, |queue| {
                 queue.child(
                     div()
+                        .on_children_prepainted(measure_source())
                         .id(("prompt-queue-list", self.id))
-                        .min_h_0()
-                        .max_h(rems(12.))
-                        .overflow_y_scrollbar()
-                        .child(div().px_2().pb_2().flex().flex_col().gap_1().children(
-                            self.prompts.iter().enumerate().map(|(ix, prompt)| {
-                                prompt.render(
-                                    ix + 1,
-                                    p,
-                                    on_restore(prompt.id),
-                                    on_delete(prompt.id),
-                                )
-                            }),
-                        )),
+                        .px_2()
+                        .pb_2()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .children(self.prompts.iter().enumerate().map(|(ix, prompt)| {
+                            prompt.render(ix + 1, p, on_restore(prompt.id), on_delete(prompt.id))
+                        })),
                 )
             })
             .into_any_element()

@@ -49,20 +49,11 @@ impl ComposerLayout {
             (window.viewport_size().height - rem * (2.25 + 0.375 + 1.25 + 1.) - input_height)
                 .max(Pixels::ZERO);
         let footer_height = (rem * 3.).min(remaining_height * 0.4);
-        let auxiliary_height = remaining_height - footer_height;
         let column = v_flex()
             .gap_1()
             .children(self.plan)
             .child(
-                div()
-                    .id("composer-auxiliary")
-                    .min_h_0()
-                    .max_h(auxiliary_height)
-                    .overflow_y_scrollbar()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .children(self.auxiliary),
+                v_flex().id("composer-auxiliary").flex_shrink_0().gap_2().children(self.auxiliary),
             )
             .child(self.input)
             .child(
