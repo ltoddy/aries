@@ -209,10 +209,24 @@ impl WorkspaceView {
             WorkspaceTab::File(tab) => {
                 render_detail(tab.view().clone().cached(style)).into_any_element()
             },
-            WorkspaceTab::Session(tab) => render_detail(tab.view().clone().cached(style))
+            WorkspaceTab::Session(tab) => div()
+                .size_full()
+                .min_w_0()
+                .min_h_0()
+                .flex()
+                .flex_col()
                 .child(
-                    div().absolute().top_1().right_5().child(self.render_chat_width_menu(tab.id())),
+                    div()
+                        .id(("session-tools", tab.id()))
+                        .flex()
+                        .flex_shrink_0()
+                        .items_center()
+                        .justify_end()
+                        .pr_5()
+                        .pt_1()
+                        .child(self.render_chat_width_menu(tab.id())),
                 )
+                .child(div().flex_1().min_h_0().min_w_0().child(tab.view().clone().cached(style)))
                 .into_any_element(),
         }
     }

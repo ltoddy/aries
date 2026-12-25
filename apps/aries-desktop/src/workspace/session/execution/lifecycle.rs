@@ -15,7 +15,7 @@ impl Execution {
         ui.composer.reset_menu();
         ui.composer.clear_attachments();
         ui.timeline.reset();
-        self.session_id = None;
+        self.set_session_id(None);
         self.queued_session_load = None;
         self.pending_updates.clear();
         self.session_directory_selected = false;
@@ -141,7 +141,7 @@ impl Execution {
                 self.cwd = session.cwd;
                 ui.git_panel.set_directory(self.cwd.clone());
                 ui.git_panel.watch_info(cx);
-                self.session_id = Some(session.session_id);
+                self.set_session_id(Some(session.session_id));
                 self.context_usage = context_usage;
                 ui.composer.restore_draft(draft, window, cx);
                 ui.timeline.rebuild_images();
@@ -155,6 +155,7 @@ impl Execution {
                     .list()
                     .reset_with_uniform_height(self.conversation.messages().len(), px(96.));
                 ui.timeline.list().scroll_to_end();
+                self.refresh_subagents(cx);
             },
             Err(error) => {
                 self.conversation.finish(Some(text::load_error(crate::error::details(&error))));

@@ -62,6 +62,7 @@ impl SessionView {
             p,
             cx,
         );
+        let subagents = self.render_subagents(cx);
         let composer = self.render_composer(width, p, window, cx);
         div()
             .flex_1()
@@ -72,7 +73,17 @@ impl SessionView {
             .text_color(p.foreground())
             .flex()
             .flex_col()
-            .child(timeline)
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .child(timeline)
+                    .children(subagents),
+            )
             .child(composer)
     }
     fn render_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

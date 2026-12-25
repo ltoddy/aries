@@ -49,7 +49,7 @@ impl Execution {
             },
             Event::Ready(response) => {
                 let creating_session = std::mem::take(&mut self.creating_session);
-                self.session_id = Some(response.session_id.clone());
+                self.set_session_id(Some(response.session_id.clone()));
                 if creating_session {
                     let session = agent_client_protocol::v1::schema::SessionInfo::new(
                         response.session_id,
@@ -172,7 +172,7 @@ impl Execution {
         &mut self,
         ui: &mut SessionParts<'_>,
         notification: SessionNotification,
-        cx: &mut App,
+        cx: &mut Context<SessionView>,
     ) {
         if self.session_id.as_ref() != Some(&notification.session_id) {
             return;
@@ -181,6 +181,9 @@ impl Execution {
             self.context_usage = Some(usage);
             self.pet_usage = self.pet_usage.wrapping_add(1);
             return;
+        }
+        if matches!(&notification.update, SessionUpdate::SubagentUpdate(_)) {
+            self.refresh_subagents(cx);
         }
         if matches!(&notification.update, SessionUpdate::AvailableCommandsUpdate(_)) {
             ui.composer.reset_menu();

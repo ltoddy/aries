@@ -8,8 +8,8 @@ use aries_ipc::{ConnectError, Connector, ServeError};
 use aries_proto::aries_service_client::AriesServiceClient;
 use aries_proto::{
     GetSessionSystemPromptRequest, GetSessionSystemPromptResponse, GetTodayTokenUsageRequest,
-    GetTodayTokenUsageResponse, ListTokenUsagesRequest, ListTokenUsagesResponse,
-    ReclaimSpaceRequest,
+    GetTodayTokenUsageResponse, ListSessionSubagentsRequest, ListTokenUsagesRequest,
+    ListTokenUsagesResponse, ReclaimSpaceRequest, Subagent,
 };
 use gpui_kit::{App, Global, Subscription};
 use thiserror::Error;
@@ -53,6 +53,8 @@ pub enum IpcError {
     ListTokenUsages { source: tonic::Status },
     #[error("{}", text::ipc_today_usage())]
     GetTodayTokenUsage { source: tonic::Status },
+    #[error("{}", text::ipc_subagents())]
+    ListSessionSubagents { source: tonic::Status },
     #[error("{}", text::ipc_system_prompt())]
     GetSessionSystemPrompt { source: tonic::Status },
     #[error("{}", text::ipc_estimate_space())]
@@ -104,6 +106,10 @@ impl IpcError {
 
     fn reclaim_space(source: tonic::Status) -> Self {
         Self::ReclaimSpace { source }
+    }
+
+    fn list_session_subagents(source: tonic::Status) -> Self {
+        Self::ListSessionSubagents { source }
     }
 
     fn get_session_system_prompt(source: tonic::Status) -> Self {
@@ -166,6 +172,16 @@ impl Client {
         )
     }
 
+    pub fn list_session_subagents(&self, session_id: String) -> Result<Vec<Subagent>, IpcError> {
+        self.request(
+            session_subagents_request(session_id),
+            REQUEST_TIMEOUT,
+            IpcError::list_session_subagents,
+            |mut service, request| async move { service.list_session_subagents(request).await },
+        )
+        .map(|response| response.subagents)
+    }
+
     pub fn get_session_system_prompt(
         &self,
         session_id: String,
@@ -219,6 +235,10 @@ impl Client {
 
 fn reclaim_space_request(dry_run: bool) -> ReclaimSpaceRequest {
     ReclaimSpaceRequest { dry_run }
+}
+
+fn session_subagents_request(session_id: String) -> ListSessionSubagentsRequest {
+    ListSessionSubagentsRequest { session_id }
 }
 
 fn system_prompt_request(session_id: String) -> GetSessionSystemPromptRequest {

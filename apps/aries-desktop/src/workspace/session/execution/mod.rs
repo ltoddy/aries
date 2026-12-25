@@ -6,6 +6,7 @@ use agent_client_protocol::v1::schema::{
     SessionId, SessionInfo, SessionNotification, SessionUpdate, StopReason, UsageUpdate,
 };
 use agent_client_protocol::{AcpAgentConfig, Error};
+use aries_proto::Subagent;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
@@ -13,6 +14,7 @@ use thiserror::Error;
 
 use crate::acp::{Bridge, Command, DeletionReport, Event, Permission};
 use crate::i18n::session as text;
+use crate::ipc::Ipc;
 use crate::workspace::conversation::Composer;
 use crate::workspace::conversation::draft::Draft;
 use crate::workspace::conversation::model::Conversation;
@@ -35,6 +37,8 @@ pub struct Execution {
     bridge: Option<Bridge>,
     receiver: Option<Task<()>>,
     session_id: Option<SessionId>,
+    subagents: Option<Vec<Subagent>>,
+    subagent_refresh: Option<Task<()>>,
     queued_session_load: Option<SessionInfo>,
     pending_updates: Vec<SessionNotification>,
     drafts: HashMap<SessionId, Draft>,
@@ -173,6 +177,8 @@ impl Execution {
             bridge: None,
             receiver: None,
             session_id: None,
+            subagents: None,
+            subagent_refresh: None,
             queued_session_load: None,
             pending_updates: Vec::new(),
             drafts: HashMap::new(),
@@ -225,6 +231,47 @@ impl Execution {
     }
     pub fn session_id(&self) -> Option<&SessionId> {
         self.session_id.as_ref()
+    }
+    pub fn subagents(&self) -> &[Subagent] {
+        self.subagents.as_deref().unwrap_or_default()
+    }
+    fn set_session_id(&mut self, id: Option<SessionId>) {
+        if self.session_id != id {
+            self.subagent_refresh = None;
+            self.subagents = None;
+            self.session_id = id;
+        }
+    }
+    fn refresh_subagents(&mut self, cx: &mut Context<SessionView>) {
+        let Some(session_id) = self.session_id.clone() else {
+            return;
+        };
+        let client = cx.global::<Ipc>().client();
+        let requested = session_id.to_string();
+        let background =
+            cx.background_executor().spawn(async move { client.list_session_subagents(requested) });
+        self.subagent_refresh = Some(cx.spawn(async move |view, cx| {
+            let subagents = background.await.unwrap_or_else(|error| {
+                tracing::debug!(
+                    %session_id,
+                    error = %crate::error::details(&error),
+                    "无法刷新会话子 Agent 列表",
+                );
+                Vec::new()
+            });
+            let _ = view.update(cx, |this, cx| {
+                this.receive_subagents(&session_id, subagents, cx);
+            });
+        }));
+    }
+    pub fn receive_subagents(&mut self, session_id: &SessionId, subagents: Vec<Subagent>) -> bool {
+        if self.session_id.as_ref() != Some(session_id)
+            || self.subagents.as_ref() == Some(&subagents)
+        {
+            return false;
+        }
+        self.subagents = Some(subagents);
+        true
     }
     pub fn is_disconnected(&self) -> bool {
         self.disconnected
@@ -309,7 +356,7 @@ impl Execution {
         let changed = self.session_id != id
             || cwd.as_ref().is_some_and(|p| &self.cwd != p)
             || self.conversation.title() != title.as_deref();
-        self.session_id = id;
+        self.set_session_id(id);
         if let Some(cwd) = cwd {
             self.cwd = cwd;
         }

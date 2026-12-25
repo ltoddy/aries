@@ -2,6 +2,17 @@ use crate::i18n::session as text;
 use crate::workspace::session::session_view::*;
 
 impl SessionView {
+    pub fn receive_subagents(
+        &mut self,
+        session_id: &SessionId,
+        subagents: Vec<aries_proto::Subagent>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.execution.receive_subagents(session_id, subagents) {
+            cx.notify();
+        }
+    }
+
     pub fn is_empty_tab(&self, cx: &App) -> bool {
         self.execution.session_id().is_none()
             && self.execution.loading_id().is_none()

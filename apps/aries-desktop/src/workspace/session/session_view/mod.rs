@@ -36,6 +36,7 @@ pub enum SessionRenderMode {
 mod composer;
 pub mod management;
 mod plan;
+mod subagents;
 mod system_prompt;
 use self::management::SessionManagement;
 use self::system_prompt::SystemPrompt;
@@ -47,6 +48,7 @@ pub struct SessionView {
     deletion: SessionDeletion,
     composer: Composer,
     timeline: Timeline,
+    subagent_bubble: subagents::SubagentBubble,
     plan_collapsed: bool,
     system_prompt: SystemPrompt,
     git_panel: GitPanel,
@@ -109,6 +111,7 @@ impl SessionView {
             management: SessionManagement::new(),
             composer,
             timeline: Timeline::new(cx),
+            subagent_bubble: subagents::SubagentBubble::new(cx),
             plan_collapsed: false,
             system_prompt: SystemPrompt::new(),
             sidebar: Sidebar::new(),

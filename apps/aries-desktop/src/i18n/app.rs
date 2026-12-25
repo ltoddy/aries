@@ -18,6 +18,7 @@ messages! {
     ipc_reclaim_space: ("无法通过本地 IPC 服务清理空间", "Couldn’t reclaim space using the local IPC service"),
     ipc_usage: ("无法查询本地 IPC 服务的用量数据", "Couldn’t retrieve usage from the local IPC service"),
     ipc_today_usage: ("无法查询本地 IPC 服务的当日用量数据", "Couldn’t retrieve today’s usage from the local IPC service"),
+    ipc_subagents: ("无法查询本地 IPC 服务的子 Agent 列表", "Couldn’t retrieve the session’s subagents from the local IPC service"),
     ipc_system_prompt: ("无法查询本地 IPC 服务的会话系统提示词", "Couldn’t retrieve the session’s system prompt from the local IPC service"),
 }
 

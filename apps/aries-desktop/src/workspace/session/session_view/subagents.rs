@@ -1,0 +1,329 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
+use aries_proto::Subagent;
+use gpui_kit::assets::IconName;
+use gpui_kit::base::POPUP_PRIORITY;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::clipboard::Clipboard;
+use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{ActiveTheme, Icon, Placement, Sizable, ThemeStyled};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+
+use crate::i18n::session as text;
+use crate::workspace::session::session_view::SessionView;
+
+const BUBBLE_PRIORITY: usize = POPUP_PRIORITY - 1;
+
+#[derive(Debug)]
+pub struct SubagentBubble {
+    hidden: bool,
+    vertical_position: f32,
+    visibility_focus: FocusHandle,
+}
+
+impl SubagentBubble {
+    pub fn new(cx: &App) -> Self {
+        Self { hidden: false, vertical_position: 0.5, visibility_focus: cx.focus_handle() }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct BubblePlacement {
+    track: Bounds<Pixels>,
+    bubble_size: Size<Pixels>,
+}
+
+impl BubblePlacement {
+    fn new(track: Bounds<Pixels>, bubble_size: Size<Pixels>) -> Self {
+        Self { track, bubble_size }
+    }
+
+    fn origin(self, position: f32) -> Point<Pixels> {
+        let top = self.track.size.height * position - self.bubble_size.height / 2.;
+        let travel = self.track.size.height - self.bubble_size.height;
+        point(
+            self.track.right() - self.bubble_size.width,
+            self.track.origin.y + top.clamp(Pixels::ZERO, travel),
+        )
+    }
+
+    fn center_y(self, position: f32) -> Pixels {
+        self.origin(position).y + self.bubble_size.height / 2.
+    }
+
+    fn position_for_center(self, y: Pixels) -> f32 {
+        let half_height = self.bubble_size.height / 2.;
+        let y = y - self.track.origin.y;
+        let y = (y - half_height)
+            .clamp(Pixels::ZERO, self.track.size.height - self.bubble_size.height)
+            + half_height;
+        y / self.track.size.height
+    }
+}
+
+struct BubbleDrag {
+    owner: EntityId,
+    pointer_offset: Cell<Pixels>,
+}
+
+impl BubbleDrag {
+    fn new(owner: EntityId) -> Self {
+        Self { owner, pointer_offset: Cell::default() }
+    }
+}
+
+impl SessionView {
+    pub fn render_subagents(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let session_id = self.execution.session_id()?;
+        let subagents = self.execution.subagents();
+        if subagents.is_empty() {
+            return None;
+        }
+
+        let state = &self.subagent_bubble;
+        let position = state.vertical_position;
+        let hidden = state.hidden;
+        let placement = Rc::new(Cell::new(None));
+        let visibility = self.render_subagent_visibility(cx);
+        let shell = div().id(format!("session-subagents:{session_id}")).occlude().popover_style(cx);
+        let bubble =
+            if state.hidden {
+                shell.rounded(cx.theme().radius_full()).p_1().child(visibility)
+            } else {
+                shell
+                    .flex()
+                    .flex_col()
+                    .rounded(cx.theme().radius_2xl())
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .flex_shrink_0()
+                            .gap_1()
+                            .px_2()
+                            .py_1()
+                            .border_b_1()
+                            .border_color(cx.theme().border)
+                            .child(Icon::new(IconName::Bot).small().flex_shrink_0())
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_ellipsis()
+                                    .child(text::subagent_list()),
+                            )
+                            .child(visibility)
+                            .child(self.render_subagent_grip(&placement, cx)),
+                    )
+                    .child(
+                        div()
+                            .id("subagent-list")
+                            .role(Role::List)
+                            .aria_label(text::subagent_list())
+                            .h_auto()
+                            .min_h_0()
+                            .max_h_64()
+                            .overflow_y_scrollbar()
+                            .child(
+                                div().flex().flex_col().p_1().children(
+                                    subagents.iter().map(|agent| render_entry(agent, cx)),
+                                ),
+                            ),
+                    )
+            };
+
+        Some(
+            canvas(
+                move |bounds, window, cx| {
+                    let mask = window.content_mask();
+                    let visible = bounds.intersect(&mask.bounds);
+                    let rem = window.rem_size();
+                    let track = visible.dilate(-rems(0.75).to_pixels(rem));
+                    let min_width = if hidden { 2.5 } else { 6. };
+                    let min_height = if hidden { 2.5 } else { 3. };
+                    if track.size.width < rems(min_width).to_pixels(rem)
+                        || track.size.height < rems(min_height).to_pixels(rem)
+                    {
+                        return;
+                    }
+                    let mut bubble = bubble
+                        .when(!hidden, |bubble| bubble.w_64())
+                        .max_h(track.size.height)
+                        .max_w(track.size.width)
+                        .into_any_element();
+                    let bubble_size = bubble.layout_as_root(AvailableSpace::min_size(), window, cx);
+                    if bubble_size.height > track.size.height
+                        || bubble_size.width > track.size.width
+                    {
+                        return;
+                    }
+                    let resolved = BubblePlacement::new(track, bubble_size);
+                    placement.set(Some(resolved));
+                    window.defer_draw(
+                        bubble,
+                        resolved.origin(position),
+                        BUBBLE_PRIORITY,
+                        Some(mask),
+                    );
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .into_any_element(),
+        )
+    }
+
+    fn render_subagent_visibility(&self, cx: &Context<Self>) -> Button {
+        let state = &self.subagent_bubble;
+        let (icon, label) = if state.hidden {
+            (IconName::Eye, text::show_subagents())
+        } else {
+            (IconName::EyeOff, text::hide_subagents())
+        };
+        Button::new("subagent-visibility")
+            .ghost()
+            .xsmall()
+            .when(state.hidden, |button| button.rounded(cx.theme().radius_full()))
+            .icon(Icon::new(icon))
+            .track_focus(&state.visibility_focus)
+            .aria_expanded(!state.hidden)
+            .accessibility_label(label)
+            .tooltip(label)
+            .tooltip_placement(Placement::Left)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.subagent_bubble.hidden = !this.subagent_bubble.hidden;
+                cx.notify();
+            }))
+    }
+
+    fn render_subagent_grip(
+        &self,
+        placement: &Rc<Cell<Option<BubblePlacement>>>,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let current = self.subagent_bubble.vertical_position;
+        let drag_placement = placement.clone();
+        let move_placement = placement.clone();
+        let key_placement = placement.clone();
+        let muted = cx.theme().muted;
+        let ring = cx.theme().ring;
+        div()
+            .id("subagent-grip")
+            .aria_label(text::move_subagents())
+            .focusable()
+            .tab_index(0)
+            .flex()
+            .items_center()
+            .justify_center()
+            .flex_shrink_0()
+            .size_6()
+            .rounded(cx.theme().radius)
+            .cursor_ns_resize()
+            .text_color(cx.theme().muted_foreground)
+            .hover(|style| style.bg(muted))
+            .focus_visible(|style| style.bg(muted).border_1().border_color(ring))
+            .child(Icon::new(IconName::GripVertical).small())
+            .tooltip(|window, cx| Tooltip::new(text::move_subagents()).build(window, cx))
+            .on_drag(BubbleDrag::new(cx.entity_id()), move |drag, _, window, cx| {
+                if let Some(placement) = drag_placement.get() {
+                    drag.pointer_offset
+                        .set(window.mouse_position().y - placement.center_y(current));
+                }
+                cx.new(|_| EmptyView)
+            })
+            .on_drag_move(cx.listener(move |this, event: &DragMoveEvent<BubbleDrag>, _, cx| {
+                let drag = event.drag(cx);
+                if drag.owner == cx.entity_id()
+                    && let Some(placement) = move_placement.get()
+                {
+                    let center = event.event.position.y - drag.pointer_offset.get();
+                    this.move_subagent_bubble(placement, center, cx);
+                }
+            }))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                let direction = match event.keystroke.key.as_str() {
+                    "up" => -1.,
+                    "down" => 1.,
+                    _ => return,
+                };
+                if event.keystroke.modifiers == Modifiers::none()
+                    && let Some(placement) = key_placement.get()
+                {
+                    let y = placement.center_y(this.subagent_bubble.vertical_position)
+                        + window.rem_size() * direction;
+                    this.move_subagent_bubble(placement, y, cx);
+                    cx.stop_propagation();
+                }
+            }))
+    }
+
+    fn move_subagent_bubble(
+        &mut self,
+        placement: BubblePlacement,
+        center_y: Pixels,
+        cx: &mut Context<Self>,
+    ) {
+        let position = placement.position_for_center(center_y);
+        if self.subagent_bubble.vertical_position != position {
+            self.subagent_bubble.vertical_position = position;
+            cx.notify();
+        }
+    }
+}
+
+fn render_entry(agent: &Subagent, cx: &App) -> impl IntoElement {
+    let name = agent.name.trim();
+    let description = agent.description.trim();
+    let id = SharedString::from(agent.agent_id.clone());
+    let muted = cx.theme().muted;
+    div()
+        .id(id.clone())
+        .role(Role::ListItem)
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap_1()
+        .px_2()
+        .py_1()
+        .rounded(cx.theme().radius)
+        .hover(|style| style.bg(muted))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_sm()
+                .whitespace_normal()
+                .when(!name.is_empty(), |entry| {
+                    entry.child(div().font_weight(FontWeight::MEDIUM).child(name.to_owned()))
+                })
+                .child(
+                    div()
+                        .text_xs()
+                        .font_family(cx.theme().mono_font_family.clone())
+                        .text_color(cx.theme().muted_foreground)
+                        .child(id.clone()),
+                ),
+        )
+        .child(
+            div().flex_shrink_0().child(
+                Clipboard::new("copy-agent-id")
+                    .accessibility_label(text::copy_subagent_id(&id))
+                    .tooltip(text::copy_agent_id())
+                    .value(id),
+            ),
+        )
+        .when(!description.is_empty(), |row| {
+            let description = SharedString::from(description.to_owned());
+            row.aria_description(description.clone()).tooltip(move |window, cx| {
+                Tooltip::new(description.clone()).max_w(rems(24.)).build(window, cx)
+            })
+        })
+}
