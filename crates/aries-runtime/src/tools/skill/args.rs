@@ -3,9 +3,15 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SkillArgs {
     pub name: String,
+    pub args: Option<String>,
 }
 
 impl SkillArgs {
+    pub fn new(name: impl Into<String>, args: Option<String>) -> Self {
+        let name = name.into();
+        Self { name, args }
+    }
+
     pub fn title(&self) -> String {
         format!("Load skill {}", self.name)
     }

@@ -4,9 +4,13 @@ mod output;
 #[cfg(test)]
 mod tests;
 
+use std::borrow::Cow;
+use std::sync::LazyLock;
+
 use aries_extension::skill::SkillDefinition;
 use aries_extension::uri::path_to_uri;
 use itertools::Itertools;
+use regex_lite::{NoExpand, Regex};
 use rig::tool::{Tool, ToolContext};
 use serde_json::Value;
 
@@ -15,6 +19,18 @@ pub use self::error::SkillError;
 pub use self::output::{SkillMetadata, SkillOutput};
 
 pub const NAME: &str = "Skill";
+
+static ARGUMENTS_PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\$ARGUMENTS\b|\$\{ARGUMENTS\}")
+        .expect("the skill argument placeholder regex must be valid")
+});
+
+fn expand_arguments(body: &str, args: &str) -> String {
+    match ARGUMENTS_PLACEHOLDER.replace_all(body, NoExpand(args)) {
+        Cow::Borrowed(body) if !args.is_empty() => format!("{body}\n\nARGUMENTS: {args}"),
+        body => body.into_owned(),
+    }
+}
 
 pub struct SkillTool {
     skills: Vec<SkillDefinition>,
@@ -51,6 +67,10 @@ impl Tool for SkillTool {
                 "name": {
                     "type": "string",
                     "description": "Exact, case-sensitive skill name from available_skills, not a file path, search term or slash command."
+                },
+                "args": {
+                    "type": "string",
+                    "description": "Optional arguments for the skill. Replaces $ARGUMENTS in the skill body, or is appended if there is no placeholder."
                 }
             },
             "required": ["name"]
@@ -83,7 +103,7 @@ impl Tool for SkillTool {
         let mut lines = vec![
             format!(r#"<skill_content name="{}">"#, skill.frontmatter.name),
             format!("# Skill: {}", skill.frontmatter.name),
-            skill.body.clone(),
+            expand_arguments(&skill.body, args.args.as_deref().unwrap_or_default()),
             format!("Base directory for this skill: {}", path_to_uri(dir).await),
             "Relative paths in this skill (e.g., scripts/, reference/) are relative to this base directory."
                 .to_owned(),
