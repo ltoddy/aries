@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 620" role="img" aria-labelledby="title description">
   <title id="title">会话标签布局示意图</title>
-  <desc id="description">会话标签在时间线上方右侧设有聊天宽度菜单，子 Agent 气泡按需悬浮在时间线右侧，默认垂直居中，可上下拖动。居中的对话列从上到下包含可滚动时间线、计划区、辅助区、输入卡片和输入页脚。</desc>
+  <desc id="description">会话标签在时间线上方右侧设有聊天宽度菜单，用户消息锚点在时间线左侧垂直居中，子 Agent 气泡按需悬浮在时间线右侧，默认垂直居中，可上下拖动。居中的对话列从上到下包含可滚动时间线、计划区、辅助区、输入卡片和输入页脚。</desc>
   <style>
     text { font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #15243a; }
     .label { font-size: 16px; font-weight: 650; }
@@ -51,6 +51,12 @@
   <circle cx="216" cy="378" r="8" fill="none" stroke="#3568d4" stroke-width="2" stroke-dasharray="4 3"/>
   <rect x="234" y="369" width="480" height="7" rx="3.5" fill="#d7e0ea"/>
   <rect x="234" y="384" width="360" height="7" rx="3.5" fill="#d7e0ea"/>
+
+  <g aria-label="用户消息锚点">
+    <text class="caption" x="36" y="232">用户消息锚点</text>
+    <rect x="48" y="245" width="8" height="2" rx="1" fill="#9eacbd"/>
+    <rect x="45" y="257" width="14" height="3" rx="1.5" fill="#546983"/>
+  </g>
 
   <rect x="928" y="110" width="5" height="120" rx="2.5" fill="#cdd8e5"/>
   <g aria-label="子 Agent 气泡">

@@ -208,6 +208,7 @@ impl Render for UserAnchors {
             .flex()
             .flex_col()
             .items_center()
+            .justify_center()
             .child(
                 uniform_list(
                     "anchor-marks",
@@ -270,9 +271,9 @@ impl Render for UserAnchors {
                             .collect()
                     }),
                 )
+                .with_sizing_behavior(ListSizingBehavior::Infer)
                 .track_scroll(&self.scroll)
                 .w_full()
-                .flex_1()
                 .min_h_0(),
             )
     }
