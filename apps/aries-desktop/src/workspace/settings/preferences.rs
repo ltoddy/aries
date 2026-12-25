@@ -110,18 +110,19 @@ pub enum Appearance {
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ChatWidth {
-    Comfortable,
+    Focused,
     #[default]
+    Comfortable,
+    #[serde(alias = "full")]
     Wide,
-    Full,
 }
 
 impl ChatWidth {
     pub fn options() -> [(Self, &'static str); 3] {
         [
+            (Self::Focused, conversation::focused()),
             (Self::Comfortable, conversation::comfortable()),
             (Self::Wide, conversation::wide()),
-            (Self::Full, conversation::full_width()),
         ]
     }
 }

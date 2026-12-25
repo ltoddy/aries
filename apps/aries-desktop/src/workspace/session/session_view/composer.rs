@@ -71,7 +71,12 @@ impl SessionView {
                 cx.listener(|this, _, _, cx| this.toggle_prompt_queue(cx)),
                 |id| {
                     cx.listener(move |this, _, window, cx| {
-                        this.remove_queued_prompt(id, window, cx)
+                        this.restore_queued_prompt(id, window, cx)
+                    })
+                },
+                |id| {
+                    cx.listener(move |this, _, window, cx| {
+                        this.delete_queued_prompt(id, window, cx)
                     })
                 },
             ));
