@@ -2,6 +2,8 @@ use rig::ProviderError;
 use rig::completion::PromptError;
 use thiserror::Error;
 
+use crate::context::compaction::CompactionError;
+
 #[derive(Debug, Error)]
 pub enum AriesError {
     #[error("session {0} is busy")]
@@ -12,6 +14,9 @@ pub enum AriesError {
 
     #[error("hook terminated: {0}")]
     HookTerminated(String),
+
+    #[error("{0}")]
+    Compaction(#[source] CompactionError),
 }
 
 impl AriesError {
@@ -26,6 +31,10 @@ impl AriesError {
     pub fn hook_terminated(reason: impl Into<String>) -> Self {
         let reason = reason.into();
         Self::HookTerminated(reason)
+    }
+
+    pub fn compaction(err: CompactionError) -> Self {
+        Self::Compaction(err)
     }
 
     pub fn is_context_exceeded(&self) -> bool {

@@ -14,6 +14,7 @@ mod session_status;
 mod set_session_config_option;
 mod set_session_mode;
 mod set_session_title;
+mod slash_executor;
 
 use std::io;
 use std::sync::Arc;
@@ -41,6 +42,7 @@ pub use self::error::SessionError;
 pub use self::handle::{SessionHandle, SessionSnapshot};
 use self::hook::SessionPromptHook;
 pub use self::session_status::SessionStatus;
+use self::slash_executor::{SlashCommandOutcome, SlashExecutor};
 use crate::agent::AriesAgent;
 use crate::context::compaction::ContextCompactor;
 use crate::context::{ChatContext, ChatHistory};

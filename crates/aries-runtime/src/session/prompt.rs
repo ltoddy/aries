@@ -1,23 +1,23 @@
 use std::collections::VecDeque;
 
 use aries_communicate::AgentEvent;
-use aries_extension::command::SlashCommandsExecutor;
 use aries_extension::hook::HookDecision;
 use aries_extension::hook::input::{
     StopFailureHookInput, StopHookInput, UserPromptSubmitHookInput,
 };
-use aries_extension::skill::SkillExecutor;
 use jiff::ZonedDateTime;
 use rig::agent::PromptResponse;
-use rig::completion::Message;
+use rig::completion::{Message, Usage};
 use rig::message::UserContent;
 use tokio::pin;
 use tokio_util::sync::CancellationToken;
 
+use crate::agent::AriesError;
 use crate::memory::MemoryRetriever;
 use crate::session::agents::TitleAgent;
 use crate::session::{
-    PromptOutcome, Session, message_to_simple_text, system_reminder, system_reminders,
+    PromptOutcome, Session, SlashCommandOutcome, SlashExecutor, message_to_simple_text,
+    system_reminder, system_reminders,
 };
 
 impl Session {
@@ -36,9 +36,21 @@ impl Session {
 
         if let Some(UserContent::Text(text)) = prompt.first()
             && let Some(input) = text.text.trim().strip_prefix("/")
-            && let Some(slash_command) = self.try_execute_slash_command(input).await
         {
-            prompt = vec![UserContent::text(slash_command.trim_start())];
+            let outcome = self.try_execute_slash_command(input).await;
+            match outcome {
+                SlashCommandOutcome::PassThrough => {},
+                SlashCommandOutcome::ReplacePrompt(replacement) => {
+                    prompt = vec![UserContent::text(replacement.trim_start())];
+                },
+                SlashCommandOutcome::SkipPrompt => {
+                    let resp = Box::new(PromptResponse::new("", Usage::default()));
+                    return Ok(PromptOutcome::Completed(resp));
+                },
+                SlashCommandOutcome::CompactionFailed(err) => {
+                    return Err(AriesError::compaction(err));
+                },
+            }
         }
 
         let user_input = message_to_simple_text(&prompt);
@@ -182,15 +194,9 @@ impl Session {
         }
     }
 
-    async fn try_execute_slash_command(&self, input: impl AsRef<str>) -> Option<String> {
-        let input = input.as_ref();
-        let executor = SlashCommandsExecutor::new(&self.extensions.commands);
-        if let Some(command) = executor.execute(input).await {
-            return Some(command);
-        }
-
-        let executor = SkillExecutor::new(&self.extensions.skills);
-        executor.execute(input).await
+    async fn try_execute_slash_command(&mut self, input: impl AsRef<str>) -> SlashCommandOutcome {
+        let executor = SlashExecutor::new(&self.extensions.commands);
+        executor.execute(input, &mut self.compactor).await
     }
 
     async fn recall_context(&self, query: impl AsRef<str>) -> Option<String> {
