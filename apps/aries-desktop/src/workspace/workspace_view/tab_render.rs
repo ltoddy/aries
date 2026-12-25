@@ -68,13 +68,11 @@ impl WorkspaceView {
             .into_iter()
             .enumerate()
             .map(|(index, group)| {
-                let is_active = self.tab_groups.active().id() == group.id();
                 let strip = div()
                     .flex()
                     .min_w_0()
                     .overflow_hidden()
                     .when(index > 0, |strip| strip.border_l_1().border_color(border).pl_2())
-                    .when(is_active, |strip| strip.bg(cx.theme().tab_bar))
                     .child(self.render_tab_strip(group, p, cx));
                 (group.bounds_handle(), strip)
             })

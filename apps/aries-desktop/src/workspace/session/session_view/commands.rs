@@ -8,7 +8,7 @@ impl SessionView {
         self.execution.with_prompt_queue(PromptQueue::toggle);
         cx.notify();
     }
-    pub fn remove_queued_prompt(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn restore_queued_prompt(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         self.execution.with_prompt_queue(|queue| {
             let Some(attachments) = queue.attachments(id) else {
                 return;
@@ -18,6 +18,14 @@ impl SessionView {
             }
             if let Some(draft) = queue.remove(id) {
                 self.composer.append_draft(draft, window, cx);
+                cx.notify();
+            }
+        });
+    }
+    pub fn delete_queued_prompt(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.execution.with_prompt_queue(|queue| {
+            if queue.remove(id).is_some() {
+                self.composer.input().update(cx, |input, cx| input.focus(window, cx));
                 cx.notify();
             }
         });

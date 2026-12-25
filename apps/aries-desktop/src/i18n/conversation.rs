@@ -1,9 +1,9 @@
 messages! {
     chat_width: ("会话宽度", "Chat width"),
     width: ("宽度", "Width"),
+    focused: ("专注", "Focused"),
     comfortable: ("舒适", "Comfortable"),
     wide: ("宽", "Wide"),
-    full_width: ("全宽", "Full width"),
     message: ("消息", "Message"),
     message_placeholder: ("发送消息…", "Write a message…"),
     send: ("发送", "Send"),
@@ -34,6 +34,7 @@ messages! {
     restore_queued: ("移回输入框", "Move to input"),
     restore_queued_message(position): ("将第 {position} 条待发送消息移回输入框", "Move queued message {position} back to the input"),
     restore_queued_loading: ("请等附件添加完成后，再将消息移回输入框。", "Wait for attachments to finish loading before moving the message back."),
+    delete_queued_message(position): ("删除第 {position} 条待发送消息", "Delete queued message {position}"),
     restore_queued_count(limit): ("合并后会超过 {limit} 个附件。请先从输入框移除一些附件，待发送消息仍在队列中。", "Moving this message back would exceed {limit} attachments. Remove attachments from the input first. The message is still queued."),
     restore_queued_size(limit): ("合并后附件会超过 {limit} MiB。请先从输入框移除一些附件，待发送消息仍在队列中。", "Moving this message back would exceed the {limit} MiB attachment limit. Remove attachments from the input first. The message is still queued."),
 }

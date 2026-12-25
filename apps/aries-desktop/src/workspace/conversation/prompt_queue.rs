@@ -95,16 +95,18 @@ impl PromptQueue {
         Some(Draft::new(prompt.text.to_string(), prompt.attachments))
     }
 
-    pub fn render<Remove>(
+    pub fn render<Restore, Delete>(
         &self,
         running: bool,
         p: Palette,
         cx: &App,
         on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-        on_remove: impl Fn(u64) -> Remove,
+        on_restore: impl Fn(u64) -> Restore,
+        on_delete: impl Fn(u64) -> Delete,
     ) -> AnyElement
     where
-        Remove: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        Restore: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        Delete: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     {
         if self.is_empty() {
             return div().into_any_element();
@@ -174,13 +176,16 @@ impl PromptQueue {
                         .min_h_0()
                         .max_h(rems(12.))
                         .overflow_y_scrollbar()
-                        .child(
-                            div().px_2().pb_2().flex().flex_col().gap_1().children(
-                                self.prompts.iter().enumerate().map(|(ix, prompt)| {
-                                    prompt.render(ix + 1, p, on_remove(prompt.id))
-                                }),
-                            ),
-                        ),
+                        .child(div().px_2().pb_2().flex().flex_col().gap_1().children(
+                            self.prompts.iter().enumerate().map(|(ix, prompt)| {
+                                prompt.render(
+                                    ix + 1,
+                                    p,
+                                    on_restore(prompt.id),
+                                    on_delete(prompt.id),
+                                )
+                            }),
+                        )),
                 )
             })
             .into_any_element()
@@ -215,7 +220,8 @@ impl QueuedPrompt {
         &self,
         position: usize,
         p: Palette,
-        on_remove: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        on_restore: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        on_delete: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> AnyElement {
         let id = self.id;
         let preview = if self.preview.is_empty() {
@@ -266,7 +272,18 @@ impl QueuedPrompt {
                     .flex_shrink_0()
                     .label(text::restore_queued())
                     .accessibility_label(text::restore_queued_message(position))
-                    .on_click(on_remove),
+                    .on_click(on_restore),
+            )
+            .child(
+                Button::new(("delete-queued-prompt", id))
+                    .danger()
+                    .outline()
+                    .small()
+                    .flex_shrink_0()
+                    .icon(IconName::Trash)
+                    .tooltip(text::delete_queued_message(position))
+                    .accessibility_label(text::delete_queued_message(position))
+                    .on_click(on_delete),
             )
             .into_any_element()
     }
