@@ -3,7 +3,7 @@ use gpui_kit::base::motion::{Presence, Transition};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size};
+use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -50,52 +50,49 @@ impl ComposerLayout {
                 .max(Pixels::ZERO);
         let footer_height = (rem * 3.).min(remaining_height * 0.4);
         let auxiliary_height = remaining_height - footer_height;
-        div().flex_shrink_0().min_w_0().px_8().pt_1().pb_2().child(
-            chat_column(width)
-                .flex()
-                .flex_col()
-                .gap_1()
-                .children(self.plan)
-                .child(
-                    div()
-                        .id("composer-auxiliary")
-                        .min_h_0()
-                        .max_h(auxiliary_height)
-                        .overflow_y_scrollbar()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .children(self.auxiliary),
-                )
-                .child(self.input)
-                .child(
-                    div()
-                        .id("composer-footer")
-                        .min_h_0()
-                        .max_h(footer_height)
-                        .overflow_y_scrollbar()
-                        .flex()
-                        .items_center()
-                        .flex_wrap()
-                        .gap_2()
-                        .min_w_0()
-                        .child(div().flex_1().min_w_0().children(self.config))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .ml_auto()
-                                .text_xs()
-                                .text_color(p.muted())
-                                .whitespace_normal()
-                                .text_right()
-                                .child(text::composer_shortcuts(
-                                    send_key.send_label(),
-                                    mode.label(),
-                                    send_key.newline_label(),
-                                )),
-                        ),
-                ),
-        )
+        let column = v_flex()
+            .gap_1()
+            .children(self.plan)
+            .child(
+                div()
+                    .id("composer-auxiliary")
+                    .min_h_0()
+                    .max_h(auxiliary_height)
+                    .overflow_y_scrollbar()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .children(self.auxiliary),
+            )
+            .child(self.input)
+            .child(
+                div()
+                    .id("composer-footer")
+                    .min_h_0()
+                    .max_h(footer_height)
+                    .overflow_y_scrollbar()
+                    .flex()
+                    .items_center()
+                    .flex_wrap()
+                    .gap_2()
+                    .min_w_0()
+                    .child(div().flex_1().min_w_0().children(self.config))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .ml_auto()
+                            .text_xs()
+                            .text_color(p.muted())
+                            .whitespace_normal()
+                            .text_right()
+                            .child(text::composer_shortcuts(
+                                send_key.send_label(),
+                                mode.label(),
+                                send_key.newline_label(),
+                            )),
+                    ),
+            );
+        div().flex_shrink_0().min_w_0().px_8().pt_1().pb_2().child(chat_column(width, column))
     }
 }
 

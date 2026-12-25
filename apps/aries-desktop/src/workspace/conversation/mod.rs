@@ -13,7 +13,7 @@ mod tool_content;
 mod tool_details;
 pub mod tool_message;
 mod user_message;
-use gpui_kit::{App, ClickEvent, Div, Styled, Window, div, rems};
+use gpui_kit::{App, ClickEvent, Div, ParentElement, Styled, Window, div, relative, rems};
 
 pub use self::composer::{
     Composer, ComposerButtons, ComposerInput, ComposerLayout, PermissionPrompt, SendMode,
@@ -21,19 +21,24 @@ pub use self::composer::{
 pub use self::slash_commands::CommandMenuAction;
 pub use self::text::single_line;
 use crate::workspace::settings::ChatWidth;
-use crate::workspace::settings::typography::BASE_FONT_SIZE;
 
-const FOCUSED_CHAT_WIDTH: f32 = 440.;
-const COMFORTABLE_CHAT_WIDTH: f32 = 696.;
-const WIDE_CHAT_WIDTH: f32 = 952.;
+const MIN_CHAT_WIDTH_REM: f32 = 36.;
 
-fn chat_column(width: ChatWidth) -> Div {
-    let max_width = match width {
-        ChatWidth::Focused => FOCUSED_CHAT_WIDTH,
-        ChatWidth::Comfortable => COMFORTABLE_CHAT_WIDTH,
-        ChatWidth::Wide => WIDE_CHAT_WIDTH,
+fn chat_column(width: ChatWidth, column: Div) -> Div {
+    let (width_fraction, max_width_rem) = match width {
+        ChatWidth::Focused => (0.8, 42.),
+        ChatWidth::Comfortable => (0.88, 58.),
+        ChatWidth::Wide => (1., 88.),
     };
-    div().w_full().min_w_0().max_w(rems(max_width / BASE_FONT_SIZE)).mx_auto()
+    let max_container_width = rems(max_width_rem / width_fraction);
+    div()
+        .w_full()
+        .min_w_0()
+        .max_w(max_container_width)
+        .mx_auto()
+        .flex()
+        .justify_center()
+        .child(column.min_w(relative(width_fraction)).flex_basis(rems(MIN_CHAT_WIDTH_REM)))
 }
 
 pub type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;

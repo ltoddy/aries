@@ -73,7 +73,7 @@ impl Timeline {
                                 if matches!(slot, Slot::Work(_)) && !expanded {
                                     return div().into_any_element();
                                 }
-                                let mut column = chat_column(width).flex().flex_col().gap_1();
+                                let mut column = v_flex().gap_1();
                                 if let Slot::Summary(turn) = slot
                                     && (!live || !expanded)
                                 {
@@ -120,7 +120,7 @@ impl Timeline {
                                     .w_full()
                                     .when(is_user && index > 0, |row| row.pt_5())
                                     .pb(gap)
-                                    .child(column)
+                                    .child(chat_column(width, column))
                                     .into_any_element()
                             })
                         })
@@ -187,13 +187,15 @@ fn render_loading_timeline(width: ChatWidth, cx: &App) -> impl IntoElement {
         .px_8()
         .py_2()
         .child(
-            chat_column(width)
-                .flex_shrink_0()
-                .flex()
-                .flex_col()
-                .gap_6()
-                .child(turn("previous-turn", 0.5, 0.6))
-                .child(turn("latest-turn", 0.35, 0.45)),
+            chat_column(
+                width,
+                v_flex().gap_6().child(turn("previous-turn", 0.5, 0.6)).child(turn(
+                    "latest-turn",
+                    0.35,
+                    0.45,
+                )),
+            )
+            .flex_shrink_0(),
         )
 }
 
