@@ -178,11 +178,6 @@ impl Tool for AgentTool {
             .max_turns(self.state.turns().as_usize())
             .build();
 
-        let session_id = format!("agent-{}", nanoid::nanoid!());
-        let subagent_update =
-            SubagentUpdate::new(&session_id).title(&title).description(&args.description);
-        self.notifier.send_subagent_update(subagent_update);
-
         let mut subagent_repo = SubagentRepository::new(self.db.clone());
         let _ = subagent_repo
             .save(
@@ -194,6 +189,11 @@ impl Tool for AgentTool {
                 &args.prompt,
             )
             .await;
+
+        let session_id = format!("agent-{}", nanoid::nanoid!());
+        let subagent_update =
+            SubagentUpdate::new(&session_id).title(&title).description(&args.description);
+        self.notifier.send_subagent_update(subagent_update);
 
         let message_id = format!("agent-message-{}", nanoid::nanoid!());
 
