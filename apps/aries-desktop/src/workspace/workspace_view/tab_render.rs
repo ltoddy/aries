@@ -1,4 +1,4 @@
-use crate::workspace::workspace_view::closable_tab::ClosableTab;
+use crate::workspace::workspace_view::closable_tab::{ClosableTab, DocumentTabState};
 use crate::workspace::workspace_view::*;
 
 fn collect_title_groups<'a>(node: &'a TabNode, groups: &mut Vec<&'a TabGroup>) {
@@ -570,14 +570,14 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = tab.id();
-        let active = group.selected() == Some(id);
+        let state = DocumentTabState::new(id, group.selected(), self.active_id());
         let pending = tab.is_pending(cx);
         let TabMeta { title, tooltip, status, indicator, notice } = tab.meta(self, p, cx);
         let notice = notice
             .map(|notice| div().text_xs().text_color(p.muted()).child(notice).into_any_element());
         let tab_label = text::switch_tab(&title, &status);
         let drag_title = title.clone();
-        let tab = ClosableTab::document(id, width, p, active, cx).render(
+        let tab = ClosableTab::document(id, width, p, state, cx).render(
             |button, label| {
                 button
                     .accessibility_label(tab_label)

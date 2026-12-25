@@ -8,6 +8,25 @@ use gpui_kit::*;
 
 use crate::workspace::settings::palette::Palette;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DocumentTabState {
+    Inactive,
+    Selected,
+    Focused,
+}
+
+impl DocumentTabState {
+    pub fn new(id: usize, selected_id: Option<usize>, active_id: Option<usize>) -> Self {
+        if active_id == Some(id) {
+            Self::Focused
+        } else if selected_id == Some(id) {
+            Self::Selected
+        } else {
+            Self::Inactive
+        }
+    }
+}
+
 pub struct ClosableTab {
     row: Stateful<Div>,
     select: Button,
@@ -16,23 +35,33 @@ pub struct ClosableTab {
 }
 
 impl ClosableTab {
-    pub fn document(id: usize, width: Rems, p: Palette, active: bool, cx: &App) -> Self {
+    pub fn document(id: usize, width: Rems, p: Palette, state: DocumentTabState, cx: &App) -> Self {
         let ids = [("tab", id).into(), ("tab-button", id).into(), ("close-tab", id).into()];
         let tab = Self::new(ids, p.muted(), cx);
+        let background = match state {
+            DocumentTabState::Inactive => None,
+            DocumentTabState::Selected => Some(p.tab_selected()),
+            DocumentTabState::Focused => Some(cx.theme().tab_active),
+        };
+        let selected = background.is_some();
         Self {
             row: tab
                 .row
                 .w(width)
                 .max_w_full()
-                .when(active, |row| row.bg(p.tab_selected()))
-                .when(!active, |row| row.hover(move |style| style.bg(p.hover()))),
+                .when_some(background, |row, background| row.bg(background))
+                .when(!selected, |row| row.hover(move |style| style.bg(p.hover()))),
             select: tab
                 .select
                 .custom(ButtonCustomVariant::new(cx).active(cx.theme().button_active)),
             label: tab
                 .label
-                .text_color(if active { p.foreground() } else { p.muted() })
-                .when(active, |label| label.font_weight(FontWeight::SEMIBOLD)),
+                .text_color(if selected { p.foreground() } else { p.muted() })
+                .font_weight(match state {
+                    DocumentTabState::Inactive => FontWeight::NORMAL,
+                    DocumentTabState::Selected => FontWeight::SEMIBOLD,
+                    DocumentTabState::Focused => FontWeight::BOLD,
+                }),
             close: tab.close,
         }
     }

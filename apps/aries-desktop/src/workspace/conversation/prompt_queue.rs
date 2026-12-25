@@ -270,7 +270,8 @@ impl QueuedPrompt {
                     .ghost()
                     .small()
                     .flex_shrink_0()
-                    .label(text::restore_queued())
+                    .icon(IconName::Undo)
+                    .tooltip(text::restore_queued())
                     .accessibility_label(text::restore_queued_message(position))
                     .on_click(on_restore),
             )
