@@ -195,7 +195,7 @@ impl Session {
     }
 
     async fn try_execute_slash_command(&mut self, input: impl AsRef<str>) -> SlashCommandOutcome {
-        let executor = SlashExecutor::new(&self.extensions.commands);
+        let executor = SlashExecutor::new(&self.extensions.commands, &self.extensions.skills);
         executor.execute(input, &mut self.compactor).await
     }
 
