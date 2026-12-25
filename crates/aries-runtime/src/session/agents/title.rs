@@ -1,4 +1,5 @@
-use rig::message::UserContent;
+use rig::completion::{AssistantContent, Message};
+use rig::message::{AssistantMessage, UserContent};
 use rig::{Agent, AgentBuilder};
 use toasty::Db;
 
@@ -37,8 +38,26 @@ impl TitleAgent {
         Self { inner }
     }
 
-    pub async fn title(&self, prompt: Vec<UserContent>) -> Option<String> {
-        let resp = self.inner.prompt(prompt).await.ok()?;
+    pub async fn title(
+        &self,
+        prompt: Vec<UserContent>,
+        history: impl IntoIterator<Item = impl Into<Message>>,
+    ) -> Option<String> {
+        let history = history
+            .into_iter()
+            .map(Into::into)
+            .map(|m| match m {
+                Message::System { .. } | Message::User { .. } => m,
+                Message::Assistant(am) => Message::Assistant(AssistantMessage::new(
+                    am.content
+                        .into_iter()
+                        .filter(|m| matches!(m, AssistantContent::Text(_)))
+                        .collect(),
+                )),
+            })
+            .collect::<Vec<_>>();
+
+        let resp = self.inner.prompt(prompt).history(history).await.ok()?;
         let output = resp.output();
         let output = output.trim();
         if output.is_empty() {

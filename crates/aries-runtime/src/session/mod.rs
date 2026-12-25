@@ -62,6 +62,8 @@ struct Session {
 
     state: State,
 
+    amount_prompts: usize, // 用户输入了多少次 prompts
+
     chat_history: ChatHistory,
     chat_context: ChatContext,
 

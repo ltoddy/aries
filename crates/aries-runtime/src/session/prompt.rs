@@ -32,13 +32,14 @@ impl Session {
         F: FnMut(AgentEvent) -> Fut,
         Fut: Future<Output = ()>,
     {
+        self.amount_prompts += 1;
+
         if let Some(UserContent::Text(text)) = prompt.first()
             && let Some(input) = text.text.trim().strip_prefix("/")
             && let Some(slash_command) = self.try_execute_slash_command(input).await
         {
             prompt = vec![UserContent::text(slash_command.trim_start())];
         }
-        self.spawn_session_title_task(prompt.clone()).await;
 
         let user_input = message_to_simple_text(&prompt);
         let hook_context = self.fire_user_prompt_submit(&user_input).await?;
@@ -50,6 +51,8 @@ impl Session {
         if let Some(reminder) = context {
             history.push(system_reminder(reminder));
         }
+
+        self.spawn_session_title_task(prompt.clone(), history.clone()).await;
 
         // TODO 代码需要优化设计
 
@@ -114,7 +117,15 @@ impl Session {
         Ok(PromptOutcome::Completed(Box::new(prompt_res?)))
     }
 
-    async fn spawn_session_title_task(&self, prompt: Vec<UserContent>) {
+    async fn spawn_session_title_task(
+        &self,
+        prompt: Vec<UserContent>,
+        history: impl IntoIterator<Item = impl Into<Message>> + Send + 'static,
+    ) {
+        if !matches!(self.amount_prompts, 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128) {
+            return;
+        }
+
         let notifier = self.notifier.clone();
         let state = self.state.clone();
         let session_id = state.session_id();
@@ -130,7 +141,7 @@ impl Session {
             }
 
             let agent = TitleAgent::new(state, db);
-            if let Some(title) = agent.title(prompt).await {
+            if let Some(title) = agent.title(prompt, history).await {
                 let _ = session_repo.update_title_by_session_id(session_id, &title).await;
 
                 let now = ZonedDateTime::now();

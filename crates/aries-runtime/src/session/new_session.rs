@@ -116,6 +116,7 @@ impl Session {
             config,
             agent,
             state,
+            amount_prompts: 0,
             chat_history,
             chat_context,
             session_repo,

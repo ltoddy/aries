@@ -9,6 +9,7 @@ use aries_extension::mcp::McpDefinition;
 use aries_init::GlobalContext;
 use aries_persistence::{SessionRepository, SubagentRepository};
 use aries_settings::{ModelConfig, Setting};
+use rig::completion::Message;
 use rig::tool::server::ToolServer;
 use toasty::Db;
 
@@ -55,6 +56,13 @@ impl Session {
 
         let chat_history = ChatHistory::new(&session_dir);
         let chat_context = ChatContext::new(&session_dir).await;
+
+        let amount_prompts = chat_context
+            .history()
+            .await
+            .iter()
+            .filter(|m| matches!(m, Message::User { .. }))
+            .count();
 
         aries_logger::register(&id, &session_dir);
         let (notifier, receiver) = Notifier::channel();
@@ -103,6 +111,7 @@ impl Session {
             config,
             agent,
             state,
+            amount_prompts,
             chat_history,
             chat_context,
             session_repo,
