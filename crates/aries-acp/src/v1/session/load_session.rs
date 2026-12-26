@@ -6,13 +6,12 @@ use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Client, Error};
 use aries_runtime::registry::SharedRegistry;
 use aries_runtime::session::DEFAULT_AGENT_NAME;
-use tracing::{info, instrument};
+use tracing::info;
 
 use crate::v1::mcp::McpServers;
 use crate::v1::prompt::session_update::SessionUpdates;
 use crate::v1::session::config::{config_options, modes};
 
-#[instrument(name = "acp.load_session", skip_all, fields(session_id = %req.session_id))]
 pub async fn load_session(
     req: LoadSessionRequest,
     responder: Responder<LoadSessionResponse>,

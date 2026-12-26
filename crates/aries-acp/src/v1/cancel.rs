@@ -2,7 +2,7 @@ use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{self, CancelNotification, CancelRequestNotification};
 use agent_client_protocol::{Client, Error};
 use aries_runtime::registry::SharedRegistry;
-use tracing::{info, instrument};
+use tracing::info;
 
 pub async fn cancel_request(
     notif: CancelRequestNotification,
@@ -14,7 +14,6 @@ pub async fn cancel_request(
     Ok(())
 }
 
-#[instrument(name = "acp.cancel", skip_all, fields(session_id = %args.session_id))]
 pub async fn cancel(
     args: CancelNotification,
     _: ConnectionTo<Client>,

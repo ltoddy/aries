@@ -504,7 +504,6 @@ dependencies = [
  "aries-communicate",
  "aries-extension",
  "aries-init",
- "aries-logger",
  "aries-persistence",
  "aries-runtime",
  "aries-settings",
@@ -524,6 +523,7 @@ dependencies = [
  "toasty",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "tree-sitter",
  "tree-sitter-bash 0.25.1",
 ]
@@ -637,18 +637,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aries-logger"
-version = "0.1.0"
-dependencies = [
- "colored",
- "jiff 1.1.1",
- "parking_lot 0.13.0",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
-]
-
-[[package]]
 name = "aries-persistence"
 version = "0.1.0"
 dependencies = [
@@ -676,7 +664,6 @@ dependencies = [
  "aries-communicate",
  "aries-extension",
  "aries-init",
- "aries-logger",
  "aries-persistence",
  "aries-settings",
  "async-trait",

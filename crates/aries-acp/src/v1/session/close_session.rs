@@ -2,9 +2,8 @@ use agent_client_protocol::v1::schema::{CloseSessionRequest, CloseSessionRespons
 use agent_client_protocol::v1::{ConnectionTo, Responder, schema};
 use agent_client_protocol::{Client, Error};
 use aries_runtime::registry::SharedRegistry;
-use tracing::{info, instrument};
+use tracing::info;
 
-#[instrument(name = "acp.close_session", skip_all, fields(session_id = %req.session_id))]
 pub async fn close_session(
     req: CloseSessionRequest,
     responder: Responder<CloseSessionResponse>,

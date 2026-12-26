@@ -5,12 +5,11 @@ use agent_client_protocol::v1::schema::{
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Client, Error};
 use aries_runtime::registry::SharedRegistry;
-use tracing::{info, instrument};
+use tracing::info;
 
 use crate::v1::mcp::McpServers;
 use crate::v1::session::config::{config_options, modes};
 
-#[instrument(name = "acp.resume_session", skip_all, fields(session_id = %req.session_id))]
 pub async fn resume_session(
     req: ResumeSessionRequest,
     responder: Responder<ResumeSessionResponse>,

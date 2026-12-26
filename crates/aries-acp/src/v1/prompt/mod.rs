@@ -14,12 +14,11 @@ use aries_communicate::AgentEvent;
 use aries_runtime::registry::SharedRegistry;
 use aries_runtime::session::PromptOutcome;
 use jiff::Timestamp;
-use tracing::{info, instrument};
+use tracing::info;
 
 use self::message::into_user_contents;
 use self::session_update::SessionUpdates;
 
-#[instrument(name = "acp.prompt", skip_all, fields(session_id = %req.session_id))]
 pub async fn prompt(
     req: PromptRequest,
     responder: Responder<PromptResponse>,

@@ -2,9 +2,8 @@ use agent_client_protocol::v1::schema::{DeleteSessionRequest, DeleteSessionRespo
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Client, Error};
 use aries_runtime::registry::SharedRegistry;
-use tracing::{info, instrument};
+use tracing::info;
 
-#[instrument(name = "acp.delete_session", skip_all, fields(session_id = %req.session_id))]
 pub async fn delete_session(
     req: DeleteSessionRequest,
     responder: Responder<DeleteSessionResponse>,

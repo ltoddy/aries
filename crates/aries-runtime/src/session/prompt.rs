@@ -21,7 +21,6 @@ use crate::session::{
 };
 
 impl Session {
-    #[tracing::instrument(name = "prompt", skip_all, fields(session_id = %self.state.session_id()))]
     pub async fn prompt<F, Fut>(
         &mut self,
         mut prompt: Vec<UserContent>,
