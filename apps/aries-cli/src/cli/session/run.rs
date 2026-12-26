@@ -20,8 +20,6 @@ pub async fn execute(gctx: GlobalContext) -> Result<()> {
     let mut registry =
         SessionRegistry::new(gctx.clone(), setting).await.map_err(Error::registry)?;
 
-    aries_logger::init(gctx.root_dir().join("logs"));
-
     let current_dir = gctx.current_dir();
 
     let session =

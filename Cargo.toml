@@ -8,7 +8,6 @@ members = [
     "crates/aries-extension",
     "crates/aries-init",
     "crates/aries-ipc",
-    "crates/aries-logger",
     "crates/aries-persistence",
     "crates/aries-proto",
     "crates/aries-runtime",
@@ -32,7 +31,6 @@ aries-apis = { version = "0.1.0", path = "crates/aries-apis" }
 aries-communicate = { version = "0.1.0", path = "crates/aries-communicate" }
 aries-extension = { version = "0.1.0", path = "crates/aries-extension" }
 aries-init = { version = "0.1.0", path = "crates/aries-init" }
-aries-logger = { version = "0.1.0", path = "crates/aries-logger" }
 aries-persistence = { version = "0.1.0", path = "crates/aries-persistence" }
 aries-proto = { version = "0.1.0", path = "crates/aries-proto" }
 aries-runtime = { version = "0.1.0", path = "crates/aries-runtime" }
@@ -61,7 +59,7 @@ toasty = { version = "0.12", default-features = false }
 tokio = "1"
 tonic = { version = "0.14", default-features = false }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "smallvec", "tracing-log"] }
+tracing-subscriber = "0.3"
 url = "2.5"
 
 [profile.dev]

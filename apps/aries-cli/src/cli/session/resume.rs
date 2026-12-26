@@ -30,8 +30,6 @@ pub async fn execute(args: ResumeSessionsArgs, gctx: GlobalContext) -> Result<()
     let mut registry =
         SessionRegistry::new(gctx.clone(), setting).await.map_err(Error::registry)?;
 
-    aries_logger::init(gctx.root_dir().join("logs"));
-
     let session = registry
         .load_session(&session_id, McpDefinition::empty())
         .await

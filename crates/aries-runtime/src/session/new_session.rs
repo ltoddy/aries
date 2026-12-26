@@ -47,7 +47,6 @@ impl Session {
             .await
             .map_err(SessionError::db)?;
 
-        aries_logger::register(&id, &session_dir);
         tokio::try_join!(
             tokio::fs::create_dir_all(&session_dir),
             tokio::fs::create_dir_all(&transcript_dir),

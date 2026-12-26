@@ -64,7 +64,6 @@ impl Session {
             .filter(|m| matches!(m, Message::User { .. }))
             .count();
 
-        aries_logger::register(&id, &session_dir);
         let (notifier, receiver) = Notifier::channel();
         let tool_server_handle = ToolServer::new().run();
         let mcp_clients = mcp::connect(&extensions.mcps, tool_server_handle.clone()).await;

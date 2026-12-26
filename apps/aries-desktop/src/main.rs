@@ -40,7 +40,7 @@ gpui_kit::actions!(
 );
 
 fn main() -> std::process::ExitCode {
-    error::init();
+    tracing_subscriber::fmt::init();
     match startup::run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {

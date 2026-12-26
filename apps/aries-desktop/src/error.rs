@@ -9,10 +9,6 @@ use gpui_kit::{Anchor, App, ClipboardItem, SharedString, Window};
 
 use crate::i18n::app as text;
 
-pub fn init() {
-    let _ = tracing_subscriber::fmt().with_target(false).with_writer(std::io::stderr).try_init();
-}
-
 pub fn details(error: &(dyn Error + 'static)) -> String {
     let mut message = error.to_string();
     let mut source = error.source();

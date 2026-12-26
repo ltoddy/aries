@@ -21,6 +21,7 @@ static GLOBAL: MiMalloc = MiMalloc;
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = cli::Args::parse();
+    tracing_subscriber::fmt().with_writer(std::io::stderr).init();
 
     let gctx = GlobalContext::new().await;
     aries_init::init(gctx.root_dir()).await;

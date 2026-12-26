@@ -58,7 +58,7 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
 tonic = { workspace = true, features = ["channel"] }
 tracing.workspace = true
-tracing-subscriber = { workspace = true, features = ["ansi"] }
+tracing-subscriber.workspace = true
 transcribe-cpp = { version = "=0.4.2", default-features = false }
 url.workspace = true
 
