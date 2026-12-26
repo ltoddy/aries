@@ -521,7 +521,6 @@ dependencies = [
  "rustyline",
  "rustyline-derive",
  "serde_json",
- "thiserror 2.0.21",
  "toasty",
  "tokio",
  "tracing",

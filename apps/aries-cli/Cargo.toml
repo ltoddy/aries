@@ -38,7 +38,6 @@ rig.workspace = true
 rustyline = { version = "19.0", default-features = false, features = ["with-file-history"] }
 rustyline-derive = "0.13"
 serde_json.workspace = true
-thiserror.workspace = true
 toasty.workspace = true
 tokio = { workspace = true, features = ["fs", "macros", "rt-multi-thread"] }
 tracing.workspace = true

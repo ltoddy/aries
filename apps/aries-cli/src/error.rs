@@ -1,45 +1,66 @@
+use std::error::Error as StdError;
+use std::fmt;
 use std::path::PathBuf;
 
 use aries_runtime::agent::AriesError;
 use aries_runtime::registry::RegistryError;
 use aries_settings::SettingError;
 use rustyline::error::ReadlineError;
-use thiserror::Error;
 
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum Error {
-    #[error(transparent)]
     Setting(SettingError),
-
-    #[error(transparent)]
     Registry(RegistryError),
-
-    #[error(transparent)]
     Prompt(AriesError),
-
-    #[error(transparent)]
     Readline(ReadlineError),
-
-    #[error(transparent)]
     Dialog(dialoguer::Error),
-
-    #[error(transparent)]
     Acp(agent_client_protocol::Error),
-
-    #[error(transparent)]
     Storage(toasty::Error),
-
-    #[error("failed to load setting; run `aries` in a terminal to configure a model")]
-    LoadSetting(#[source] SettingError),
-
-    #[error("{operation} {}", root_dir.display())]
+    LoadSetting(SettingError),
     Database { operation: &'static str, root_dir: PathBuf, source: toasty::Error },
-
-    #[error("failed to delete sessions from local storage: {session_ids:?}")]
     DeleteSessions { session_ids: Vec<String>, source: toasty::Error },
+    BashLanguage(tree_sitter::LanguageError),
+}
 
-    #[error("setting tree-sitter bash language")]
-    BashLanguage(#[source] tree_sitter::LanguageError),
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Setting(source) => fmt::Display::fmt(source, f),
+            Self::Registry(source) => fmt::Display::fmt(source, f),
+            Self::Prompt(source) => fmt::Display::fmt(source, f),
+            Self::Readline(source) => fmt::Display::fmt(source, f),
+            Self::Dialog(source) => fmt::Display::fmt(source, f),
+            Self::Acp(source) => fmt::Display::fmt(source, f),
+            Self::Storage(source) => fmt::Display::fmt(source, f),
+            Self::LoadSetting(_) => f.write_str(
+                "failed to load setting; run `aries` in a terminal to configure a model",
+            ),
+            Self::Database { operation, root_dir, .. } => {
+                write!(f, "{operation} {}", root_dir.display())
+            },
+            Self::DeleteSessions { session_ids, .. } => {
+                write!(f, "failed to delete sessions from local storage: {session_ids:?}")
+            },
+            Self::BashLanguage(_) => f.write_str("setting tree-sitter bash language"),
+        }
+    }
+}
+
+impl StdError for Error {
+    fn source(&self) -> Option<&(dyn StdError + 'static)> {
+        match self {
+            Self::Setting(source) => StdError::source(source),
+            Self::Registry(source) => StdError::source(source),
+            Self::Prompt(source) => StdError::source(source),
+            Self::Readline(source) => StdError::source(source),
+            Self::Dialog(source) => StdError::source(source),
+            Self::Acp(source) => StdError::source(source),
+            Self::Storage(source) => StdError::source(source),
+            Self::LoadSetting(source) => Some(source),
+            Self::Database { source, .. } | Self::DeleteSessions { source, .. } => Some(source),
+            Self::BashLanguage(source) => Some(source),
+        }
+    }
 }
 
 impl Error {
