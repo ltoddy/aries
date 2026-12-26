@@ -1,8 +1,8 @@
-use std::io;
+use std::error::Error;
 use std::process::Stdio;
 use std::time::{Duration, TryFromFloatSecsError};
+use std::{fmt, io};
 
-use thiserror::Error;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 use tokio::time::error::Elapsed;
@@ -142,22 +142,37 @@ fn plain_stdout_adds_context(hook_event_name: &str) -> bool {
     matches!(hook_event_name, "SessionStart" | "UserPromptSubmit" | "UserPromptExpansion")
 }
 
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum BashHookError {
-    #[error("invalid hook timeout {timeout}: {source}")]
     InvalidTimeout { timeout: f64, source: TryFromFloatSecsError },
-    #[error("failed to spawn shell process: {0}")]
-    Spawn(#[source] io::Error),
-    #[error("failed to write stdin to hook process: {0}")]
-    Stdin(#[source] io::Error),
-    #[error("failed to wait hook process: {0}")]
-    Wait(#[source] io::Error),
-    #[error("hook timed out after {timeout:?}")]
-    Timeout {
-        timeout: Duration,
-        #[source]
-        source: Elapsed,
-    },
+    Spawn(io::Error),
+    Stdin(io::Error),
+    Wait(io::Error),
+    Timeout { timeout: Duration, source: Elapsed },
+}
+
+impl fmt::Display for BashHookError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidTimeout { timeout, source } => {
+                write!(f, "invalid hook timeout {timeout}: {source}")
+            },
+            Self::Spawn(source) => write!(f, "failed to spawn shell process: {source}"),
+            Self::Stdin(source) => write!(f, "failed to write stdin to hook process: {source}"),
+            Self::Wait(source) => write!(f, "failed to wait hook process: {source}"),
+            Self::Timeout { timeout, .. } => write!(f, "hook timed out after {timeout:?}"),
+        }
+    }
+}
+
+impl Error for BashHookError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::InvalidTimeout { source, .. } => Some(source),
+            Self::Spawn(source) | Self::Stdin(source) | Self::Wait(source) => Some(source),
+            Self::Timeout { source, .. } => Some(source),
+        }
+    }
 }
 
 impl BashHookError {

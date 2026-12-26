@@ -8,7 +8,6 @@ use thiserror::Error;
 use crate::sandbox::SandboxMode;
 
 #[derive(Debug, Error)]
-#[non_exhaustive]
 pub enum SettingsError {
     #[error("failed to read settings {}: {source}", path.display())]
     Read { path: PathBuf, source: io::Error },

@@ -491,7 +491,6 @@ version = "0.1.0"
 dependencies = [
  "reqwest 0.13.5",
  "serde",
- "thiserror 2.0.21",
  "url",
 ]
 
@@ -604,7 +603,6 @@ dependencies = [
  "shell-words",
  "shellexpand",
  "tempfile",
- "thiserror 2.0.21",
  "tokio",
  "tracing",
  "url",
@@ -630,7 +628,6 @@ dependencies = [
  "hyper-util",
  "itertools 0.16.0",
  "jiff 1.1.1",
- "thiserror 2.0.21",
  "toasty",
  "tokio",
  "tokio-cron-scheduler",
