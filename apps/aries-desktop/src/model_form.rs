@@ -181,11 +181,13 @@ impl ModelForm {
         if api_key.is_empty() {
             return Err(text::key_required);
         }
-        let context_window = self
+        let (context_window, effort) = self
             .suggestions
             .as_ref()
-            .and_then(|list| list.read(cx).delegate().context_window(model));
-        Ok(ModelConfig::new(provider, model, api_key, endpoint, context_window))
+            .and_then(|list| list.read(cx).delegate().model_metadata(model))
+            .unwrap_or_default();
+        let effort = effort.cloned().unwrap_or_default();
+        Ok(ModelConfig::new(provider, model, api_key, endpoint, context_window, effort))
     }
 
     pub fn set_provider(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {

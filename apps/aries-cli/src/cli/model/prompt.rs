@@ -1,5 +1,5 @@
 use aries_apis::{Model, OpenAICompatibleClient};
-use aries_settings::{ModelConfig, Provider};
+use aries_settings::{Effort, ModelConfig, Provider};
 use dialoguer::theme::ColorfulTheme;
 use dialoguer::{Input, Select};
 use itertools::Itertools;
@@ -29,18 +29,19 @@ pub async fn prompt_model() -> dialoguer::Result<ModelConfig> {
     let api_key = Input::<String>::with_theme(&theme).with_prompt("api key").interact_text()?;
     let base_url = base_url.trim();
     let api_key = api_key.trim();
-    let (id, context_window) = choose_model(&theme, base_url, api_key).await?;
-    Ok(ModelConfig::new(provider, id, api_key, base_url, context_window))
+    let (id, context_window, effort) = choose_model(&theme, base_url, api_key).await?;
+    let effort = effort.unwrap_or_default();
+    Ok(ModelConfig::new(provider, id, api_key, base_url, context_window, effort))
 }
 
 async fn fetch_models(base_url: &str, api_key: &str) -> aries_apis::Result<Vec<Model>> {
     OpenAICompatibleClient::new(base_url, api_key)?.models().await
 }
 
-fn model_choices(models: &[Model]) -> Vec<(&str, Option<u64>)> {
+fn model_choices(models: &[Model]) -> Vec<(&str, &Model)> {
     models
         .iter()
-        .map(|model| (model.id.trim(), model.context_window))
+        .map(|model| (model.id.trim(), model))
         .filter(|(id, _)| !id.is_empty() && !id.chars().any(char::is_control))
         .unique_by(|(id, _)| *id)
         .collect()
@@ -48,9 +49,12 @@ fn model_choices(models: &[Model]) -> Vec<(&str, Option<u64>)> {
 
 async fn choose_model(
     theme: &ColorfulTheme,
-    base_url: &str,
-    api_key: &str,
-) -> dialoguer::Result<(String, Option<u64>)> {
+    base_url: impl AsRef<str>,
+    api_key: impl AsRef<str>,
+) -> dialoguer::Result<(String, Option<u64>, Option<Effort>)> {
+    let base_url = base_url.as_ref();
+    let api_key = api_key.as_ref();
+
     eprintln!("Fetching available models...");
     match fetch_models(base_url, api_key).await {
         Ok(models) => {
@@ -64,8 +68,11 @@ async fn choose_model(
                     .item("Enter a model name manually")
                     .default(0)
                     .interact()?;
-                if let Some(&(id, context_window)) = choices.get(index) {
-                    return Ok((id.to_owned(), context_window));
+                if let Some(&(id, model)) = choices.get(index) {
+                    let effort = model.effort.as_ref().map(|effort| {
+                        Effort::new(effort.supported_levels.clone(), effort.default_level.clone())
+                    });
+                    return Ok((id.to_owned(), model.context_window, effort));
                 }
             }
         },
@@ -82,5 +89,5 @@ async fn choose_model(
             if id.trim().is_empty() { Err("Enter a non-blank model name") } else { Ok(()) }
         })
         .interact_text()?;
-    Ok((id.trim().to_owned(), None))
+    Ok((id.trim().to_owned(), None, None))
 }
