@@ -1,24 +1,45 @@
+use std::{error, fmt};
+
 use reqwest::StatusCode;
-use thiserror::Error;
 use url::ParseError;
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
-#[derive(Debug, Error)]
-#[non_exhaustive]
+#[derive(Debug)]
 pub enum Error {
-    #[error("failed to build HTTP client: {0}")]
-    BuildClient(#[source] reqwest::Error),
-    #[error("invalid base URL: {0}")]
-    ParseBaseUrl(#[source] ParseError),
-    #[error("failed to resolve /models against the base URL: {0}")]
-    JoinModelsUrl(#[source] ParseError),
-    #[error("failed to send models request: {0}")]
-    RequestModels(#[source] reqwest::Error),
-    #[error("models endpoint returned HTTP {0}")]
+    BuildClient(reqwest::Error),
+    ParseBaseUrl(ParseError),
+    JoinModelsUrl(ParseError),
+    RequestModels(reqwest::Error),
     HttpStatus(StatusCode),
-    #[error("failed to decode models response: {0}")]
-    DecodeModels(#[source] reqwest::Error),
+    DecodeModels(reqwest::Error),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::BuildClient(source) => write!(f, "failed to build HTTP client: {source}"),
+            Self::ParseBaseUrl(source) => write!(f, "invalid base URL: {source}"),
+            Self::JoinModelsUrl(source) => {
+                write!(f, "failed to resolve /models against the base URL: {source}")
+            },
+            Self::RequestModels(source) => write!(f, "failed to send models request: {source}"),
+            Self::HttpStatus(status) => write!(f, "models endpoint returned HTTP {status}"),
+            Self::DecodeModels(source) => write!(f, "failed to decode models response: {source}"),
+        }
+    }
+}
+
+impl error::Error for Error {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        match self {
+            Self::BuildClient(source)
+            | Self::RequestModels(source)
+            | Self::DecodeModels(source) => Some(source),
+            Self::ParseBaseUrl(source) | Self::JoinModelsUrl(source) => Some(source),
+            Self::HttpStatus(_) => None,
+        }
+    }
 }
 
 impl Error {

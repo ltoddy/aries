@@ -1,10 +1,10 @@
 use std::collections::HashMap;
-use std::io;
+use std::error::Error;
 use std::path::PathBuf;
+use std::{fmt, io};
 
 use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 use tracing::info;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -14,12 +14,40 @@ pub struct HooksDefinition {
     pub hooks: HooksSettings,
 }
 
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum HooksFileParseError {
-    #[error("failed to read hooks file: {0}")]
-    Io(#[from] io::Error),
-    #[error("failed to parse hooks file: {0}")]
-    Json(#[from] serde_json::Error),
+    Io(io::Error),
+    Json(serde_json::Error),
+}
+
+impl fmt::Display for HooksFileParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(source) => write!(f, "failed to read hooks file: {source}"),
+            Self::Json(source) => write!(f, "failed to parse hooks file: {source}"),
+        }
+    }
+}
+
+impl Error for HooksFileParseError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Io(source) => Some(source),
+            Self::Json(source) => Some(source),
+        }
+    }
+}
+
+impl From<io::Error> for HooksFileParseError {
+    fn from(source: io::Error) -> Self {
+        Self::io(source)
+    }
+}
+
+impl From<serde_json::Error> for HooksFileParseError {
+    fn from(source: serde_json::Error) -> Self {
+        Self::json(source)
+    }
 }
 
 impl HooksFileParseError {
@@ -323,14 +351,27 @@ pub struct HookMatcher {
     pub hooks: Vec<HookCommand>,
 }
 
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum HookMatcherError {
-    #[error("invalid hook matcher regex {pattern:?}: {source}")]
-    InvalidRegex {
-        pattern: String,
-        #[source]
-        source: regex_lite::Error,
-    },
+    InvalidRegex { pattern: String, source: regex_lite::Error },
+}
+
+impl fmt::Display for HookMatcherError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidRegex { pattern, source } => {
+                write!(f, "invalid hook matcher regex {pattern:?}: {source}")
+            },
+        }
+    }
+}
+
+impl Error for HookMatcherError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::InvalidRegex { source, .. } => Some(source),
+        }
+    }
 }
 
 impl HookMatcherError {

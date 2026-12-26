@@ -1,11 +1,40 @@
-use thiserror::Error;
+use std::error::Error;
+use std::{fmt, io};
 
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum McpParseError {
-    #[error("failed to read mcp.json: {0}")]
-    Io(#[from] std::io::Error),
-    #[error("failed to parse mcp.json: {0}")]
-    Json(#[from] serde_json::Error),
+    Io(io::Error),
+    Json(serde_json::Error),
+}
+
+impl fmt::Display for McpParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(source) => write!(f, "failed to read mcp.json: {source}"),
+            Self::Json(source) => write!(f, "failed to parse mcp.json: {source}"),
+        }
+    }
+}
+
+impl Error for McpParseError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Io(source) => Some(source),
+            Self::Json(source) => Some(source),
+        }
+    }
+}
+
+impl From<io::Error> for McpParseError {
+    fn from(source: io::Error) -> Self {
+        Self::io(source)
+    }
+}
+
+impl From<serde_json::Error> for McpParseError {
+    fn from(source: serde_json::Error) -> Self {
+        Self::json(source)
+    }
 }
 
 impl McpParseError {

@@ -1,8 +1,9 @@
+use std::error::Error;
+use std::fmt;
 use std::str::FromStr;
 use std::time::{Duration, TryFromFloatSecsError};
 
 use http::{HeaderName, HeaderValue, StatusCode};
-use thiserror::Error;
 
 use crate::hook::definition::HttpHook;
 use crate::hook::executor::output::HookOutput;
@@ -81,18 +82,41 @@ impl HttpHookOutcome {
     }
 }
 
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum HttpHookError {
-    #[error("invalid hook timeout {timeout}: {source}")]
     InvalidTimeout { timeout: f64, source: TryFromFloatSecsError },
-    #[error("failed to create http client: {0}")]
-    BuildClient(#[source] reqwest::Error),
-    #[error("failed to send request: {0}")]
-    SendRequest(#[source] reqwest::Error),
-    #[error("failed to read response body: {0}")]
-    ReadBody(#[source] reqwest::Error),
-    #[error("hook returned non-success status {status_code}: {body}")]
+    BuildClient(reqwest::Error),
+    SendRequest(reqwest::Error),
+    ReadBody(reqwest::Error),
     NonSuccessStatus { status_code: StatusCode, body: String },
+}
+
+impl fmt::Display for HttpHookError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidTimeout { timeout, source } => {
+                write!(f, "invalid hook timeout {timeout}: {source}")
+            },
+            Self::BuildClient(source) => write!(f, "failed to create http client: {source}"),
+            Self::SendRequest(source) => write!(f, "failed to send request: {source}"),
+            Self::ReadBody(source) => write!(f, "failed to read response body: {source}"),
+            Self::NonSuccessStatus { status_code, body } => {
+                write!(f, "hook returned non-success status {status_code}: {body}")
+            },
+        }
+    }
+}
+
+impl Error for HttpHookError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::InvalidTimeout { source, .. } => Some(source),
+            Self::BuildClient(source) | Self::SendRequest(source) | Self::ReadBody(source) => {
+                Some(source)
+            },
+            Self::NonSuccessStatus { .. } => None,
+        }
+    }
 }
 
 impl HttpHookError {

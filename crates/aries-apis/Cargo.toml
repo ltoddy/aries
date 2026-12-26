@@ -13,5 +13,4 @@ repository.workspace = true
 [dependencies]
 reqwest = { workspace = true, features = ["json"] }
 serde = { workspace = true, features = ["derive"] }
-thiserror.workspace = true
 url.workspace = true

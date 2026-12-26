@@ -17,7 +17,6 @@ aries-proto.workspace = true
 futures.workspace = true
 itertools.workspace = true
 jiff.workspace = true
-thiserror.workspace = true
 toasty.workspace = true
 tokio = { workspace = true, features = ["fs", "net"] }
 tokio-cron-scheduler = "0.15"
