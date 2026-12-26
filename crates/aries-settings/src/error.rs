@@ -1,25 +1,42 @@
+use std::error::Error;
+use std::fmt::{self, Display, Formatter};
 use std::path::PathBuf;
-
-use thiserror::Error;
 
 use crate::setting::Provider;
 
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum SettingError {
-    #[error("no models configured")]
     NoModelsConfigured,
-
-    #[error("active model `{provider}/{model}` not found in configuration")]
     ActiveModelNotFound { provider: Provider, model: String },
-
-    #[error("io error for {}: {source}", path.display())]
     Io { path: PathBuf, source: std::io::Error },
-
-    #[error("json parse error in {}: {source}", path.display())]
     JsonParse { path: PathBuf, source: serde_json::Error },
+    JsonSerialize(serde_json::Error),
+}
 
-    #[error("json serialize error: {0}")]
-    JsonSerialize(#[from] serde_json::Error),
+impl Display for SettingError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoModelsConfigured => f.write_str("no models configured"),
+            Self::ActiveModelNotFound { provider, model } => {
+                write!(f, "active model `{provider}/{model}` not found in configuration")
+            },
+            Self::Io { path, source } => write!(f, "io error for {}: {source}", path.display()),
+            Self::JsonParse { path, source } => {
+                write!(f, "json parse error in {}: {source}", path.display())
+            },
+            Self::JsonSerialize(source) => write!(f, "json serialize error: {source}"),
+        }
+    }
+}
+
+impl Error for SettingError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::NoModelsConfigured | Self::ActiveModelNotFound { .. } => None,
+            Self::Io { source, .. } => Some(source),
+            Self::JsonParse { source, .. } | Self::JsonSerialize(source) => Some(source),
+        }
+    }
 }
 
 impl SettingError {
@@ -37,5 +54,9 @@ impl SettingError {
 
     pub fn json_parse(path: impl Into<PathBuf>, source: serde_json::Error) -> Self {
         Self::JsonParse { path: path.into(), source }
+    }
+
+    pub fn json_serialize(source: serde_json::Error) -> Self {
+        Self::JsonSerialize(source)
     }
 }

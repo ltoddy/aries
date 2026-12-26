@@ -119,6 +119,37 @@ pub struct ModelConfig {
     pub base_url: String,
     #[serde(default = "default_context_window")]
     pub context_window: u64,
+    #[serde(default = "default_effort")]
+    pub effort: Effort,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Effort {
+    supported_levels: Vec<String>,
+    default_level: String,
+}
+
+impl Effort {
+    pub fn new(supported_levels: Vec<String>, default_level: String) -> Self {
+        Self { supported_levels, default_level }
+    }
+}
+
+impl Default for Effort {
+    fn default() -> Self {
+        Self {
+            supported_levels: vec![
+                "minimal".to_owned(),
+                "low".to_owned(),
+                "medium".to_owned(),
+                "high".to_owned(),
+                "xhigh".to_owned(),
+                "max".to_owned(),
+            ],
+            default_level: "high".to_owned(),
+        }
+    }
 }
 
 const KIB: u64 = 1024;
@@ -128,6 +159,10 @@ const fn default_context_window() -> u64 {
     DEFAULT_CONTEXT_WINDOW
 }
 
+fn default_effort() -> Effort {
+    Effort::default()
+}
+
 impl ModelConfig {
     pub fn new(
         provider: Provider,
@@ -135,6 +170,7 @@ impl ModelConfig {
         api_key: impl Into<String>,
         base_url: impl Into<String>,
         context_window: Option<u64>,
+        effort: Effort,
     ) -> Self {
         let provider = match provider.as_str() {
             "openai" => Provider::OpenAI,
@@ -149,6 +185,7 @@ impl ModelConfig {
             api_key: api_key.into(),
             base_url: base_url.into(),
             context_window,
+            effort,
         }
     }
 

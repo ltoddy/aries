@@ -4,4 +4,4 @@ mod setting;
 
 pub use crate::error::SettingError;
 pub use crate::loader::SettingLoader;
-pub use crate::setting::{ModelConfig, Provider, Setting};
+pub use crate::setting::{Effort, ModelConfig, Provider, Setting};

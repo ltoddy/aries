@@ -34,7 +34,7 @@ impl SettingLoader {
     pub async fn save(&self, s: &Setting) -> Result<(), SettingError> {
         let file_path = &self.file_path;
 
-        let content = serde_json::to_string_pretty(s).map_err(SettingError::from)?;
+        let content = serde_json::to_string_pretty(s).map_err(SettingError::json_serialize)?;
 
         tokio::fs::write(file_path, &content)
             .await

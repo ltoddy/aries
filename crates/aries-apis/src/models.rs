@@ -36,4 +36,11 @@ pub struct Model {
     pub id: String,
     pub context_window: Option<u64>,
     pub max_output_tokens: Option<u64>,
+    pub effort: Option<Effort>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Effort {
+    pub supported_levels: Vec<String>,
+    pub default_level: String,
 }
