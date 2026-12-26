@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use jiff::Timestamp;
 use toasty::Db;
 use toasty::codegen_support::{FieldExprTarget, List};
