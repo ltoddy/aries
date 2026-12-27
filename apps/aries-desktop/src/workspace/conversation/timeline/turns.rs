@@ -36,7 +36,6 @@ impl TurnSpan {
 pub struct WorkOutcome {
     tool_successes: usize,
     tool_failures: usize,
-    interrupted_tools: usize,
     compaction_failures: usize,
 }
 
@@ -45,14 +44,10 @@ impl WorkOutcome {
         let mut outcome = Self::default();
         for message in messages {
             if let Some(tool) = message.tool_call() {
-                if tool.is_interrupted() {
-                    outcome.interrupted_tools += 1;
-                } else {
-                    match tool.call().status {
-                        ToolCallStatus::Completed => outcome.tool_successes += 1,
-                        ToolCallStatus::Failed => outcome.tool_failures += 1,
-                        _ => {},
-                    }
+                match tool.status() {
+                    Some(ToolCallStatus::Completed) => outcome.tool_successes += 1,
+                    Some(ToolCallStatus::Failed) => outcome.tool_failures += 1,
+                    _ => {},
                 }
             } else if message
                 .compaction()
@@ -70,10 +65,6 @@ impl WorkOutcome {
 
     pub fn tool_failures(self) -> usize {
         self.tool_failures
-    }
-
-    pub fn interrupted_tools(self) -> usize {
-        self.interrupted_tools
     }
 
     pub fn compaction_failures(self) -> usize {

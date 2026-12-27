@@ -39,23 +39,16 @@ impl RenderOnce for TurnSummary {
         } else {
             let successes = outcome.tool_successes();
             let failures = outcome.tool_failures();
-            let interrupted = outcome.interrupted_tools();
             let compaction_failures = outcome.compaction_failures();
             let mut parts = vec![text::work_finished().to_owned()];
             if successes > 0 || failures > 0 {
                 parts.push(text::tool_call_outcomes(successes, failures));
             }
-            if interrupted > 0 {
-                parts.push(text::interrupted_tool_calls(interrupted));
-            }
             if compaction_failures > 0 {
                 parts.push(text::compaction_failures(compaction_failures));
             }
-            let color = if failures > 0 || interrupted > 0 || compaction_failures > 0 {
-                p.danger()
-            } else {
-                p.muted()
-            };
+            let color =
+                if failures > 0 || compaction_failures > 0 { p.danger() } else { p.muted() };
             (parts.join(" · "), color)
         };
         let action = if expanded { text::collapse_steps() } else { text::expand_steps() };

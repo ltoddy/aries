@@ -4,7 +4,6 @@ use gpui_kit::base::motion::{self, Transition};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::i18n::conversation as text;
@@ -65,35 +64,31 @@ impl ToolMessage {
         content: AnyElement,
         on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        let failed = tool.call().status == ToolCallStatus::Failed;
-        let (status, status_icon) = if tool.is_interrupted() {
-            (text::interrupted(), IconName::CirclePause)
-        } else {
-            match tool.call().status {
-                ToolCallStatus::Pending => (text::pending(), IconName::Clock),
-                ToolCallStatus::InProgress => (text::in_progress(), IconName::Loader),
-                ToolCallStatus::Completed => (text::completed(), IconName::CircleCheck),
-                ToolCallStatus::Failed => (text::failed(), IconName::CircleX),
-                _ => (text::unknown_status(), IconName::CircleQuestionMark),
-            }
+        let status = tool.status();
+        let (status_label, status_icon) = match status {
+            Some(ToolCallStatus::Pending) => (text::pending(), IconName::Clock),
+            Some(ToolCallStatus::InProgress) => (text::in_progress(), IconName::Loader),
+            Some(ToolCallStatus::Completed) => (text::completed(), IconName::CircleCheck),
+            Some(ToolCallStatus::Failed) => (text::failed(), IconName::CircleX),
+            _ => (text::unknown_status(), IconName::CircleQuestionMark),
         };
-        let color = if failed { p.danger() } else { p.muted() };
+        let color = if status == Some(ToolCallStatus::Failed) { p.danger() } else { p.muted() };
         let title = crate::workspace::conversation::single_line(tool.title());
         let tool_call_id = &tool.call().tool_call_id;
-        let status_icon = MessageStatusIcon {
-            id: motion_id("tool-status-motion", entity_id, session_id, tool_call_id),
-            running: tool.call().status == ToolCallStatus::InProgress && !tool.is_interrupted(),
-            completed: tool.call().status == ToolCallStatus::Completed && !tool.is_interrupted(),
-            icon: status_icon,
+        let status_icon = MessageStatusIcon::new(
+            motion_id("tool-status-motion", entity_id, session_id, tool_call_id),
+            status == Some(ToolCallStatus::InProgress),
+            status == Some(ToolCallStatus::Completed),
+            status_icon,
             color,
-        };
+        );
         ToolMessage::new(
             index,
             ToolHeader::new(
-                text::tool_status(tool.title(), status),
+                text::tool_status(tool.title(), status_label),
                 title,
                 tool_icon(tool.call().kind),
-                ToolStatus::new(status, failed || tool.is_interrupted(), status_icon),
+                status_icon,
             ),
             content,
             on_toggle,
@@ -116,33 +111,19 @@ struct ToolHeader {
     label: String,
     title: String,
     icon: IconName,
-    status: ToolStatus,
+    status_icon: MessageStatusIcon,
 }
 
 impl ToolHeader {
-    fn new(label: String, title: String, icon: IconName, status: ToolStatus) -> Self {
-        Self { label, title, icon, status }
-    }
-}
-
-struct ToolStatus {
-    label: &'static str,
-    visible: bool,
-    icon: MessageStatusIcon,
-}
-
-impl ToolStatus {
-    fn new(label: &'static str, visible: bool, icon: MessageStatusIcon) -> Self {
-        Self { label, visible, icon }
+    fn new(label: String, title: String, icon: IconName, status_icon: MessageStatusIcon) -> Self {
+        Self { label, title, icon, status_icon }
     }
 }
 
 impl RenderOnce for ToolMessage {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let Self { index, header, content, on_toggle, palette: p } = self;
-        let ToolHeader { label, title, icon, status } = header;
-        let ToolStatus { label: status, visible: show_status, icon: status_icon } = status;
-        let color = status_icon.color;
+        let ToolHeader { label, title, icon, status_icon } = header;
         div()
             .id(("message", index))
             .aria_label(label)
@@ -170,16 +151,7 @@ impl RenderOnce for ToolMessage {
                             .gap_2()
                             .text_xs()
                             .text_left()
-                            .child(
-                                div()
-                                    .flex_shrink_0()
-                                    .flex()
-                                    .items_center()
-                                    .gap_1()
-                                    .text_color(color)
-                                    .child(status_icon)
-                                    .when(show_status, |status_row| status_row.child(status)),
-                            )
+                            .child(div().flex_shrink_0().child(status_icon))
                             .child(Icon::new(icon).size(rems(0.875)).flex_shrink_0())
                             .child(div().flex_1().min_w_0().truncate().child(title))
                             .child(

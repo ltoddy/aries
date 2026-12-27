@@ -281,7 +281,7 @@ impl SessionView {
 
 fn render_entry(agent: &Subagent, cx: &App) -> impl IntoElement {
     let name = agent.name.trim();
-    let description = agent.description.trim();
+    let description = SharedString::from(agent.description.trim().to_owned());
     let id = SharedString::from(agent.agent_id.clone());
     let muted = cx.theme().muted;
     div()
@@ -304,6 +304,16 @@ fn render_entry(agent: &Subagent, cx: &App) -> impl IntoElement {
                 .when(!name.is_empty(), |entry| {
                     entry.child(div().font_weight(FontWeight::MEDIUM).child(name.to_owned()))
                 })
+                .when(!description.is_empty(), |entry| {
+                    entry.child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .text_ellipsis()
+                            .line_clamp(2)
+                            .child(description.clone()),
+                    )
+                })
                 .child(
                     div()
                         .text_xs()
@@ -321,7 +331,6 @@ fn render_entry(agent: &Subagent, cx: &App) -> impl IntoElement {
             ),
         )
         .when(!description.is_empty(), |row| {
-            let description = SharedString::from(description.to_owned());
             row.aria_description(description.clone()).tooltip(move |window, cx| {
                 Tooltip::new(description.clone()).max_w(rems(24.)).build(window, cx)
             })

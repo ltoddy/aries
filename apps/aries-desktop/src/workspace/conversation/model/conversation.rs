@@ -98,11 +98,6 @@ impl Conversation {
 
     pub fn finish(&mut self, error: Option<String>) {
         self.end_segment();
-        for message in &mut self.messages {
-            if let Some(tool) = &mut message.tool_call {
-                tool.finish();
-            }
-        }
         self.busy = false;
         self.error = error;
     }

@@ -3,7 +3,7 @@ mod subagents;
 use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
     CompactionStatus, CompactionUpdate, ContentBlock, ContentChunk, SessionNotification,
-    SessionUpdate, ToolCall,
+    SessionUpdate,
 };
 
 use crate::workspace::conversation::model::conversation::{Conversation, Message, Role};
@@ -99,8 +99,7 @@ impl Conversation {
             },
         };
         let message = &mut self.messages[index];
-        let tool =
-            message.tool_call.get_or_insert_with(|| ToolCallState::new(ToolCall::new(id, "")));
+        let tool = message.tool_call.get_or_insert_with(|| ToolCallState::from_id(id));
         match &notification.update {
             SessionUpdate::ToolCall(call) => tool.replace(call.clone()),
             SessionUpdate::ToolCallUpdate(update) => tool.update(update.fields.clone()),
