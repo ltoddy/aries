@@ -93,6 +93,229 @@ impl SessionUpdates {
         Self(updates)
     }
 
+    fn from_stream_assistant_content(
+        content: Item<StreamEvent>,
+        calls: &mut HashMap<CallId, ToolFunction>,
+    ) -> Vec<SessionUpdate> {
+        match content {
+            Item::Event(event) => match event {
+                StreamEvent::Start { part: _, kind: _, name: _ } => {},
+                StreamEvent::Text { part: _, text } => {
+                    return vec![SessionUpdate::AgentMessageChunk(
+                        ContentChunk::new(ContentBlock::Text(
+                            TextContent::new(text).annotations(None),
+                        ))
+                        .message_id(None),
+                    )];
+                },
+                StreamEvent::Reasoning { part: _, text } => {
+                    return vec![SessionUpdate::AgentThoughtChunk(
+                        ContentChunk::new(ContentBlock::Text(
+                            TextContent::new(text).annotations(None),
+                        ))
+                        .message_id(None),
+                    )];
+                },
+                StreamEvent::Arguments { part: _, json: _ } => {},
+                StreamEvent::End { part: _, content } => match content {
+                    AssistantContent::Text(_text) => {},
+                    AssistantContent::ToolCall(tool_call) => {
+                        return vec![Self::from_tool_call(tool_call, calls)];
+                    },
+                    AssistantContent::Reasoning(_reasoning) => {},
+                    AssistantContent::Image(_image) => {},
+                    AssistantContent::Opaque(_) => {},
+                    _ => {},
+                },
+            },
+            Item::Unknown(_payload) => {},
+        }
+
+        vec![]
+    }
+
+    fn from_tool_call(
+        tool_call: ToolCall,
+        calls: &mut HashMap<CallId, ToolFunction>,
+    ) -> SessionUpdate {
+        let ToolCall { id, function, native: _ } = tool_call;
+        calls.insert(id.clone(), function.clone());
+
+        let (title, content) = parse_tool_call(&function);
+        let locations = locations(&function);
+        let ToolFunction { name, arguments, invalid_arguments: _ } = function;
+        let arguments = serde_json::Value::Object(arguments);
+        let kind = tool_kind(name.as_str());
+        let tool_call_id = id.to_string();
+
+        let tc = schema::ToolCall::new(ToolCallId::new(tool_call_id), title)
+            .name(name.as_str().to_owned())
+            .kind(kind)
+            .status(ToolCallStatus::InProgress)
+            .content(content)
+            .locations(locations)
+            .raw_input(arguments)
+            .raw_output(None);
+
+        SessionUpdate::ToolCall(tc)
+    }
+
+    fn from_tool_execution_started(
+        tool_call: ToolCall,
+        calls: &mut HashMap<CallId, ToolFunction>,
+    ) -> SessionUpdate {
+        let ToolCall { id, function, native: _ } = tool_call;
+        calls.insert(id.clone(), function.clone());
+
+        let (title, content) = parse_tool_call(&function);
+        let locations = locations(&function);
+        let ToolFunction { name, arguments, invalid_arguments: _ } = function;
+        let arguments = serde_json::Value::Object(arguments);
+        let kind = tool_kind(name.as_str());
+        let tool_call_id = id.to_string();
+
+        let tc = schema::ToolCall::new(ToolCallId::new(tool_call_id), title)
+            .name(name.as_str().to_owned())
+            .kind(kind)
+            .status(ToolCallStatus::Pending)
+            .content(content)
+            .locations(locations)
+            .raw_input(arguments)
+            .raw_output(None);
+
+        SessionUpdate::ToolCall(tc)
+    }
+
+    fn from_plan_result(tool_result: &ToolResult) -> Option<SessionUpdate> {
+        if tool_result.name.as_str() != update_plan::NAME || tool_result.is_error {
+            return None;
+        }
+        let [output] = tool_result.content.as_slice() else {
+            return None;
+        };
+        let plan =
+            serde_json::from_value::<update_plan::UpdatePlanOutput>(output.as_json()?.clone())
+                .ok()?;
+        let entries = plan.items.into_iter().map(|entry| PlanEntry::new(entry).into()).collect();
+        Some(SessionUpdate::Plan(Plan::new(entries)))
+    }
+
+    fn from_tool_result(
+        tool_result: ToolResult,
+        calls: &mut HashMap<CallId, ToolFunction>,
+    ) -> Vec<SessionUpdate> {
+        let (name, title, content, locations, arguments) = match calls.remove(&tool_result.call) {
+            Some(function) => {
+                let name = function.name.to_string();
+                let (title, content) = parse_tool_call(&function);
+                let locations = locations(&function);
+                let arguments = serde_json::Value::Object(function.arguments);
+                (Some(name), Some(title), Some(content), Some(locations), Some(arguments))
+            },
+            None => (None, None, None, None, None),
+        };
+
+        let raw_output = tool_result.content.first().and_then(|content| content.as_json()).cloned();
+
+        let kind = tool_kind(tool_result.name.as_str());
+
+        let fields = ToolCallUpdateFields::new()
+            .kind(kind)
+            .status(ToolCallStatus::Completed)
+            .title(title)
+            .name(name)
+            .content(content)
+            .locations(locations)
+            .raw_input(arguments)
+            .raw_output(raw_output);
+
+        vec![SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+            ToolCallId::new(tool_result.call.to_string()),
+            fields,
+        ))]
+    }
+
+    fn from_completion_call(call: CompletionCall, context_window: u64) -> Vec<SessionUpdate> {
+        let total_tokens = call.usage.total_tokens.unwrap_or_default();
+        vec![SessionUpdate::UsageUpdate(UsageUpdate::new(total_tokens, context_window).cost(None))]
+    }
+
+    fn from_prompt_response(mut res: PromptResponse, context_window: u64) -> Vec<SessionUpdate> {
+        res.completion_calls
+            .pop()
+            .map(|call| Self::from_completion_call(call, context_window))
+            .unwrap_or_default()
+    }
+
+    fn from_compaction(compaction: aries_communicate::Compaction) -> SessionUpdate {
+        let status = match compaction.status {
+            aries_communicate::CompactionStatus::InProgress => CompactionStatus::InProgress,
+            aries_communicate::CompactionStatus::Completed => CompactionStatus::Completed,
+            aries_communicate::CompactionStatus::Failed => CompactionStatus::Failed,
+            aries_communicate::CompactionStatus::Cancelled => CompactionStatus::Cancelled,
+        };
+
+        SessionUpdate::CompactionUpdate(
+            CompactionUpdate::new(compaction.id, status)
+                .summary(vec![ContentBlock::Text(
+                    TextContent::new(compaction.summary).annotations(None),
+                )])
+                .error(MaybeUndefined::default())
+                .meta(MaybeUndefined::default()),
+        )
+    }
+
+    fn from_subagent_update(subagent_update: aries_communicate::SubagentUpdate) -> SessionUpdate {
+        SessionUpdate::SubagentUpdate(
+            SubagentUpdate::new(subagent_update.session_id)
+                .title(subagent_update.title)
+                .description(subagent_update.description)
+                .capabilities(MaybeUndefined::default())
+                .state(MaybeUndefined::default())
+                .cwd(MaybeUndefined::default())
+                .additional_directories(MaybeUndefined::default())
+                .meta(MaybeUndefined::default()),
+        )
+    }
+
+    fn from_session_message(message: aries_communicate::SessionMessage) -> SessionUpdate {
+        SessionUpdate::SessionMessage(
+            SessionMessage::new(message.message_id)
+                .sender_session_id(SessionId::new(message.sender_session_id))
+                .recipient_session_id(SessionId::new(message.recipient_session_id))
+                .sender_message_id(MessageId::new(message.sender_message_id))
+                .recipient_message_id(MessageId::new(message.recipient_message_id))
+                .content(MaybeUndefined::default())
+                .meta(MaybeUndefined::default()),
+        )
+    }
+
+    fn from_session_message_chunk(chunk: aries_communicate::SessionMessageChunk) -> SessionUpdate {
+        let text = match chunk.content {
+            MultiTurnStreamItem::StreamAssistantItem(item) => match item {
+                Item::Event(event) => match event {
+                    StreamEvent::Text { text, .. } | StreamEvent::Reasoning { text, .. } => text,
+                    StreamEvent::End { .. } => "\n".to_owned(),
+                    _ => String::new(),
+                },
+                Item::Unknown(payload) => payload.value().to_string(),
+            },
+            MultiTurnStreamItem::ToolCall { tool_call } => {
+                let (title, _) = parse_tool_call(&tool_call.function);
+                format!("\n{title}\n")
+            },
+            // MultiTurnStreamItem::ToolExecutionCommitted { .. } => {},
+            // MultiTurnStreamItem::ToolResult { .. } => {},
+            // MultiTurnStreamItem::CompletionCall(_) => {},
+            // MultiTurnStreamItem::ModelTurnRetried { .. } => {},
+            // MultiTurnStreamItem::FinalResponse(_) => {},
+            _ => String::new(),
+        };
+        let content = ContentBlock::Text(TextContent::new(text).annotations(None));
+
+        SessionUpdate::SessionMessageChunk(SessionMessageChunk::new(chunk.message_id, content))
+    }
+
     fn from_message(
         message: Message,
         calls: &mut HashMap<CallId, ToolFunction>,
@@ -160,87 +383,6 @@ impl SessionUpdates {
             AssistantContent::Opaque(_) => vec![],
             _ => vec![],
         }
-    }
-
-    fn from_stream_assistant_content(
-        content: Item<StreamEvent>,
-        calls: &mut HashMap<CallId, ToolFunction>,
-    ) -> Vec<SessionUpdate> {
-        match content {
-            Item::Event(event) => match event {
-                StreamEvent::Start { part: _, kind: _, name: _ } => {},
-                StreamEvent::Text { part: _, text } => {
-                    return vec![SessionUpdate::AgentMessageChunk(
-                        ContentChunk::new(ContentBlock::Text(
-                            TextContent::new(text).annotations(None),
-                        ))
-                        .message_id(None),
-                    )];
-                },
-                StreamEvent::Reasoning { part: _, text } => {
-                    return vec![SessionUpdate::AgentThoughtChunk(
-                        ContentChunk::new(ContentBlock::Text(
-                            TextContent::new(text).annotations(None),
-                        ))
-                        .message_id(None),
-                    )];
-                },
-                StreamEvent::Arguments { part: _, json: _ } => {},
-                StreamEvent::End { part: _, content } => match content {
-                    AssistantContent::Text(_text) => {},
-                    AssistantContent::ToolCall(tool_call) => {
-                        return vec![Self::from_tool_call(tool_call, calls)];
-                    },
-                    AssistantContent::Reasoning(_reasoning) => {},
-                    AssistantContent::Image(_image) => {},
-                    AssistantContent::Opaque(_) => {},
-                    _ => {},
-                },
-            },
-            Item::Unknown(_payload) => {},
-        }
-
-        vec![]
-    }
-
-    fn from_completion_call(call: CompletionCall, context_window: u64) -> Vec<SessionUpdate> {
-        let total_tokens = call.usage.total_tokens.unwrap_or_default();
-        vec![SessionUpdate::UsageUpdate(UsageUpdate::new(total_tokens, context_window).cost(None))]
-    }
-
-    fn from_tool_result(
-        tool_result: ToolResult,
-        calls: &mut HashMap<CallId, ToolFunction>,
-    ) -> Vec<SessionUpdate> {
-        let (name, title, content, locations, arguments) = match calls.remove(&tool_result.call) {
-            Some(function) => {
-                let name = function.name.to_string();
-                let (title, content) = parse_tool_call(&function);
-                let locations = locations(&function);
-                let arguments = serde_json::Value::Object(function.arguments);
-                (Some(name), Some(title), Some(content), Some(locations), Some(arguments))
-            },
-            None => (None, None, None, None, None),
-        };
-
-        let raw_output = tool_result.content.first().and_then(|content| content.as_json()).cloned();
-
-        let kind = tool_kind(tool_result.name.as_str());
-
-        let fields = ToolCallUpdateFields::new()
-            .kind(kind)
-            .status(ToolCallStatus::Completed)
-            .title(title)
-            .name(name)
-            .content(content)
-            .locations(locations)
-            .raw_input(arguments)
-            .raw_output(raw_output);
-
-        vec![SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
-            ToolCallId::new(tool_result.call.to_string()),
-            fields,
-        ))]
     }
 
     fn from_image(image: Image) -> ContentBlock {
@@ -371,148 +513,6 @@ impl SessionUpdates {
             ))
             .annotations(None),
         )
-    }
-
-    fn from_plan_result(tool_result: &ToolResult) -> Option<SessionUpdate> {
-        if tool_result.name.as_str() != update_plan::NAME || tool_result.is_error {
-            return None;
-        }
-        let [output] = tool_result.content.as_slice() else {
-            return None;
-        };
-        let plan =
-            serde_json::from_value::<update_plan::UpdatePlanOutput>(output.as_json()?.clone())
-                .ok()?;
-        let entries = plan.items.into_iter().map(|entry| PlanEntry::new(entry).into()).collect();
-        Some(SessionUpdate::Plan(Plan::new(entries)))
-    }
-
-    fn from_prompt_response(mut res: PromptResponse, context_window: u64) -> Vec<SessionUpdate> {
-        res.completion_calls
-            .pop()
-            .map(|call| Self::from_completion_call(call, context_window))
-            .unwrap_or_default()
-    }
-
-    fn from_tool_execution_started(
-        tool_call: ToolCall,
-        calls: &mut HashMap<CallId, ToolFunction>,
-    ) -> SessionUpdate {
-        let ToolCall { id, function, native: _ } = tool_call;
-        calls.insert(id.clone(), function.clone());
-
-        let (title, content) = parse_tool_call(&function);
-        let locations = locations(&function);
-        let ToolFunction { name, arguments, invalid_arguments: _ } = function;
-        let arguments = serde_json::Value::Object(arguments);
-        let kind = tool_kind(name.as_str());
-        let tool_call_id = id.to_string();
-
-        let tc = schema::ToolCall::new(ToolCallId::new(tool_call_id), title)
-            .name(name.as_str().to_owned())
-            .kind(kind)
-            .status(ToolCallStatus::Pending)
-            .content(content)
-            .locations(locations)
-            .raw_input(arguments)
-            .raw_output(None);
-
-        SessionUpdate::ToolCall(tc)
-    }
-
-    fn from_tool_call(
-        tool_call: ToolCall,
-        calls: &mut HashMap<CallId, ToolFunction>,
-    ) -> SessionUpdate {
-        let ToolCall { id, function, native: _ } = tool_call;
-        calls.insert(id.clone(), function.clone());
-
-        let (title, content) = parse_tool_call(&function);
-        let locations = locations(&function);
-        let ToolFunction { name, arguments, invalid_arguments: _ } = function;
-        let arguments = serde_json::Value::Object(arguments);
-        let kind = tool_kind(name.as_str());
-        let tool_call_id = id.to_string();
-
-        let tc = schema::ToolCall::new(ToolCallId::new(tool_call_id), title)
-            .name(name.as_str().to_owned())
-            .kind(kind)
-            .status(ToolCallStatus::InProgress)
-            .content(content)
-            .locations(locations)
-            .raw_input(arguments)
-            .raw_output(None);
-
-        SessionUpdate::ToolCall(tc)
-    }
-
-    fn from_compaction(compaction: aries_communicate::Compaction) -> SessionUpdate {
-        let status = match compaction.status {
-            aries_communicate::CompactionStatus::InProgress => CompactionStatus::InProgress,
-            aries_communicate::CompactionStatus::Completed => CompactionStatus::Completed,
-            aries_communicate::CompactionStatus::Failed => CompactionStatus::Failed,
-            aries_communicate::CompactionStatus::Cancelled => CompactionStatus::Cancelled,
-        };
-
-        SessionUpdate::CompactionUpdate(
-            CompactionUpdate::new(compaction.id, status)
-                .summary(vec![ContentBlock::Text(
-                    TextContent::new(compaction.summary).annotations(None),
-                )])
-                .error(MaybeUndefined::default())
-                .meta(MaybeUndefined::default()),
-        )
-    }
-
-    fn from_subagent_update(subagent_update: aries_communicate::SubagentUpdate) -> SessionUpdate {
-        SessionUpdate::SubagentUpdate(
-            SubagentUpdate::new(subagent_update.session_id)
-                .title(subagent_update.title)
-                .description(subagent_update.description)
-                .capabilities(MaybeUndefined::default())
-                .state(MaybeUndefined::default())
-                .cwd(MaybeUndefined::default())
-                .additional_directories(MaybeUndefined::default())
-                .meta(MaybeUndefined::default()),
-        )
-    }
-
-    fn from_session_message(message: aries_communicate::SessionMessage) -> SessionUpdate {
-        SessionUpdate::SessionMessage(
-            SessionMessage::new(message.message_id)
-                .sender_session_id(SessionId::new(message.sender_session_id))
-                .recipient_session_id(SessionId::new(message.recipient_session_id))
-                .sender_message_id(MessageId::new(message.sender_message_id))
-                .recipient_message_id(MessageId::new(message.recipient_message_id))
-                .content(MaybeUndefined::default())
-                .meta(MaybeUndefined::default()),
-        )
-    }
-
-    fn from_session_message_chunk(chunk: aries_communicate::SessionMessageChunk) -> SessionUpdate {
-        let text = match chunk.content {
-            MultiTurnStreamItem::StreamAssistantItem(item) => match item {
-                Item::Event(event) => match event {
-                    StreamEvent::Text { text, .. } | StreamEvent::Reasoning { text, .. } => text,
-                    StreamEvent::End { .. } => "\n".to_owned(),
-                    _ => String::new(),
-                },
-                Item::Unknown(payload) => payload.value().to_string(),
-            },
-            MultiTurnStreamItem::ToolCall { tool_call } => {
-                let (title, _) = parse_tool_call(&tool_call.function);
-                format!("\n{title}\n")
-            },
-            // MultiTurnStreamItem::ToolExecutionCommitted { .. } => {},
-            // MultiTurnStreamItem::ToolResult { .. } => {},
-            // MultiTurnStreamItem::CompletionCall(_) => {},
-            // MultiTurnStreamItem::ModelTurnRetried { .. } => {},
-            // MultiTurnStreamItem::FinalResponse(_) => {},
-            _ => String::new(),
-        };
-        let content = ContentBlock::Text(TextContent::new(text).annotations(None));
-
-        SessionUpdate::SessionMessageChunk(SessionMessageChunk::new(chunk.message_id, content))
     }
 }
 
