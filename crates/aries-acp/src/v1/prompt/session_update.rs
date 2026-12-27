@@ -45,9 +45,8 @@ impl SessionUpdates {
                 MultiTurnStreamItem::ToolCall { tool_call } => {
                     Self(vec![Self::from_tool_call(tool_call, &mut calls)])
                 },
-                MultiTurnStreamItem::ToolExecutionStarted { tool_call: _ } => {
-                    // TODO
-                    Self(vec![])
+                MultiTurnStreamItem::ToolExecutionStarted { tool_call } => {
+                    Self(vec![Self::from_tool_execution_started(tool_call, &mut calls)])
                 },
                 MultiTurnStreamItem::ToolResultItem { tool_result, index: 0, count: 1 } => {
                     Self(Self::from_plan_result(&tool_result).into_iter().collect())
@@ -393,6 +392,32 @@ impl SessionUpdates {
             .pop()
             .map(|call| Self::from_completion_call(call, context_window))
             .unwrap_or_default()
+    }
+
+    fn from_tool_execution_started(
+        tool_call: ToolCall,
+        calls: &mut HashMap<CallId, ToolFunction>,
+    ) -> SessionUpdate {
+        let ToolCall { id, function, native: _ } = tool_call;
+        calls.insert(id.clone(), function.clone());
+
+        let (title, content) = parse_tool_call(&function);
+        let locations = locations(&function);
+        let ToolFunction { name, arguments, invalid_arguments: _ } = function;
+        let arguments = serde_json::Value::Object(arguments);
+        let kind = tool_kind(name.as_str());
+        let tool_call_id = id.to_string();
+
+        let tc = schema::ToolCall::new(ToolCallId::new(tool_call_id), title)
+            .name(name.as_str().to_owned())
+            .kind(kind)
+            .status(ToolCallStatus::Pending)
+            .content(content)
+            .locations(locations)
+            .raw_input(arguments)
+            .raw_output(None);
+
+        SessionUpdate::ToolCall(tc)
     }
 
     fn from_tool_call(
