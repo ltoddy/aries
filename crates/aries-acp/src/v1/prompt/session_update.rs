@@ -1,13 +1,14 @@
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
     self, AudioContent, BlobResourceContents, CompactionStatus, CompactionUpdate, Content,
     ContentBlock, ContentChunk, Diff, EmbeddedResource, EmbeddedResourceResource, ImageContent,
-    MessageId, Plan, ResourceLink, SessionId, SessionInfoUpdate, SessionMessage,
-    SessionMessageChunk, SessionUpdate, SubagentUpdate, Terminal, TextContent,
-    TextResourceContents, ToolCallContent, ToolCallId, ToolCallLocation, ToolCallStatus,
-    ToolCallUpdate, ToolCallUpdateFields, ToolKind, UsageUpdate,
+    MessageId, ResourceLink, SessionId, SessionInfoUpdate, SessionMessage, SessionMessageChunk,
+    SessionUpdate, SubagentUpdate, Terminal, TextContent, TextResourceContents, ToolCallContent,
+    ToolCallId, ToolCallLocation, ToolCallStatus, ToolCallUpdate, ToolCallUpdateFields, ToolKind,
+    UsageUpdate,
 };
 use aries_communicate::AgentEvent;
 use aries_runtime::tools::{
@@ -20,19 +21,26 @@ use rig::agent::{CompletionCall, MultiTurnStreamItem, PromptResponse};
 use rig::completion::Message;
 use rig::message::{
     AssistantContent, Audio, CallId, DocumentContent, DocumentData, DocumentSourceKind, Image,
-    MimeType, ToolCall, ToolFunction, ToolResult, UserContent, Video,
+    MimeType, ToolCall, ToolFunction, ToolResult, ToolResultContent, UserContent, Video,
 };
 use rig::streaming::{Item, StreamEvent};
+use serde_json::Value;
 
-use crate::v1::prompt::plan::PlanEntry;
+#[derive(Debug, Default)]
+pub struct SessionUpdateState {
+    calls: HashMap<CallId, ToolFunction>,
+    result_items: HashMap<CallId, Vec<Value>>,
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct SessionUpdates(Vec<SessionUpdate>);
 
 impl SessionUpdates {
-    pub fn from_event(event: AgentEvent, context_window: u64) -> Self {
-        let mut calls = HashMap::<CallId, ToolFunction>::new();
-
+    pub fn from_event(
+        event: AgentEvent,
+        context_window: u64,
+        state: &mut SessionUpdateState,
+    ) -> Self {
         match event {
             AgentEvent::Notification(text) => Self(vec![SessionUpdate::AgentMessageChunk(
                 ContentChunk::new(ContentBlock::Text(TextContent::new(text).annotations(None)))
@@ -40,30 +48,29 @@ impl SessionUpdates {
             )]),
             AgentEvent::StreamItem(stream_item) => match *stream_item {
                 MultiTurnStreamItem::StreamAssistantItem(v) => {
-                    Self(Self::from_stream_assistant_content(v, &mut calls))
+                    Self(Self::from_stream_assistant_content(v, &mut state.calls))
                 },
                 MultiTurnStreamItem::ToolCall { tool_call } => {
-                    Self(vec![Self::from_tool_call(tool_call, &mut calls)])
+                    Self(Self::from_tool_call(tool_call, &mut state.calls))
                 },
                 MultiTurnStreamItem::ToolExecutionStarted { tool_call } => {
-                    Self(vec![Self::from_tool_execution_started(tool_call, &mut calls)])
+                    Self(Self::from_tool_execution_started(tool_call, &mut state.calls))
                 },
-                MultiTurnStreamItem::ToolResultItem { tool_result, index: 0, count: 1 } => {
-                    Self(Self::from_plan_result(&tool_result).into_iter().collect())
+                MultiTurnStreamItem::ToolResultItem { tool_result, count, .. } => {
+                    Self(Self::from_tool_result_item(tool_result, count, state))
                 },
                 MultiTurnStreamItem::ToolExecutionCommitted { tool_call } => {
-                    // TODO 需要考虑工具调用失败的情况
-                    Self(vec![Self::from_tool_call(tool_call, &mut calls)])
+                    Self(Self::from_tool_execution_committed(tool_call, &mut state.calls))
                 },
                 MultiTurnStreamItem::ToolResult { tool_result } => {
-                    Self(Self::from_tool_result(tool_result, &mut calls))
+                    Self(Self::from_stream_tool_result(tool_result, state))
                 },
                 MultiTurnStreamItem::CompletionCall(call) => {
                     Self(Self::from_completion_call(call, context_window))
                 },
                 MultiTurnStreamItem::ModelTurnRetried { turn: _ } => Default::default(),
                 MultiTurnStreamItem::FinalResponse(res) => {
-                    Self(Self::from_prompt_response(res, context_window))
+                    Self(Self::from_final_response(res, context_window))
                 },
                 _ => Self::default(),
             },
@@ -84,7 +91,7 @@ impl SessionUpdates {
     }
 
     pub fn from_history(messages: Vec<Message>) -> Self {
-        let mut calls = HashMap::<CallId, ToolFunction>::new();
+        let mut calls = HashMap::new();
 
         let updates = messages
             .into_iter()
@@ -120,7 +127,7 @@ impl SessionUpdates {
                 StreamEvent::End { part: _, content } => match content {
                     AssistantContent::Text(_text) => {},
                     AssistantContent::ToolCall(tool_call) => {
-                        return vec![Self::from_tool_call(tool_call, calls)];
+                        return Self::from_tool_call(tool_call, calls);
                     },
                     AssistantContent::Reasoning(_reasoning) => {},
                     AssistantContent::Image(_image) => {},
@@ -137,93 +144,123 @@ impl SessionUpdates {
     fn from_tool_call(
         tool_call: ToolCall,
         calls: &mut HashMap<CallId, ToolFunction>,
-    ) -> SessionUpdate {
+    ) -> Vec<SessionUpdate> {
         let ToolCall { id, function, native: _ } = tool_call;
-        calls.insert(id.clone(), function.clone());
+        let Entry::Vacant(entry) = calls.entry(id) else {
+            return vec![];
+        };
+        let tool_call_id = ToolCallId::new(entry.key().to_string());
+        let function = entry.insert(function);
 
-        let (title, content) = parse_tool_call(&function);
-        let locations = locations(&function);
-        let ToolFunction { name, arguments, invalid_arguments: _ } = function;
-        let arguments = serde_json::Value::Object(arguments);
-        let kind = tool_kind(name.as_str());
-        let tool_call_id = id.to_string();
-
-        let tc = schema::ToolCall::new(ToolCallId::new(tool_call_id), title)
-            .name(name.as_str().to_owned())
-            .kind(kind)
-            .status(ToolCallStatus::InProgress)
+        let (title, content) = parse_tool_call(function);
+        let name = function.name.as_str();
+        let tc = schema::ToolCall::new(tool_call_id, title)
+            .name(name.to_owned())
+            .kind(tool_kind(name))
+            .status(ToolCallStatus::Pending)
             .content(content)
-            .locations(locations)
-            .raw_input(arguments)
-            .raw_output(None);
+            .locations(locations(function))
+            .raw_input(Value::Object(function.arguments.clone()));
 
-        SessionUpdate::ToolCall(tc)
+        vec![SessionUpdate::ToolCall(tc)]
     }
 
     fn from_tool_execution_started(
         tool_call: ToolCall,
         calls: &mut HashMap<CallId, ToolFunction>,
-    ) -> SessionUpdate {
+    ) -> Vec<SessionUpdate> {
         let ToolCall { id, function, native: _ } = tool_call;
-        calls.insert(id.clone(), function.clone());
+        let tool_call_id = ToolCallId::new(id.to_string());
+        let function = match calls.entry(id) {
+            Entry::Vacant(entry) => entry.insert(function),
+            Entry::Occupied(_) => {
+                let fields = ToolCallUpdateFields::new().status(ToolCallStatus::InProgress);
+                return vec![SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+                    tool_call_id,
+                    fields,
+                ))];
+            },
+        };
 
-        let (title, content) = parse_tool_call(&function);
-        let locations = locations(&function);
-        let ToolFunction { name, arguments, invalid_arguments: _ } = function;
-        let arguments = serde_json::Value::Object(arguments);
-        let kind = tool_kind(name.as_str());
-        let tool_call_id = id.to_string();
-
-        let tc = schema::ToolCall::new(ToolCallId::new(tool_call_id), title)
-            .name(name.as_str().to_owned())
-            .kind(kind)
-            .status(ToolCallStatus::Pending)
+        let (title, content) = parse_tool_call(function);
+        let name = function.name.as_str();
+        let tc = schema::ToolCall::new(tool_call_id, title)
+            .name(name.to_owned())
+            .kind(tool_kind(name))
+            .status(ToolCallStatus::InProgress)
             .content(content)
-            .locations(locations)
-            .raw_input(arguments)
-            .raw_output(None);
+            .locations(locations(function))
+            .raw_input(Value::Object(function.arguments.clone()));
 
-        SessionUpdate::ToolCall(tc)
+        vec![SessionUpdate::ToolCall(tc)]
     }
 
-    fn from_plan_result(tool_result: &ToolResult) -> Option<SessionUpdate> {
-        if tool_result.name.as_str() != update_plan::NAME || tool_result.is_error {
-            return None;
-        }
-        let [output] = tool_result.content.as_slice() else {
-            return None;
+    fn from_tool_result_item(
+        tool_result: ToolResult,
+        count: usize,
+        state: &mut SessionUpdateState,
+    ) -> Vec<SessionUpdate> {
+        let ToolResult { call, content, .. } = tool_result;
+        let mut display = state.calls.get(&call).map_or_else(Vec::new, |f| parse_tool_call(f).1);
+        let content = match (count, content.as_slice()) {
+            (2.., [ToolResultContent::Json { value }]) => {
+                let items = state.result_items.entry(call.clone()).or_default();
+                items.push(value.clone());
+                vec![ToolResultContent::json(Value::Array(items.clone()))]
+            },
+            _ => content,
         };
-        let plan =
-            serde_json::from_value::<update_plan::UpdatePlanOutput>(output.as_json()?.clone())
-                .ok()?;
-        let entries = plan.items.into_iter().map(|entry| PlanEntry::new(entry).into()).collect();
-        Some(SessionUpdate::Plan(Plan::new(entries)))
+        let (blocks, raw_output) = Self::from_tool_output(content);
+        display.extend(blocks);
+
+        let fields = ToolCallUpdateFields::new().content(display).raw_output(raw_output);
+        vec![SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+            ToolCallId::new(call.to_string()),
+            fields,
+        ))]
+    }
+
+    fn from_tool_execution_committed(
+        tool_call: ToolCall,
+        calls: &mut HashMap<CallId, ToolFunction>,
+    ) -> Vec<SessionUpdate> {
+        calls.insert(tool_call.id, tool_call.function);
+        vec![]
+    }
+
+    fn from_stream_tool_result(
+        tool_result: ToolResult,
+        state: &mut SessionUpdateState,
+    ) -> Vec<SessionUpdate> {
+        state.result_items.remove(&tool_result.call);
+        let function = state.calls.remove(&tool_result.call);
+        Self::from_tool_result(tool_result, function)
     }
 
     fn from_tool_result(
         tool_result: ToolResult,
-        calls: &mut HashMap<CallId, ToolFunction>,
+        function: Option<ToolFunction>,
     ) -> Vec<SessionUpdate> {
-        let (name, title, content, locations, arguments) = match calls.remove(&tool_result.call) {
+        let (title, mut content, locations, arguments) = match function {
             Some(function) => {
-                let name = function.name.to_string();
                 let (title, content) = parse_tool_call(&function);
                 let locations = locations(&function);
-                let arguments = serde_json::Value::Object(function.arguments);
-                (Some(name), Some(title), Some(content), Some(locations), Some(arguments))
+                let arguments = Value::Object(function.arguments);
+                (Some(title), content, Some(locations), Some(arguments))
             },
-            None => (None, None, None, None, None),
+            None => (None, vec![], None, None),
         };
+        let (output_content, raw_output) = Self::from_tool_output(tool_result.content);
+        content.extend(output_content);
 
-        let raw_output = tool_result.content.first().and_then(|content| content.as_json()).cloned();
-
-        let kind = tool_kind(tool_result.name.as_str());
-
+        let name = tool_result.name.as_str();
+        let status =
+            if tool_result.is_error { ToolCallStatus::Failed } else { ToolCallStatus::Completed };
         let fields = ToolCallUpdateFields::new()
-            .kind(kind)
-            .status(ToolCallStatus::Completed)
+            .kind(tool_kind(name))
+            .status(status)
             .title(title)
-            .name(name)
+            .name(name.to_owned())
             .content(content)
             .locations(locations)
             .raw_input(arguments)
@@ -235,12 +272,29 @@ impl SessionUpdates {
         ))]
     }
 
+    fn from_tool_output(output: Vec<ToolResultContent>) -> (Vec<ToolCallContent>, Option<Value>) {
+        let raw_output = match output.as_slice() {
+            [ToolResultContent::Json { value }] => Some(value.clone()),
+            [ToolResultContent::Text(text)] => Some(Value::from(text.text.clone())),
+            _ => serde_json::to_value(&output).ok(),
+        };
+        let content = output
+            .into_iter()
+            .map(|block| match block {
+                ToolResultContent::Text(text) => ToolCallContent::from(text.text),
+                ToolResultContent::Json { value } => ToolCallContent::from(value.to_string()),
+                ToolResultContent::Image(image) => ToolCallContent::from(Self::from_image(image)),
+            })
+            .collect();
+        (content, raw_output)
+    }
+
     fn from_completion_call(call: CompletionCall, context_window: u64) -> Vec<SessionUpdate> {
         let total_tokens = call.usage.total_tokens.unwrap_or_default();
         vec![SessionUpdate::UsageUpdate(UsageUpdate::new(total_tokens, context_window).cost(None))]
     }
 
-    fn from_prompt_response(mut res: PromptResponse, context_window: u64) -> Vec<SessionUpdate> {
+    fn from_final_response(mut res: PromptResponse, context_window: u64) -> Vec<SessionUpdate> {
         res.completion_calls
             .pop()
             .map(|call| Self::from_completion_call(call, context_window))
@@ -343,10 +397,8 @@ impl SessionUpdates {
                 ContentBlock::Text(TextContent::new(text.text).annotations(None))
             },
             UserContent::ToolResult(tool_result) => {
-                let plan = Self::from_plan_result(&tool_result);
-                let mut updates = Self::from_tool_result(tool_result, calls);
-                updates.extend(plan);
-                return updates;
+                let function = calls.remove(&tool_result.call);
+                return Self::from_tool_result(tool_result, function);
             },
             UserContent::Image(image) => Self::from_image(image),
             UserContent::Audio(audio) => Self::from_audio(audio),
@@ -367,7 +419,7 @@ impl SessionUpdates {
                 ))
                 .message_id(None),
             )],
-            AssistantContent::ToolCall(tool_call) => vec![Self::from_tool_call(tool_call, calls)],
+            AssistantContent::ToolCall(tool_call) => Self::from_tool_call(tool_call, calls),
             AssistantContent::Reasoning(reasoning) => vec![SessionUpdate::AgentThoughtChunk(
                 ContentChunk::new(ContentBlock::Text(
                     TextContent::new(reasoning.text).annotations(None),

@@ -17,7 +17,7 @@ use jiff::Timestamp;
 use tracing::info;
 
 use self::message::into_user_contents;
-use self::session_update::SessionUpdates;
+use self::session_update::{SessionUpdateState, SessionUpdates};
 
 pub async fn prompt(
     req: PromptRequest,
@@ -38,8 +38,9 @@ pub async fn prompt(
     };
 
     let context_window = session.context_window();
+    let mut update_state = SessionUpdateState::default();
     let callback = |event: AgentEvent| {
-        for update in SessionUpdates::from_event(event, context_window) {
+        for update in SessionUpdates::from_event(event, context_window, &mut update_state) {
             let _ = cx.send_notification(SessionNotification::new(session_id.clone(), update));
         }
         std::future::ready(())
