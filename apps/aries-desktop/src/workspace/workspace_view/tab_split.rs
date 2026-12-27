@@ -22,8 +22,7 @@ impl WorkspaceView {
     pub fn can_split_tab(&self, id: usize, target: TabGroupId, side: SplitSide, cx: &App) -> bool {
         self.tab_groups.can_split(id, target)
             && !self.terminal_zoomed
-            && self.file_confirmation.is_none()
-            && self.pending_file_operations.is_empty()
+            && !self.file_operations.is_busy()
             && self.tab_groups.group(target).is_some_and(|group| {
                 let size = group.bounds().size;
                 let font_size = cx.theme().font_size;
@@ -231,7 +230,7 @@ impl WorkspaceView {
         window: &Window,
         cx: &App,
     ) -> Option<TabDrop> {
-        if self.file_confirmation.is_some() || !self.pending_file_operations.is_empty() {
+        if self.file_operations.is_busy() {
             return None;
         }
         let source = self.tab_groups.containing(drag.id)?;

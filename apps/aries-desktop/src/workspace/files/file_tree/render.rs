@@ -1,131 +1,25 @@
-use gpui_kit::component::tree::TreeEntry;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
-use crate::workspace::files::file_tree::*;
-use crate::workspace::files::git_status_marker;
+use gpui_kit::assets::IconName;
+use gpui_kit::base::GlobalState;
+use gpui_kit::base::actions::{Confirm, SelectDown, SelectLeft, SelectRight, SelectUp};
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::input::{Input, MoveDown, MoveUp, Search};
+use gpui_kit::component::menu::DropdownMenu;
+use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::tree::{Tree, TreeItem};
+use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, WindowExt};
+use gpui_kit::prelude::*;
+use gpui_kit::*;
 
-fn render_file_entry_row(
-    entry: &TreeEntry,
-    view: &WeakEntity<FileTree>,
-    tree_state: &Entity<TreeState>,
-    generation: u64,
-    cx: &App,
-) -> ListItem {
-    let id = entry.item().id.clone();
-    let label = entry.item().label.clone();
-    let tree = view.upgrade().map(|view| view.read(cx));
-    let data = tree.and_then(|tree| tree.paths.get(&id));
-    let status = tree.zip(data).and_then(|(tree, data)| tree.git_status.status(&data.path));
-    let color = status.map_or(cx.theme().foreground, |status| status.color(cx));
-    let tooltip = data.map_or_else(
-        || label.to_string(),
-        |data| {
-            let status = status.map_or(text::no_git_status(), |status| status.label());
-            format!("{} · {status}\n{}", data.kind(), data.path.display())
-        },
-    );
-    let icon = if entry.is_disabled() {
-        IconName::Info
-    } else {
-        let icon = data.map_or(IconName::File, DiskEntry::icon);
-        if icon == IconName::Folder && entry.is_expanded() { IconName::FolderOpen } else { icon }
-    };
-    let chevron = if entry.is_expanded() { IconName::ChevronDown } else { IconName::ChevronRight };
-    let menu_view = view.clone();
-    let select_view = view.clone();
-    let click_view = view.clone();
-    let select_id = id.clone();
-    let menu_id = id.clone();
-    let click_state = tree_state.clone();
-    ListItem::new(id.clone())
-        .h_6()
-        .py_0()
-        .px_2()
-        .text_sm()
-        .accessibility_label(tooltip.clone())
-        .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
-        .child(
-            div()
-                .id(SharedString::from(format!("file-tree-row:{id}")))
-                .flex()
-                .items_center()
-                .gap_1()
-                .w_full()
-                .min_w_0()
-                .pl(rems(entry.depth() as f32))
-                .on_mouse_down(MouseButton::Right, move |_, window, cx| {
-                    let view = select_view.clone();
-                    let id = select_id.clone();
-                    window.defer(cx, move |_, cx| {
-                        let _ = view.update(cx, |this, cx| {
-                            if this.generation != generation || !this.paths.contains_key(&id) {
-                                return;
-                            }
-                            this.cancel_reveal();
-                            this.state.update(cx, |state, cx| {
-                                if let Some(ix) = state.index_of(&id) {
-                                    state.set_selected_index(Some(ix), cx);
-                                }
-                            });
-                            this.remember_selection(cx);
-                            cx.notify();
-                        });
-                    });
-                })
-                .child(div().w_4().flex_shrink_0().flex().items_center().justify_center().when(
-                    entry.is_folder(),
-                    |slot| {
-                        slot.child(
-                            Icon::new(chevron).xsmall().text_color(cx.theme().muted_foreground),
-                        )
-                    },
-                ))
-                .child(
-                    div()
-                        .size_4()
-                        .flex_shrink_0()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(Icon::new(icon).small()),
-                )
-                .child(div().flex_1().min_w_0().truncate().text_color(color).child(label))
-                .child(git_status_marker(status, cx))
-                .context_menu(move |menu, _, cx| {
-                    let Some(view) = menu_view.upgrade() else {
-                        return menu;
-                    };
-                    let this = view.read(cx);
-                    if this.generation != generation {
-                        return menu;
-                    }
-                    let Some(entry) = this.paths.get(&menu_id).cloned() else {
-                        return menu;
-                    };
-                    this.menu(menu, entry, false, menu_view.clone(), cx)
-                }),
-        )
-        .on_click(move |_, window, cx| {
-            let Ok(Some(reveal_id)) = click_view.update(cx, |this, cx| {
-                if this.generation != generation {
-                    return None;
-                }
-                this.cancel_reveal();
-                this.reveal_error = None;
-                cx.notify();
-                Some(this.reveal_id)
-            }) else {
-                return;
-            };
-            click_state.update(cx, |state, cx| state.focus(window, cx));
-            let view = click_view.clone();
-            let id = id.clone();
-            window.defer(cx, move |window, cx| {
-                let _ = view.update(cx, |this, cx| {
-                    this.clicked_entry(id.as_str(), generation, reveal_id, window, cx);
-                });
-            });
-        })
-}
+use crate::i18n::{Language, tools as text};
+use crate::workspace::files::file_tree::rows::render_file_entry_row;
+use crate::workspace::files::file_tree::{
+    ConfirmEntry, DirectoryContents, DirectoryStatus, DiskEntry, FileTree, FindEntry,
+    PreviousFocus, SEARCH_RESULT_LIMIT, TreeCommand, path_id,
+};
 
 impl FileTree {
     pub fn tree_focused(&self, window: &Window, cx: &App) -> bool {
@@ -140,124 +34,6 @@ impl FileTree {
         (self.focus.contains_focused(window, cx) || self.search_input_focused(window, cx))
             && !window.has_active_dialog(cx)
             && !GlobalState::is_in_deferred_context(cx)
-    }
-
-    pub fn menu(
-        &self,
-        mut menu: PopupMenu,
-        entry: DiskEntry,
-        header: bool,
-        owner: WeakEntity<Self>,
-        cx: &App,
-    ) -> PopupMenu {
-        let busy = self.actions.read(cx).is_busy() || self.resolved_root.is_none();
-        let is_root = entry.path == self.root;
-        let parent = if entry.directory {
-            entry.path.clone()
-        } else {
-            entry.path.parent().unwrap_or(&self.root).to_owned()
-        };
-        menu = menu.label(entry.label());
-        menu = self.menu_item(
-            menu,
-            if entry.directory { text::expand_one_level() } else { text::open_file() },
-            if entry.directory {
-                TreeCommand::expand(&entry.path)
-            } else {
-                TreeCommand::open(entry.clone())
-            },
-            is_root,
-            owner.clone(),
-        );
-        menu = menu.separator();
-        for (label, command) in [
-            (text::new_file_prompt(), FileCommand::create_file(self.root.clone(), parent.clone())),
-            (text::new_folder_prompt(), FileCommand::create_directory(self.root.clone(), parent)),
-        ] {
-            menu = self.menu_item(menu, label, TreeCommand::file(command), busy, owner.clone());
-        }
-        menu = menu.separator();
-        for (label, text) in [
-            (text::copy_absolute_path(), entry.path.to_string_lossy().into_owned()),
-            (
-                text::copy_relative_path(),
-                if is_root {
-                    ".".into()
-                } else {
-                    entry
-                        .path
-                        .strip_prefix(&self.root)
-                        .unwrap_or(&entry.path)
-                        .to_string_lossy()
-                        .into_owned()
-                },
-            ),
-            (text::copy_name(), entry.label()),
-        ] {
-            menu = self.menu_item(menu, label, TreeCommand::copy(text), false, owner.clone());
-        }
-        menu = menu.separator();
-        menu = self.menu_item(
-            menu,
-            text::rename_prompt(),
-            TreeCommand::file(FileCommand::rename(self.root.clone(), entry.path.clone())),
-            busy || is_root,
-            owner.clone(),
-        );
-        menu = self.menu_item(
-            menu,
-            text::delete_prompt(),
-            TreeCommand::file(FileCommand::delete(self.root.clone(), entry.path)),
-            busy || is_root,
-            owner.clone(),
-        );
-        if header {
-            menu = menu.separator().label(text::project());
-            for (label, command, disabled) in [
-                (
-                    text::new_root_file(),
-                    TreeCommand::file(FileCommand::create_file(
-                        self.root.clone(),
-                        self.root.clone(),
-                    )),
-                    busy,
-                ),
-                (
-                    text::new_root_folder(),
-                    TreeCommand::file(FileCommand::create_directory(
-                        self.root.clone(),
-                        self.root.clone(),
-                    )),
-                    busy,
-                ),
-            ] {
-                menu = self.menu_item(menu, label, command, disabled, owner.clone());
-            }
-        }
-        menu
-    }
-
-    pub fn menu_item(
-        &self,
-        menu: PopupMenu,
-        label: impl Into<SharedString>,
-        command: TreeCommand,
-        disabled: bool,
-        owner: WeakEntity<Self>,
-    ) -> PopupMenu {
-        let root = self.root.clone();
-        menu.item(PopupMenuItem::new(label).disabled(disabled).on_click(move |_, window, cx| {
-            let owner = owner.clone();
-            let root = root.clone();
-            let command = command.clone();
-            window.defer(cx, move |window, cx| {
-                let _ = owner.update(cx, |this, cx| {
-                    if this.root == root {
-                        this.execute_command(command, window, cx);
-                    }
-                });
-            });
-        }))
     }
 
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -2,22 +2,20 @@ use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::{EditorState, Escape, Search};
-use gpui_kit::prelude::*;
+use gpui_kit::component::input::EditorState;
 use gpui_kit::*;
 use url::Url;
 
-use crate::i18n::tools as text;
-
+mod autosave;
 mod document;
 mod refresh;
+mod render;
 mod status;
 mod view;
 mod watch;
 
 use self::document::{FileDocument, ImageDocument, ReadFileError};
-use self::status::{EditorStatus, file_language};
+use self::status::EditorStatus;
 
 const FILE_VIEW_CONTEXT: &str = "FileView";
 const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
@@ -240,113 +238,5 @@ impl EventEmitter<CloseFile> for FileView {}
 impl Focusable for FileView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
-    }
-}
-
-impl Render for FileView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(target) = self.target.as_ref() else {
-            return Empty.into_any_element();
-        };
-        let path = SharedString::from(target.path().display().to_string());
-        div()
-            .id("file-view")
-            .key_context(FILE_VIEW_CONTEXT)
-            .track_focus(&self.focus_handle)
-            .capture_action(cx.listener(|this, _: &Search, window, cx| {
-                this.search(window, cx);
-                cx.stop_propagation();
-            }))
-            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
-                this.dismiss(window, cx);
-                cx.stop_propagation();
-            }))
-            .on_action(cx.listener(|this, _: &FindFile, window, cx| this.search(window, cx)))
-            .on_action(cx.listener(|_, _: &CloseFile, _, cx| cx.emit(CloseFile::new())))
-            .on_action(cx.listener(|this, _: &CopyFile, _, cx| this.copy_all(cx)))
-            .on_action(cx.listener(|this, _: &SaveFile, window, cx| this.save(window, cx)))
-            .on_action(cx.listener(|this, _: &NextMatch, _, cx| this.navigate_match(false, cx)))
-            .on_action(cx.listener(|this, _: &PreviousMatch, _, cx| this.navigate_match(true, cx)))
-            .size_full()
-            .min_w_0()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .bg(cx.theme().background)
-            .text_color(cx.theme().foreground)
-            .child(div().flex_1().min_w_0().min_h_0().child(self.render_content(cx)))
-            .when_some(
-                self.save_error()
-                    .or(self.refresh_error.as_deref())
-                    .or(self.watch_error.as_deref())
-                    .map(str::to_owned),
-                |view, error| {
-                    view.child(
-                        div()
-                            .flex_shrink_0()
-                            .px_3()
-                            .py_1()
-                            .border_t_1()
-                            .border_color(cx.theme().border)
-                            .text_sm()
-                            .text_color(cx.theme().danger)
-                            .child(error),
-                    )
-                },
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_shrink_0()
-                    .items_center()
-                    .flex_wrap()
-                    .gap_3()
-                    .px_3()
-                    .py_1()
-                    .border_t_1()
-                    .border_color(cx.theme().border)
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(
-                        div()
-                            .id("file-view-path")
-                            .flex_1()
-                            .min_w_24()
-                            .truncate()
-                            .child(path.clone())
-                            .tooltip(move |window, cx| {
-                                gpui_kit::component::tooltip::Tooltip::new(path.clone())
-                                    .build(window, cx)
-                            }),
-                    )
-                    .when(self.state.is_text(), |view| {
-                        view.child(text::cursor_position(self.status.line, self.status.column))
-                            .when(!self.status.selection.is_empty(), |view| {
-                                view.child(text::selected_bytes(self.status.selection.len()))
-                            })
-                            .child(text::line_count(self.status.lines))
-                            .child(text::spaces())
-                            .child(match file_language(target.path()) {
-                                "plaintext" => text::plain_text(),
-                                language => language,
-                            })
-                    })
-                    .when(self.state.is_image(), |view| {
-                        view.when_some(self.image.as_ref(), |view, image| {
-                            view.child(image.label)
-                                .when_some(image.dimensions, |view, (width, height)| {
-                                    view.child(format!("{width} × {height}"))
-                                })
-                                .child(format!("{:.1} KiB", image.bytes as f64 / 1024.))
-                                .child(text::readonly_preview())
-                        })
-                    })
-                    .when_some(self.document.as_ref(), |view, document| {
-                        view.child(if document.bom { "UTF-8 BOM" } else { "UTF-8" })
-                            .child(document.ending_label())
-                    })
-                    .when_some(self.feedback, |this, feedback| this.child(feedback())),
-            )
-            .into_any_element()
     }
 }

@@ -46,7 +46,7 @@ impl WorkspaceView {
     }
 
     pub fn activate_group(&mut self, group: TabGroupId, cx: &mut Context<Self>) {
-        if self.tab_groups.active().id() == group || self.file_confirmation.is_some() {
+        if self.tab_groups.active().id() == group || self.file_operations.has_confirmation() {
             return;
         }
         if let Some(id) = self.tab_groups.group(group).and_then(TabGroup::selected) {
@@ -62,9 +62,7 @@ impl WorkspaceView {
     }
 
     pub fn can_navigate(&self, window: &mut Window, cx: &mut App) -> bool {
-        self.file_confirmation.is_none()
-            && self.pending_file_operations.is_empty()
-            && !window.has_active_dialog(cx)
+        !self.file_operations.is_busy() && !window.has_active_dialog(cx)
     }
 
     pub fn begin_navigation(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -91,7 +89,7 @@ impl WorkspaceView {
         if self
             .file_view(id)
             .is_some_and(|view| view.read(cx).is_dirty() || view.read(cx).is_saving())
-            || self.pending_file_operations.iter().any(|operation| operation.tab_id() == Some(id))
+            || self.file_operations.has_pending_for_tab(id)
         {
             return;
         }

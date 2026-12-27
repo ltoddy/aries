@@ -1,16 +1,12 @@
-use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{Editor, EditorState, InputEvent, RopeExt};
-use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::prelude::*;
+use gpui_kit::component::input::{EditorState, RopeExt};
 use gpui_kit::*;
 use url::Url;
 
 use crate::i18n::tools as text;
-use crate::workspace::files::file_view::document::{FileContent, read_file, save_document};
+use crate::workspace::files::file_view::autosave::subscribe_editor_changes;
+use crate::workspace::files::file_view::document::{FileContent, read_file};
 use crate::workspace::files::file_view::status::{EditorStatus, editor_tab_size, file_language};
-use crate::workspace::files::file_view::{AUTO_SAVE_DELAY, FileLoadState, FileView, OpenFile};
-use crate::workspace::settings::typography;
+use crate::workspace::files::file_view::{FileLoadState, FileView, OpenFile};
 
 impl FileView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -24,33 +20,7 @@ impl FileView {
                 .scroll_beyond_last_line(Some(0))
         });
         let status = EditorStatus::new(editor.read(cx));
-        let change_subscription =
-            cx.subscribe_in(&editor, window, |this, editor, event, window, cx| {
-                if matches!(event, InputEvent::Blur) {
-                    if this.auto_save_available() {
-                        this.save(window, cx);
-                    }
-                    return;
-                }
-                if !matches!(event, InputEvent::Change) || !this.is_ready() {
-                    return;
-                }
-                let content = editor.read(cx).value();
-                let dirty =
-                    this.document.as_ref().is_some_and(|document| document.content != content);
-                let changed = this.dirty != dirty || this.feedback.is_some();
-                let reverted_after_failure = this.dirty && !dirty && this.save_error.is_some();
-                this.dirty = dirty;
-                this.feedback = None;
-                if reverted_after_failure {
-                    this.refresh_from_disk(window, cx);
-                } else {
-                    this.schedule_auto_save(window, cx);
-                }
-                if changed {
-                    cx.notify();
-                }
-            });
+        let change_subscription = subscribe_editor_changes(&editor, window, cx);
         let status_subscription = cx.observe(&editor, |this, editor, cx| {
             let status = EditorStatus::new(editor.read(cx));
             if this.status != status {
@@ -84,109 +54,6 @@ impl FileView {
             refresh_pending: false,
             refresh_revision: 0,
         }
-    }
-
-    pub fn is_dirty(&self) -> bool {
-        self.dirty
-    }
-
-    pub fn is_saving(&self) -> bool {
-        self.saving
-    }
-
-    pub fn save_error(&self) -> Option<&str> {
-        self.save_error.as_deref()
-    }
-
-    fn auto_save_available(&self) -> bool {
-        !self.auto_save_paused
-            && self.is_ready()
-            && self.dirty
-            && !self.saving
-            && self.save_error.is_none()
-            && self.refresh_error.is_none()
-            && self.refresh_task.is_none()
-            && !self.refresh_pending
-    }
-
-    pub fn schedule_auto_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.auto_save_task = None;
-        if !self.auto_save_available() {
-            return;
-        }
-        let revision = self.revision;
-        self.auto_save_task = Some(cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(AUTO_SAVE_DELAY).await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                if this.revision == revision && this.auto_save_available() {
-                    this.save(window, cx);
-                }
-            });
-        }));
-    }
-
-    pub fn pause_auto_save(&mut self) {
-        self.auto_save_paused = true;
-        self.auto_save_task = None;
-    }
-
-    pub fn resume_auto_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.auto_save_paused = false;
-        self.schedule_auto_save(window, cx);
-    }
-
-    pub fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_saving() || !self.is_ready() || !self.is_dirty() {
-            return;
-        }
-        let Some(document) = self.document.clone() else {
-            return;
-        };
-        let Some(target) = self.target.as_ref() else {
-            return;
-        };
-        self.auto_save_task = None;
-        let path = target.path().to_owned();
-        let content = self.editor.read(cx).value();
-        let revision = self.revision;
-        self.saving = true;
-        self.save_error = None;
-        self.feedback = None;
-        let background =
-            cx.background_spawn(async move { save_document(&path, &document, content) });
-        self._save_task = Some(cx.spawn_in(window, async move |this, cx| {
-            let result = background.await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                if this.revision != revision {
-                    return;
-                }
-                this.saving = false;
-                let content = this.editor.read(cx).value();
-                match result {
-                    Ok(document) => {
-                        this.dirty = document.content != content;
-                        this.document = Some(document);
-                        this.refresh_pending = true;
-                    },
-                    Err(error) => {
-                        this.dirty = this
-                            .document
-                            .as_ref()
-                            .is_some_and(|document| document.content != content);
-                        if this.dirty {
-                            this.save_error = Some(error.to_string());
-                        } else {
-                            this.refresh_pending |= error.should_refresh();
-                        }
-                    },
-                }
-                if this.refresh_pending {
-                    this.refresh_from_disk(window, cx);
-                }
-                cx.notify();
-            });
-        }));
-        cx.notify();
     }
 
     pub fn retarget(&mut self, target: OpenFile, window: &mut Window, cx: &mut Context<Self>) {
@@ -415,90 +282,5 @@ impl FileView {
             return;
         };
         cx.open_url(url.as_str());
-    }
-
-    pub fn render_content(&self, cx: &mut Context<Self>) -> AnyElement {
-        match &self.state {
-            FileLoadState::Text => Editor::new(&self.editor)
-                .appearance(false)
-                .bordered(false)
-                .font_family(cx.theme().mono_font_family.clone())
-                .text_size(typography::code_size())
-                .aria_label(if self.save_error.is_some() {
-                    text::content_autosave_paused()
-                } else {
-                    text::content_autosave()
-                })
-                .h_full()
-                .w_full()
-                .into_any_element(),
-            FileLoadState::Image => {
-                let Some(image) = self.image.as_ref() else {
-                    return Empty.into_any_element();
-                };
-                let danger = cx.theme().danger;
-                div()
-                    .size_full()
-                    .min_h_0()
-                    .p_4()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        img(image.image.clone())
-                            .max_w_full()
-                            .max_h_full()
-                            .object_fit(ObjectFit::Contain)
-                            .with_fallback(move || {
-                                div()
-                                    .text_color(danger)
-                                    .child(text::image_decode_failed())
-                                    .into_any_element()
-                            }),
-                    )
-                    .into_any_element()
-            },
-            FileLoadState::Loading => div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .p_3()
-                .text_color(cx.theme().muted_foreground)
-                .child(Spinner::new().small())
-                .child(text::reading_file())
-                .into_any_element(),
-            FileLoadState::Failed(error) => {
-                let mut actions = div().flex().flex_wrap().gap_2();
-                if error.can_open_externally() {
-                    actions = actions.child(
-                        Button::new("file-view-open-external")
-                            .small()
-                            .label(text::open_external())
-                            .on_click(cx.listener(|this, _, _, cx| this.open_externally(cx))),
-                    );
-                }
-                if error.is_retryable() {
-                    actions = actions.child(
-                        Button::new("file-view-retry")
-                            .small()
-                            .label(text::reload())
-                            .on_click(cx.listener(|this, _, window, cx| this.reload(window, cx))),
-                    );
-                }
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .p_3()
-                    .child(div().text_color(cx.theme().danger).child(error.to_string()))
-                    .child(actions)
-                    .into_any_element()
-            },
-            FileLoadState::Idle => div()
-                .p_3()
-                .text_color(cx.theme().muted_foreground)
-                .child(text::choose_file())
-                .into_any_element(),
-        }
     }
 }

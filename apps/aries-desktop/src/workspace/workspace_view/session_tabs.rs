@@ -129,7 +129,7 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.pending_file_operations.is_empty() {
+        if self.file_operations.has_pending() {
             return;
         }
         if !self.file_tree.update(cx, |tree, cx| tree.cancel_actions(window, cx)) {
@@ -169,7 +169,7 @@ impl WorkspaceView {
     ) {
         if session.archived.unwrap_or(false)
             || self.sidebar.read(cx).management().is_pending()
-            || !self.pending_file_operations.is_empty()
+            || self.file_operations.has_pending()
         {
             return;
         }

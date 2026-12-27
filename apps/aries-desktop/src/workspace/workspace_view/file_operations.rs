@@ -1,13 +1,105 @@
-use crate::workspace::workspace_view::*;
+use std::collections::{HashSet, VecDeque};
+use std::time::Duration;
+
+use gpui_kit::component::WindowExt;
+use gpui_kit::component::dialog::DialogId;
+use gpui_kit::{App, Context, FocusHandle, Task, Window};
+
+use crate::workspace::workspace_view::{WorkspaceTab, WorkspaceView};
+
+mod confirmation;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PendingFileOperation {
+    Close(usize),
+    Reload(usize),
+    QuitFile(usize),
+    Quit,
+}
+
+impl PendingFileOperation {
+    pub fn close(id: usize) -> Self {
+        Self::Close(id)
+    }
+
+    pub fn reload(id: usize) -> Self {
+        Self::Reload(id)
+    }
+
+    fn quit_file(id: usize) -> Self {
+        Self::QuitFile(id)
+    }
+
+    fn quit() -> Self {
+        Self::Quit
+    }
+
+    fn tab_id(self) -> Option<usize> {
+        match self {
+            Self::Close(id) | Self::Reload(id) | Self::QuitFile(id) => Some(id),
+            Self::Quit => None,
+        }
+    }
+}
+
+struct FileConfirmation {
+    operation: PendingFileOperation,
+    dialog_id: Option<DialogId>,
+    saving_requested: bool,
+}
+
+impl FileConfirmation {
+    fn new(operation: PendingFileOperation, dialog_id: DialogId) -> Self {
+        Self { operation, dialog_id: Some(dialog_id), saving_requested: false }
+    }
+}
+
+#[derive(Default)]
+pub struct FileOperations {
+    pending: VecDeque<PendingFileOperation>,
+    confirmation: Option<FileConfirmation>,
+    previous_focus: Option<FocusHandle>,
+    quit_discarded: HashSet<usize>,
+    wait: Option<Task<()>>,
+}
+
+impl FileOperations {
+    pub fn has_pending(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
+    pub fn has_confirmation(&self) -> bool {
+        self.confirmation.is_some()
+    }
+
+    pub fn has_pending_for_tab(&self, id: usize) -> bool {
+        self.pending.iter().any(|operation| operation.tab_id() == Some(id))
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.has_confirmation() || self.has_pending()
+    }
+
+    fn has_open_confirmation(&self) -> bool {
+        self.confirmation.as_ref().is_some_and(|confirmation| confirmation.dialog_id.is_some())
+    }
+
+    fn confirmation_dialog_id(&self, operation: PendingFileOperation) -> Option<DialogId> {
+        self.confirmation
+            .as_ref()
+            .filter(|confirmation| confirmation.operation == operation)
+            .and_then(|confirmation| confirmation.dialog_id)
+    }
+}
 
 impl WorkspaceView {
     pub fn request_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.file_confirmation.is_some() || !self.pending_file_operations.is_empty() {
+        if self.file_operations.is_busy() {
             return;
         }
-        self.file_operation_focus = window.focused(cx);
-        self.quit_discarded.clear();
-        self.pending_file_operations.push_back(PendingFileOperation::quit());
+        self.file_operations.previous_focus = window.focused(cx);
+        self.file_operations.quit_discarded.clear();
+        self.file_operations.pending.push_back(PendingFileOperation::quit());
         self.pause_file_operation_auto_save(cx);
         self.advance_file_operations(window, cx);
     }
@@ -18,26 +110,19 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.pending_file_operations.is_empty() || !self.can_navigate(window, cx) {
+        if !self.can_navigate(window, cx) {
             return;
         }
-        self.file_operation_focus = window.focused(cx);
-        self.pending_file_operations = operations;
+        self.file_operations.previous_focus = window.focused(cx);
+        self.file_operations.pending = operations;
         self.pause_file_operation_auto_save(cx);
         self.advance_file_operations(window, cx);
     }
 
-    pub fn pause_file_operation_auto_save(&self, cx: &mut Context<Self>) {
-        let quitting = self
-            .pending_file_operations
-            .iter()
-            .any(|operation| matches!(operation, PendingFileOperation::Quit));
+    fn pause_file_operation_auto_save(&self, cx: &mut Context<Self>) {
+        let quitting = self.file_operations.pending.contains(&PendingFileOperation::quit());
         for tab in &self.tabs {
-            if (quitting
-                || self
-                    .pending_file_operations
-                    .iter()
-                    .any(|operation| operation.tab_id() == Some(tab.id())))
+            if (quitting || self.file_operations.has_pending_for_tab(tab.id()))
                 && let Some(view) = tab.file()
             {
                 view.update(cx, |view, _| view.pause_auto_save());
@@ -45,31 +130,21 @@ impl WorkspaceView {
         }
     }
 
-    pub fn resume_file_auto_save(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn resume_file_auto_save(&self, window: &mut Window, cx: &mut Context<Self>) {
         for view in self.tabs.iter().filter_map(WorkspaceTab::file) {
             view.update(cx, |view, cx| view.resume_auto_save(window, cx));
         }
     }
 
-    pub fn advance_file_operations(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self
-            .file_confirmation
-            .as_ref()
-            .is_some_and(|confirmation| confirmation.dialog_id.is_some())
-        {
+    fn advance_file_operations(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.file_operations.has_open_confirmation() {
             return;
         }
-        while let Some(operation) = self.pending_file_operations.front().copied() {
-            if matches!(operation, PendingFileOperation::Quit)
-                && self.tabs.iter().all(|tab| {
-                    self.quit_discarded.contains(&tab.id())
-                        || tab.file().is_none_or(|view| {
-                            !view.read(cx).is_dirty() && !view.read(cx).is_saving()
-                        })
-                })
+        while let Some(operation) = self.file_operations.pending.front().copied() {
+            if matches!(operation, PendingFileOperation::Quit) && self.next_quit_file(cx).is_none()
             {
-                self.pending_file_operations.clear();
-                self.file_operation_wait = None;
+                self.file_operations.pending.clear();
+                self.file_operations.wait = None;
                 cx.quit();
                 return;
             }
@@ -79,63 +154,23 @@ impl WorkspaceView {
                 self.wait_for_file_operations(window, cx);
                 return;
             }
-            self.file_operation_wait = None;
-            if let Some(id) = operation.tab_id() {
-                if let Some(view) = self.file_view(id).cloned() {
-                    view.update(cx, |view, _| view.pause_auto_save());
-                    if view.read(cx).is_saving() {
-                        self.wait_for_file_operations(window, cx);
-                        return;
-                    }
-                    let reload = matches!(operation, PendingFileOperation::Reload(_));
-                    let dirty = view.read(cx).is_dirty();
-                    let confirmed = self.file_confirmation.as_ref().is_some_and(|confirmation| {
-                        confirmation.operation == operation
-                            && (!confirmation.saving_requested || !dirty)
-                    });
-                    if !confirmed && (reload || dirty) {
-                        if !reload && view.read(cx).save_error().is_none() {
-                            view.update(cx, |view, cx| view.save(window, cx));
-                            self.wait_for_file_operations(window, cx);
-                            return;
-                        }
-                        self.invalidate_file_navigation(cx);
-                        let owner = cx.weak_entity();
-                        let dialog_id = window.open_dialog(cx, move |dialog, _, cx| {
-                            let Some(entity) = owner.upgrade() else {
-                                return dialog.on_ok(|_, _, _| false);
-                            };
-                            entity.read(cx).render_file_confirmation(
-                                dialog,
-                                operation,
-                                owner.clone(),
-                                cx,
-                            )
-                        });
-                        self.file_confirmation = Some(FileConfirmation::new(operation, dialog_id));
-                        cx.notify();
-                        return;
-                    }
+            self.file_operations.wait = None;
+            let Some(id) = operation.tab_id() else {
+                if let Some(id) = self.next_quit_file(cx) {
+                    self.file_operations.pending.push_front(PendingFileOperation::quit_file(id));
                 }
-                self.file_confirmation = None;
-                self.pending_file_operations.pop_front();
-                self.apply_file_operation(operation, window, cx);
-            } else {
-                let dirty = self.tabs.iter().find(|tab| {
-                    !self.quit_discarded.contains(&tab.id())
-                        && tab.file().is_some_and(|view| {
-                            view.read(cx).is_dirty() || view.read(cx).is_saving()
-                        })
-                });
-                if let Some(tab) = dirty {
-                    self.pending_file_operations
-                        .push_front(PendingFileOperation::quit_file(tab.id()));
-                }
+                continue;
+            };
+            if !self.prepare_file_operation(operation, id, window, cx) {
+                return;
             }
+            self.file_operations.confirmation = None;
+            self.file_operations.pending.pop_front();
+            self.apply_file_operation(operation, window, cx);
         }
-        self.file_operation_focus = None;
-        self.quit_discarded.clear();
-        self.file_operation_wait = None;
+        self.file_operations.previous_focus = None;
+        self.file_operations.quit_discarded.clear();
+        self.file_operations.wait = None;
         self.resume_file_auto_save(window, cx);
         if !self.active_tab().is_some_and(|tab| tab.contains_focused(window, cx)) {
             self.focus_active_tab(window, cx);
@@ -143,20 +178,82 @@ impl WorkspaceView {
         cx.notify();
     }
 
-    pub fn wait_for_file_operations(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.file_operation_wait.is_some() {
+    fn next_quit_file(&self, cx: &App) -> Option<usize> {
+        self.tabs
+            .iter()
+            .find(|tab| {
+                !self.file_operations.quit_discarded.contains(&tab.id())
+                    && tab
+                        .file()
+                        .is_some_and(|view| view.read(cx).is_dirty() || view.read(cx).is_saving())
+            })
+            .map(WorkspaceTab::id)
+    }
+
+    fn prepare_file_operation(
+        &mut self,
+        operation: PendingFileOperation,
+        id: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(view) = self.file_view(id).cloned() else {
+            return true;
+        };
+        view.update(cx, |view, _| view.pause_auto_save());
+        if view.read(cx).is_saving() {
+            self.wait_for_file_operations(window, cx);
+            return false;
+        }
+        let reload = matches!(operation, PendingFileOperation::Reload(_));
+        let dirty = view.read(cx).is_dirty();
+        let confirmed = self.file_operations.confirmation.as_ref().is_some_and(|confirmation| {
+            confirmation.operation == operation && (!confirmation.saving_requested || !dirty)
+        });
+        if confirmed || (!reload && !dirty) {
+            return true;
+        }
+        if !reload && view.read(cx).save_error().is_none() {
+            view.update(cx, |view, cx| view.save(window, cx));
+            self.wait_for_file_operations(window, cx);
+            return false;
+        }
+        self.open_file_confirmation(operation, window, cx);
+        false
+    }
+
+    fn open_file_confirmation(
+        &mut self,
+        operation: PendingFileOperation,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.invalidate_file_navigation(cx);
+        let owner = cx.weak_entity();
+        let dialog_id = window.open_dialog(cx, move |dialog, _, cx| {
+            let Some(entity) = owner.upgrade() else {
+                return dialog.on_ok(|_, _, _| false);
+            };
+            entity.read(cx).render_file_confirmation(dialog, operation, owner.clone(), cx)
+        });
+        self.file_operations.confirmation = Some(FileConfirmation::new(operation, dialog_id));
+        cx.notify();
+    }
+
+    fn wait_for_file_operations(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.file_operations.wait.is_some() {
             return;
         }
-        self.file_operation_wait = Some(cx.spawn_in(window, async move |owner, cx| {
+        self.file_operations.wait = Some(cx.spawn_in(window, async move |owner, cx| {
             cx.background_executor().timer(Duration::from_millis(100)).await;
             let _ = owner.update_in(cx, |this, window, cx| {
-                this.file_operation_wait = None;
+                this.file_operations.wait = None;
                 this.advance_file_operations(window, cx);
             });
         }));
     }
 
-    pub fn apply_file_operation(
+    fn apply_file_operation(
         &mut self,
         operation: PendingFileOperation,
         window: &mut Window,
@@ -178,10 +275,42 @@ impl WorkspaceView {
         }
     }
 
+    pub fn update_file_operations_after_file_change(
+        &mut self,
+        id: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(confirmation) = &self.file_operations.confirmation
+            && confirmation.operation.tab_id() == Some(id)
+            && self.file_operations.pending.front() == Some(&confirmation.operation)
+            && confirmation.saving_requested
+            && let Some(dialog_id) = confirmation.dialog_id
+            && let Some(view) = self.file_view(id).cloned()
+            && !view.read(cx).is_saving()
+        {
+            if view.read(cx).save_error().is_none() {
+                if view.read(cx).is_dirty() {
+                    view.update(cx, |view, cx| view.save(window, cx));
+                } else {
+                    self.finish_file_confirmation(dialog_id, window, cx);
+                    return;
+                }
+            } else if let Some(confirmation) = &mut self.file_operations.confirmation {
+                confirmation.saving_requested = false;
+                window.refresh();
+                cx.notify();
+            }
+        }
+        if !self.file_operations.has_confirmation() && self.file_operations.has_pending() {
+            self.advance_file_operations(window, cx);
+        }
+    }
+
     fn idle_confirmation_tab(&self, dialog_id: DialogId, cx: &App) -> Option<usize> {
-        let confirmation = self.file_confirmation.as_ref()?;
+        let confirmation = self.file_operations.confirmation.as_ref()?;
         let id = confirmation.operation.tab_id()?;
-        (self.pending_file_operations.front() == Some(&confirmation.operation)
+        (self.file_operations.pending.front() == Some(&confirmation.operation)
             && confirmation.dialog_id == Some(dialog_id)
             && !confirmation.saving_requested
             && self.file_view(id).is_none_or(|view| !view.read(cx).is_saving()))
@@ -200,7 +329,7 @@ impl WorkspaceView {
         let Some(view) = self.file_view(id).cloned() else {
             return;
         };
-        if matches!(self.pending_file_operations.front(), Some(PendingFileOperation::Reload(_)))
+        if matches!(self.file_operations.pending.front(), Some(PendingFileOperation::Reload(_)))
             && (!view.read(cx).is_dirty() || view.read(cx).save_error().is_none())
         {
             self.discard_file_confirmation(dialog_id, window, cx);
@@ -216,7 +345,7 @@ impl WorkspaceView {
             view.pause_auto_save();
             view.save(window, cx);
         });
-        if let Some(confirmation) = &mut self.file_confirmation {
+        if let Some(confirmation) = &mut self.file_operations.confirmation {
             confirmation.saving_requested = view.read(cx).is_saving();
         }
         window.refresh();
@@ -232,21 +361,21 @@ impl WorkspaceView {
         let Some(id) = self.idle_confirmation_tab(dialog_id, cx) else {
             return;
         };
-        if matches!(self.pending_file_operations.front(), Some(PendingFileOperation::QuitFile(_))) {
-            self.quit_discarded.insert(id);
+        if matches!(self.file_operations.pending.front(), Some(PendingFileOperation::QuitFile(_))) {
+            self.file_operations.quit_discarded.insert(id);
         }
         self.finish_file_confirmation(dialog_id, window, cx);
     }
 
-    pub fn finish_file_confirmation(
+    fn finish_file_confirmation(
         &mut self,
         dialog_id: DialogId,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(confirmation) = &mut self.file_confirmation else { return };
+        let Some(confirmation) = &mut self.file_operations.confirmation else { return };
         if confirmation.dialog_id != Some(dialog_id)
-            || self.pending_file_operations.front() != Some(&confirmation.operation)
+            || self.file_operations.pending.front() != Some(&confirmation.operation)
         {
             return;
         }
@@ -265,17 +394,17 @@ impl WorkspaceView {
         if self.idle_confirmation_tab(dialog_id, cx).is_none() {
             return;
         }
-        self.file_confirmation = None;
+        self.file_operations.confirmation = None;
         window.close_dialog_by_id(dialog_id, cx);
-        self.pending_file_operations.clear();
-        self.quit_discarded.clear();
-        self.file_operation_wait = None;
+        self.file_operations.pending.clear();
+        self.file_operations.quit_discarded.clear();
+        self.file_operations.wait = None;
         cx.defer_in(window, |this, window, cx| {
-            if this.pending_file_operations.is_empty() {
+            if !this.file_operations.has_pending() {
                 this.resume_file_auto_save(window, cx);
             }
         });
-        if let Some(focus) = self.file_operation_focus.take() {
+        if let Some(focus) = self.file_operations.previous_focus.take() {
             window.defer(cx, move |window, cx| {
                 if !window.has_active_dialog(cx) {
                     focus.focus(window, cx);
@@ -283,163 +412,5 @@ impl WorkspaceView {
             });
         }
         cx.notify();
-    }
-
-    pub fn render_file_confirmation(
-        &self,
-        dialog: Dialog,
-        operation: PendingFileOperation,
-        owner: WeakEntity<Self>,
-        cx: &App,
-    ) -> Dialog {
-        let dialog_id = self
-            .file_confirmation
-            .as_ref()
-            .filter(|c| c.operation == operation)
-            .and_then(|c| c.dialog_id);
-        let (Some(id), Some(tab_id)) = (dialog_id, operation.tab_id()) else {
-            return dialog.on_ok(|_, _, _| false).on_cancel(|_, _, _| false);
-        };
-        let busy = self.idle_confirmation_tab(id, cx).is_none();
-        let view = self.file_view(tab_id).map(|view| view.read(cx));
-        let target = view.and_then(FileView::target);
-        let name = target.map(|target| {
-            target.path().file_name().unwrap_or(target.path().as_os_str()).to_string_lossy()
-        });
-        let reload = matches!(operation, PendingFileOperation::Reload(_));
-        let title = if reload {
-            text::confirm_reload(name.unwrap_or_default())
-        } else if busy {
-            text::saving_file(name.unwrap_or_default())
-        } else {
-            text::autosave_failed_file(name.unwrap_or_default())
-        };
-        let save = owner.clone();
-        let cancel = owner.clone();
-        let discard = owner.clone();
-        let enter = owner.clone();
-        let confirm = owner.clone();
-        let dirty = view.is_some_and(FileView::is_dirty);
-        let retry = busy || view.is_some_and(|view| view.is_dirty() && view.save_error().is_some());
-        let disabled_save = busy
-            || view.is_none_or(|view| {
-                if reload && !retry { !view.is_open() } else { !view.is_ready() || !dirty }
-            });
-        dialog
-            .title(title)
-            .w(cx.theme().font_size * 28.)
-            .entrance(DialogEntrance::None)
-            .overlay_closable(false)
-            .close_button(false)
-            .on_ok(move |_, window, cx| {
-                let _ = save.update(cx, |this, cx| this.save_file_confirmation(id, window, cx));
-                false
-            })
-            .on_cancel(move |_, window, cx| {
-                let _ = cancel.update(cx, |this, cx| this.cancel_file_confirmation(id, window, cx));
-                false
-            })
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(cx.theme().muted_foreground)
-                            .whitespace_normal()
-                            .child(
-                                target
-                                    .map(|target| target.path().display().to_string())
-                                    .unwrap_or_default(),
-                            ),
-                    )
-                    .child(if reload {
-                        text::reload_warning()
-                    } else if busy {
-                        text::retrying_save()
-                    } else {
-                        text::autosave_recovery()
-                    })
-                    .when(busy, |body| {
-                        body.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(Spinner::new().small())
-                                .child(text::saving()),
-                        )
-                    })
-                    .when_some(view.and_then(FileView::save_error), |body, error| {
-                        body.child(
-                            div().text_sm().text_color(cx.theme().danger).child(error.to_owned()),
-                        )
-                    }),
-            )
-            .footer(
-                div()
-                    .capture_key_down(move |event, window, cx| {
-                        if event.keystroke.key == "enter"
-                            && event.keystroke.modifiers == Modifiers::default()
-                        {
-                            window.prevent_default();
-                            cx.stop_propagation();
-                            let _ = enter
-                                .update(cx, |this, cx| this.save_file_confirmation(id, window, cx));
-                        }
-                    })
-                    .capture_action(move |_: &Confirm, window, cx| {
-                        cx.stop_propagation();
-                        let _ = confirm
-                            .update(cx, |this, cx| this.save_file_confirmation(id, window, cx));
-                    })
-                    .child(
-                        DialogFooter::new()
-                            .when(dirty && (!reload || retry), |footer| {
-                                footer.child(
-                                    Button::new(("discard-file-changes", tab_id))
-                                        .danger()
-                                        .label(text::discard_changes())
-                                        .disabled(busy)
-                                        .on_click(move |_, window, cx| {
-                                            let _ = discard.update(cx, |this, cx| {
-                                                this.discard_file_confirmation(id, window, cx);
-                                            });
-                                        }),
-                                )
-                            })
-                            .child(div().flex_shrink_0().child(DialogClose::new().trigger(
-                                |button| {
-                                    button
-                                        .label(text::cancel())
-                                        .accessibility_label(text::cancel())
-                                        .disabled(busy)
-                                },
-                            )))
-                            .when(retry || reload, |footer| {
-                                footer.child(
-                                    Button::new(("save-file-changes", tab_id))
-                                        .primary()
-                                        .when(reload && !retry && dirty, |button| button.danger())
-                                        .label(if retry {
-                                            text::retry_save()
-                                        } else if dirty {
-                                            text::discard_changes()
-                                        } else {
-                                            text::reload()
-                                        })
-                                        .disabled(disabled_save)
-                                        .on_click(move |_, window, cx| {
-                                            let _ = owner.update(cx, |this, cx| {
-                                                this.save_file_confirmation(id, window, cx)
-                                            });
-                                        }),
-                                )
-                            }),
-                    ),
-            )
     }
 }

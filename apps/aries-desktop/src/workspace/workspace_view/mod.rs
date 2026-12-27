@@ -1,20 +1,16 @@
 use std::cell::Cell;
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
 
 use agent_client_protocol::AcpAgentConfig;
 use agent_client_protocol::v1::schema::{SessionId, SessionInfo};
 use aries_init::GlobalContext;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::GlobalState;
-use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::dialog::{Dialog, DialogClose, DialogEntrance, DialogFooter, DialogId};
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
-use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 use gpui_kit::component::{
     ActiveTheme, Disableable, Icon, ResizableState, Sizable, TitleBar, WindowExt, h_resizable,
     resizable_panel, v_resizable,
@@ -53,69 +49,17 @@ mod sidebar;
 mod surface;
 mod tab;
 mod tab_groups;
+mod tab_menu;
 mod tab_ops;
 mod tab_render;
 mod tab_split;
 
+use self::file_operations::FileOperations;
+pub use self::file_operations::PendingFileOperation;
+use self::file_tabs::FileTabCommand;
 pub use self::pane::Pane;
 pub use self::tab::{DiffTab, FileTab, Tab, TabMeta, WorkspaceTab};
 use self::tab_groups::{SplitSide, TabGroup, TabGroupId, TabGroups, TabNode};
-
-pub enum FileTabAction {
-    Retarget(OpenFile),
-    Reload,
-    Close,
-}
-
-impl FileTabAction {
-    fn retarget(target: OpenFile) -> Self {
-        Self::Retarget(target)
-    }
-
-    fn reload() -> Self {
-        Self::Reload
-    }
-
-    fn close() -> Self {
-        Self::Close
-    }
-}
-
-#[derive(Clone, Copy)]
-pub enum FileTabCommand {
-    Search,
-    CopyAll,
-    Reload,
-    CopyAbsolutePath,
-    CopyRelativePath,
-    Locate,
-}
-
-impl FileTabCommand {
-    fn search() -> Self {
-        Self::Search
-    }
-
-    fn copy_all() -> Self {
-        Self::CopyAll
-    }
-
-    fn reload() -> Self {
-        Self::Reload
-    }
-
-    fn copy_absolute_path() -> Self {
-        Self::CopyAbsolutePath
-    }
-
-    fn copy_relative_path() -> Self {
-        Self::CopyRelativePath
-    }
-
-    fn locate() -> Self {
-        Self::Locate
-    }
-}
 
 #[derive(Clone)]
 pub struct DragTab {
@@ -215,51 +159,6 @@ impl WorkspacePage {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum PendingFileOperation {
-    Close(usize),
-    Reload(usize),
-    QuitFile(usize),
-    Quit,
-}
-
-impl PendingFileOperation {
-    fn close(id: usize) -> Self {
-        Self::Close(id)
-    }
-
-    fn reload(id: usize) -> Self {
-        Self::Reload(id)
-    }
-
-    fn quit_file(id: usize) -> Self {
-        Self::QuitFile(id)
-    }
-
-    fn quit() -> Self {
-        Self::Quit
-    }
-
-    fn tab_id(self) -> Option<usize> {
-        match self {
-            Self::Close(id) | Self::Reload(id) | Self::QuitFile(id) => Some(id),
-            Self::Quit => None,
-        }
-    }
-}
-
-pub struct FileConfirmation {
-    operation: PendingFileOperation,
-    dialog_id: Option<DialogId>,
-    saving_requested: bool,
-}
-
-impl FileConfirmation {
-    fn new(operation: PendingFileOperation, dialog_id: DialogId) -> Self {
-        Self { operation, dialog_id: Some(dialog_id), saving_requested: false }
-    }
-}
-
 pub struct WorkspaceView {
     cwd: PathBuf,
     home_dir: PathBuf,
@@ -280,11 +179,7 @@ pub struct WorkspaceView {
     layout: Entity<ResizableState>,
     _sidebar_subscription: Subscription,
     tabs: Vec<WorkspaceTab>,
-    pending_file_operations: VecDeque<PendingFileOperation>,
-    file_confirmation: Option<FileConfirmation>,
-    file_operation_focus: Option<FocusHandle>,
-    quit_discarded: HashSet<usize>,
-    file_operation_wait: Option<Task<()>>,
+    file_operations: FileOperations,
     archived_tabs: Vec<Tab<SessionView>>,
     background_tabs: Vec<Tab<SessionView>>,
     tab_groups: TabGroups,
@@ -395,11 +290,7 @@ impl WorkspaceView {
             layout: cx.new(|_| ResizableState::default()),
             _sidebar_subscription: sidebar_subscription,
             tabs: Vec::new(),
-            pending_file_operations: VecDeque::new(),
-            file_confirmation: None,
-            file_operation_focus: None,
-            quit_discarded: HashSet::new(),
-            file_operation_wait: None,
+            file_operations: FileOperations::default(),
             archived_tabs: Vec::new(),
             background_tabs: Vec::new(),
             tab_groups: TabGroups::new(window, cx),

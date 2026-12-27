@@ -1,36 +1,27 @@
-use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::diff::{
-    DiffFile, DiffFileStatus, DiffLinePosition, DiffLineRange, DiffMode, DiffSide, DiffState,
-};
+use gpui_kit::component::diff::{DiffLinePosition, DiffLineRange, DiffMode, DiffState};
 use gpui_kit::component::input::InputState;
-use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenuItem};
-use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, Selectable, Sizable};
-use gpui_kit::prelude::*;
-use gpui_kit::*;
+use gpui_kit::{
+    App, AppContext, AsyncWindowContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    Subscription, Task, WeakEntity, Window,
+};
 
-use self::continuous::document::{ContinuousDocument, DISPLAY_CONTEXT_LINES};
 use self::continuous::{ContinuousDiff, ContinuousSelection};
 use self::overview::UnifiedOverview;
-use crate::error::details;
-use crate::i18n::tools as text;
 use crate::workspace::SessionView;
-use crate::workspace::files::OpenFile;
 use crate::workspace::git::diff_operations::DiscardBackupEntry;
 use crate::workspace::git::diff_patch::{DiffPatch, PatchScope};
-use crate::workspace::git::error::DiffLoadError;
-use crate::workspace::git::repository::{
-    ChangeGroup, GitInfo, PATCH_CONTEXT_LINES, read_file_diff,
-};
+use crate::workspace::git::repository::{ChangeGroup, GitInfo};
 
 mod continuous;
 mod header;
+mod load;
+mod open_source;
 mod overview;
+mod render;
+mod toolbar;
 mod tools;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,8 +105,6 @@ pub struct GitDiffView {
 }
 
 impl EventEmitter<DiffTargetChanged> for GitDiffView {}
-
-mod render;
 
 impl GitDiffView {
     pub fn new(
@@ -278,150 +267,6 @@ impl GitDiffView {
         }
     }
 
-    pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.reload(true, cx);
-    }
-
-    pub fn refresh_silent(&mut self, cx: &mut Context<Self>) {
-        self.reload(false, cx);
-    }
-
-    fn reload(&mut self, show_loading: bool, cx: &mut Context<Self>) {
-        let (Some(target), Some(mut window_context)) = (self.target.clone(), self.window.clone())
-        else {
-            return;
-        };
-        if self.loading {
-            self.pending = true;
-            self.spinner |= show_loading;
-            return;
-        }
-        self.loading = true;
-        self.spinner = show_loading;
-        self.pending = false;
-        let directory = self.directory.clone();
-        let previous_patch = self.patch.clone();
-        let previous_display_patch = self.display_patch.clone();
-        let revision = self.revision;
-        self.task = Some(cx.spawn(async move |view, cx| {
-            let result = cx
-                .background_spawn(async move {
-                    let patch = read_file_diff(
-                        &directory,
-                        &target.path,
-                        target.group,
-                        PATCH_CONTEXT_LINES,
-                    )?;
-                    let display_patch = read_file_diff(
-                        &directory,
-                        &target.path,
-                        target.group,
-                        DISPLAY_CONTEXT_LINES,
-                    )?;
-                    if patch == *previous_patch && display_patch == *previous_display_patch {
-                        return Ok::<_, DiffLoadError>(None);
-                    }
-                    let files = DiffFile::parse(&display_patch)
-                        .map_err(|error| DiffLoadError::display_patch(target.path, error))?;
-                    let model = if patch.is_empty() {
-                        Ok(None)
-                    } else {
-                        DiffPatch::parse(&patch).map(|model| Some(Arc::new(model)))
-                    };
-                    let parsed = if display_patch.as_bytes().contains(&0) {
-                        None
-                    } else {
-                        git2::Diff::from_buffer(display_patch.as_bytes()).ok()
-                    };
-                    let overview =
-                        parsed.as_ref().and_then(UnifiedOverview::from_diff).map(Arc::new);
-                    let document = match (files.as_slice(), &parsed) {
-                        ([file], Some(diff)) if !requires_unified_view(file) => {
-                            ContinuousDocument::from_diff(diff)
-                                .filter(|doc| {
-                                    doc.row_count(DiffSide::Original) > 0
-                                        && doc.row_count(DiffSide::Modified) > 0
-                                })
-                                .map(Arc::new)
-                        },
-                        _ => None,
-                    };
-                    Ok(Some((
-                        Arc::new(patch),
-                        Arc::new(display_patch),
-                        files,
-                        model,
-                        document,
-                        overview,
-                    )))
-                })
-                .await;
-            let _ = view.update_in(&mut window_context, |this, window, cx| {
-                if this.revision != revision {
-                    return;
-                }
-                this.loading = false;
-                let spinner = std::mem::take(&mut this.spinner);
-                let mut changed = false;
-                match result {
-                    Ok(result) => {
-                        if let Some((patch, display_patch, files, model, document, overview)) =
-                            result
-                        {
-                            this.overview = overview;
-                            this.set_document(files, document, window, cx);
-                            this.patch = patch;
-                            this.display_patch = display_patch;
-                            match model {
-                                Ok(model) => {
-                                    this.current_block = model
-                                        .as_ref()
-                                        .filter(|model| !model.blocks().is_empty())
-                                        .map(|_| 0);
-                                    this.model = model;
-                                    this.tool_error = None;
-                                },
-                                Err(error) => {
-                                    this.model = None;
-                                    this.current_block = None;
-                                    this.tool_error =
-                                        Some(text::partial_unavailable(details(&error)));
-                                },
-                            }
-                            let location = this.location.take();
-                            this.selection_snapshot = None;
-                            this.selected_scope = None;
-                            this.selected_count = 0;
-                            if let Some(position) = location.filter(|_| this.model.is_some()) {
-                                this.set_location(position.clone(), cx);
-                                this.reveal_position(position, cx);
-                            } else if this.current_block.is_some() {
-                                this.choose_block(0, cx);
-                            }
-                            this.update_search(cx);
-                            changed = true;
-                        }
-                        changed |= this.error.take().is_some();
-                    },
-                    Err(error) => {
-                        let message = details(&error);
-                        changed |= this.error.as_deref() != Some(&message);
-                        this.error = Some(message);
-                    },
-                }
-                if std::mem::take(&mut this.pending) {
-                    this.reload(spinner, cx);
-                }
-                if changed || !this.loading {
-                    cx.notify();
-                }
-            });
-        }));
-        if show_loading {
-            cx.notify();
-        }
-    }
-
     pub fn set_targets(&mut self, info: Option<&GitInfo>, cx: &mut Context<Self>) {
         let files = info.and_then(GitInfo::changed_files).unwrap_or_default();
         let targets = [ChangeGroup::Staged, ChangeGroup::Unstaged]
@@ -473,110 +318,6 @@ impl GitDiffView {
 
     pub fn group_targets(&self, group: ChangeGroup) -> impl Iterator<Item = &DiffTarget> {
         self.targets.iter().filter(move |target| target.group == group)
-    }
-
-    pub fn open_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(target) = self.target.as_ref() else {
-            return;
-        };
-        let path = self
-            .state
-            .read(cx)
-            .files()
-            .first()
-            .and_then(|file| file.modified_path())
-            .map(|path| PathBuf::from(path.as_str()))
-            .unwrap_or_else(|| target.path.clone());
-        let line = self
-            .location
-            .as_ref()
-            .filter(|position| {
-                target.group == ChangeGroup::Unstaged && position.side() == DiffSide::Modified
-            })
-            .and_then(|position| NonZeroUsize::new(position.line()));
-        let Some(host) = self.owner.upgrade().and_then(|owner| owner.read(cx).tab_host()) else {
-            return;
-        };
-        let Some(navigation_revision) =
-            host.upgrade().map(|host| host.read(cx).file_navigation_revision())
-        else {
-            return;
-        };
-        let directory = self.directory.clone();
-        let revision = self.revision;
-        let task = cx.background_spawn(async move {
-            let repository = git2::Repository::discover(&directory).map_err(|source| {
-                crate::workspace::git::error::RepositoryError::git(
-                    text::discover_repo(),
-                    &directory,
-                    source,
-                )
-            })?;
-            Ok::<_, crate::workspace::git::error::RepositoryError>(
-                repository.workdir().unwrap_or(&directory).to_owned(),
-            )
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            let result = task.await;
-            let _ = cx.update(|window, cx| {
-                this.update(cx, |this, cx| {
-                    if this.revision != revision || !this.is_open() {
-                        return;
-                    }
-                    match result {
-                        Ok(directory) => {
-                            let target = OpenFile::new(directory, path);
-                            let target = match line {
-                                Some(line) => target.with_line(line),
-                                None => target,
-                            };
-                            let owner = this.owner.clone();
-                            window.defer(cx, move |window, cx| {
-                                let _ = host.update(cx, |host, cx| {
-                                    if host.file_navigation_revision() == navigation_revision
-                                        && host.is_active_session(&owner)
-                                    {
-                                        host.open_file(target, window, cx);
-                                    }
-                                });
-                            });
-                        },
-                        Err(error) => {
-                            this.tool_error = Some(details(&error));
-                            cx.notify();
-                        },
-                    }
-                })
-            });
-        })
-        .detach();
-    }
-
-    fn set_document(
-        &mut self,
-        files: Vec<DiffFile>,
-        document: Option<Arc<ContinuousDocument>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let focused = self.is_focused(window, cx);
-        self.continuous = document.zip(files.first()).map(|(doc, file)| {
-            let split = cx.new(|cx| ContinuousDiff::new(doc, file, window, cx));
-            let sub = cx.subscribe(
-                &split,
-                |this, origin, selection: &Option<ContinuousSelection>, cx| {
-                    if this.split() == Some(&origin) && this.error.is_none() {
-                        this.set_split_selection(selection.as_ref(), cx);
-                    }
-                },
-            );
-            (split, sub)
-        });
-        self.state.update(cx, |state, cx| state.set_files(files, cx));
-        self.sync_split_context(cx);
-        if focused {
-            self.focus(window, cx);
-        }
     }
 
     fn sync_split_context(&self, cx: &mut App) {
@@ -631,15 +372,4 @@ impl GitDiffView {
         self.focus(window, cx);
         cx.notify();
     }
-}
-
-fn requires_unified_view(file: &DiffFile) -> bool {
-    file.is_binary()
-        || matches!(
-            file.status(),
-            DiffFileStatus::Added
-                | DiffFileStatus::Deleted
-                | DiffFileStatus::Conflicted
-                | DiffFileStatus::Unchanged
-        )
 }

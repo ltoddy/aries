@@ -1,8 +1,17 @@
+use std::path::Path;
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::diff::DiffFile;
 use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{ActiveTheme, Icon, Sizable};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, Div, FontWeight, SharedString, div, relative};
 
 use crate::copy::copy_button;
+use crate::i18n::tools as text;
 use crate::workspace::files::file_icon;
-use crate::workspace::git::diff_view::*;
+use crate::workspace::git::diff_view::{DiffTarget, GitDiffView};
+use crate::workspace::git::repository::ChangeGroup;
 
 impl GitDiffView {
     pub fn render_versions(&self, target: &DiffTarget, cx: &App) -> Div {

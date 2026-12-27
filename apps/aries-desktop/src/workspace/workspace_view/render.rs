@@ -361,3 +361,62 @@ fn tab_drag_lifecycle(dragging: Rc<Cell<bool>>) -> impl IntoElement {
 fn render_detail(element: impl IntoElement) -> Div {
     div().relative().size_full().min_w_0().min_h_0().child(element)
 }
+
+impl WorkspaceView {
+    pub fn render_empty_main(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let project = self.cwd.file_name().unwrap_or(self.cwd.as_os_str()).to_string_lossy();
+        div()
+            .size_full()
+            .min_h_0()
+            .p_8()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .max_w(rems(22.5))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_2()
+                    .text_center()
+                    .child(Icon::new(IconName::MessageCircle).size_12().text_color(p.muted()))
+                    .child(
+                        div()
+                            .mt_2()
+                            .text_lg()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.foreground())
+                            .child(project.into_owned()),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .line_height(rems(1.25))
+                            .text_color(p.muted())
+                            .child(text::empty_workspace()),
+                    )
+                    .child(
+                        Button::new("empty-new-session")
+                            .small()
+                            .mt_4()
+                            .icon(IconName::Plus)
+                            .label(text::new_session())
+                            .disabled(!self.sidebar.read(cx).can_start_new_chat())
+                            .on_click(|_, window, cx| {
+                                window.dispatch_action(Box::new(NewSession), cx)
+                            }),
+                    )
+                    .when(crate::keymap::HAS_EXTRA_BINDINGS, |empty| {
+                        empty.child(
+                            div()
+                                .mt_2()
+                                .text_xs()
+                                .text_color(p.muted())
+                                .child(text::workspace_shortcuts()),
+                        )
+                    }),
+            )
+            .into_any_element()
+    }
+}

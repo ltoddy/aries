@@ -1,4 +1,8 @@
+pub use self::commands::FileTabCommand;
 use crate::workspace::workspace_view::*;
+
+mod commands;
+mod tree_actions;
 
 impl WorkspaceView {
     pub fn open_file(&mut self, target: OpenFile, window: &mut Window, cx: &mut Context<Self>) {
@@ -69,19 +73,33 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.update_active_file_next_frame(id, window, cx, move |view, window, cx| {
+            view.reveal(target, window, cx);
+        });
+    }
+
+    fn update_active_file_next_frame(
+        &self,
+        id: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        update: impl FnOnce(&mut FileView, &mut Window, &mut Context<FileView>) + 'static,
+    ) {
         let revision = self.file_navigation_revision;
         let owner = cx.weak_entity();
         window.on_next_frame(move |window, cx| {
             let _ = owner.update(cx, |this, cx| {
-                if this.is_sessions_visible()
-                    && this.file_navigation_revision == revision
-                    && this.active_id() == Some(id)
-                    && let Some(view) =
-                        this.tabs.iter().find(|tab| tab.id() == id).and_then(WorkspaceTab::file)
-                    && (this.focus_handle.is_focused(window)
-                        || view.read(cx).focus_handle(cx).contains_focused(window, cx))
+                if !this.is_sessions_visible()
+                    || this.file_navigation_revision != revision
+                    || this.active_id() != Some(id)
                 {
-                    view.update(cx, |view, cx| view.reveal(target, window, cx));
+                    return;
+                }
+                let Some(view) = this.file_view(id) else { return };
+                if this.focus_handle.is_focused(window)
+                    || view.read(cx).focus_handle(cx).contains_focused(window, cx)
+                {
+                    view.update(cx, |view, cx| update(view, window, cx));
                 }
             });
         });
@@ -135,7 +153,7 @@ impl WorkspaceView {
                         _ => None,
                     })
                     .collect();
-                if !this.pending_file_operations.is_empty() {
+                if this.file_operations.has_pending() {
                     cx.notify();
                     return;
                 }
@@ -191,107 +209,6 @@ impl WorkspaceView {
             });
         });
         file.start_identity(task);
-    }
-
-    pub fn on_file_action(
-        &mut self,
-        event: FileActionEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let actions: Vec<_> = {
-            let tree = self.file_tree.read(cx);
-            let event = match event {
-                FileActionEvent::Renamed { from, to } => {
-                    FileActionEvent::renamed(tree.normalize_path(from), tree.normalize_path(to))
-                },
-                FileActionEvent::Deleted(path) => {
-                    FileActionEvent::deleted(tree.normalize_path(path))
-                },
-                FileActionEvent::Refresh(path) => {
-                    FileActionEvent::refresh(tree.normalize_path(path))
-                },
-                FileActionEvent::Created(path) => {
-                    FileActionEvent::created(tree.normalize_path(path))
-                },
-            };
-            self.tabs
-                .iter()
-                .filter_map(|tab| {
-                    let WorkspaceTab::File(file) = tab else {
-                        return None;
-                    };
-                    let target = file.pending_target().or_else(|| file.view().read(cx).target())?;
-                    let primary = tree.normalize_path(target.path());
-                    let canonical = file.canonical_path().map(|path| tree.normalize_path(path));
-                    let action = match &event {
-                        FileActionEvent::Renamed { from, to } => {
-                            if let Ok(relative) = primary.strip_prefix(from) {
-                                let directory = tree.normalize_path(target.directory());
-                                let directory = directory
-                                    .strip_prefix(from)
-                                    .map(|relative| {
-                                        if relative.as_os_str().is_empty() {
-                                            to.clone()
-                                        } else {
-                                            to.join(relative)
-                                        }
-                                    })
-                                    .unwrap_or_else(|_| target.directory().to_owned());
-                                let path = if relative.as_os_str().is_empty() {
-                                    to.clone()
-                                } else {
-                                    to.join(relative)
-                                };
-                                let mut updated = OpenFile::new(directory, path);
-                                if let Some(line) = target.line() {
-                                    updated = updated.with_line(line);
-                                }
-                                FileTabAction::retarget(updated)
-                            } else if canonical.as_ref().is_some_and(|path| path.starts_with(from))
-                            {
-                                FileTabAction::retarget(target.clone())
-                            } else {
-                                return None;
-                            }
-                        },
-                        FileActionEvent::Deleted(path) => {
-                            if primary.starts_with(path)
-                                || canonical
-                                    .as_ref()
-                                    .is_some_and(|canonical| canonical.starts_with(path))
-                            {
-                                FileTabAction::close()
-                            } else {
-                                return None;
-                            }
-                        },
-                        FileActionEvent::Refresh(path) => {
-                            if primary.starts_with(path)
-                                || canonical
-                                    .as_ref()
-                                    .is_some_and(|canonical| canonical.starts_with(path))
-                            {
-                                FileTabAction::reload()
-                            } else {
-                                return None;
-                            }
-                        },
-                        FileActionEvent::Created(_) => return None,
-                    };
-                    Some((tab.id(), action))
-                })
-                .collect()
-        };
-        for (id, action) in actions {
-            match action {
-                FileTabAction::Retarget(target) => self.retarget_file_tab(id, target, window, cx),
-                FileTabAction::Reload => self.refresh_file_tab(id, window, cx),
-                FileTabAction::Close => self.close_tab(id, cx),
-            }
-        }
-        self.sync_file_directory(cx);
-        cx.notify();
     }
 
     pub fn file_view(&self, id: usize) -> Option<&Entity<FileView>> {
@@ -363,30 +280,7 @@ impl WorkspaceView {
             self.retarget_file_tab(id, target, window, cx);
             self.sync_file_directory(cx);
         }
-        if let Some(confirmation) = &self.file_confirmation
-            && confirmation.operation.tab_id() == Some(id)
-            && self.pending_file_operations.front() == Some(&confirmation.operation)
-            && confirmation.saving_requested
-            && let Some(dialog_id) = confirmation.dialog_id
-            && let Some(view) = self.file_view(id).cloned()
-            && !view.read(cx).is_saving()
-        {
-            if view.read(cx).save_error().is_none() {
-                if view.read(cx).is_dirty() {
-                    view.update(cx, |view, cx| view.save(window, cx));
-                } else {
-                    self.finish_file_confirmation(dialog_id, window, cx);
-                    return;
-                }
-            } else if let Some(confirmation) = &mut self.file_confirmation {
-                confirmation.saving_requested = false;
-                window.refresh();
-                cx.notify();
-            }
-        }
-        if self.file_confirmation.is_none() && !self.pending_file_operations.is_empty() {
-            self.advance_file_operations(window, cx);
-        }
+        self.update_file_operations_after_file_change(id, window, cx);
     }
 
     pub fn file_navigation_revision(&self) -> u64 {
