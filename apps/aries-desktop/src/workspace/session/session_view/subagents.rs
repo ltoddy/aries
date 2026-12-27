@@ -6,11 +6,14 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::POPUP_PRIORITY;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::clipboard::Clipboard;
+use gpui_kit::component::hover_card::HoverCard;
+use gpui_kit::component::notification::Notification;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme, Icon, Placement, Sizable, ThemeStyled};
+use gpui_kit::component::{ActiveTheme, Icon, Placement, Sizable, ThemeStyled, WindowExt};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use sha2::{Digest, Sha256};
 
 use crate::i18n::session as text;
 use crate::workspace::session::session_view::SessionView;
@@ -289,14 +292,15 @@ fn render_entry(agent: &Subagent, cx: &App) -> impl IntoElement {
         .role(Role::ListItem)
         .flex()
         .items_center()
-        .justify_between()
-        .gap_1()
+        .gap_2()
         .px_2()
         .py_1()
         .rounded(cx.theme().radius)
         .hover(|style| style.bg(muted))
+        .child(render_avatar(id, cx))
         .child(
             div()
+                .id("subagent-text")
                 .flex_1()
                 .min_w_0()
                 .text_sm()
@@ -314,25 +318,88 @@ fn render_entry(agent: &Subagent, cx: &App) -> impl IntoElement {
                             .child(description.clone()),
                     )
                 })
+                .when(!description.is_empty(), |entry| {
+                    entry.tooltip(move |window, cx| {
+                        Tooltip::new(description.clone()).max_w(rems(24.)).build(window, cx)
+                    })
+                }),
+        )
+}
+
+fn render_avatar(id: SharedString, cx: &App) -> impl IntoElement {
+    let copy_id = id.clone();
+    HoverCard::new("subagent-id-card")
+        .trigger_style(StyleRefinement::default().flex_shrink_0())
+        .anchor(Anchor::RightCenter)
+        .trigger(
+            Button::new("subagent-avatar")
+                .ghost()
+                .size_8()
+                .p_1()
+                .accessibility_label(text::copy_subagent_id(&id))
+                .child(identicon(&id, cx))
+                .on_click(move |_, window, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(copy_id.to_string()));
+                    window.push_notification(
+                        Notification::success(text::agent_id_copied())
+                            .id1::<Notification>("subagent-id-copied"),
+                        cx,
+                    );
+                }),
+        )
+        .content(move |_, _, cx| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .max_w(rems(22.))
                 .child(
                     div()
+                        .min_w_0()
                         .text_xs()
+                        .whitespace_normal()
                         .font_family(cx.theme().mono_font_family.clone())
-                        .text_color(cx.theme().muted_foreground)
                         .child(id.clone()),
-                ),
-        )
-        .child(
-            div().flex_shrink_0().child(
-                Clipboard::new("copy-agent-id")
-                    .accessibility_label(text::copy_subagent_id(&id))
-                    .tooltip(text::copy_agent_id())
-                    .value(id),
-            ),
-        )
-        .when(!description.is_empty(), |row| {
-            row.aria_description(description.clone()).tooltip(move |window, cx| {
-                Tooltip::new(description.clone()).max_w(rems(24.)).build(window, cx)
-            })
+                )
+                .child(
+                    div().flex_shrink_0().child(
+                        Clipboard::new("copy-agent-id")
+                            .accessibility_label(text::copy_subagent_id(&id))
+                            .tooltip(text::copy_agent_id())
+                            .value(id.clone()),
+                    ),
+                )
         })
+}
+
+fn identicon(agent_id: &str, cx: &App) -> impl IntoElement + use<> {
+    const GRID_SIZE: usize = 5;
+    const HALF_GRID: usize = GRID_SIZE.div_ceil(2);
+
+    let digest = Sha256::digest(agent_id.as_bytes());
+    let pattern = u16::from_le_bytes([digest[0], digest[1]]) | (1 << 7);
+    let theme = cx.theme();
+    let palette = [theme.chart_1, theme.chart_2, theme.chart_3, theme.chart_4, theme.chart_5];
+    let color = palette[usize::from(digest[2]) % palette.len()];
+
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let cell = bounds.size.width / GRID_SIZE as f32;
+            let edge = |index| (cell * index as f32).round();
+            for row in 0..GRID_SIZE {
+                for column in 0..GRID_SIZE {
+                    let mirrored = column.min(GRID_SIZE - 1 - column);
+                    if pattern & (1 << (row * HALF_GRID + mirrored)) != 0 {
+                        let top_left = bounds.origin + point(edge(column), edge(row));
+                        let bottom_right = bounds.origin + point(edge(column + 1), edge(row + 1));
+                        window
+                            .paint_quad(fill(Bounds::from_corners(top_left, bottom_right), color));
+                    }
+                }
+            }
+        },
+    )
+    .size_5()
+    .flex_shrink_0()
 }

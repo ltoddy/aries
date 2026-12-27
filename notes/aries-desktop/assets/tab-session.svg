@@ -69,15 +69,13 @@
       <path d="M782.5 204v-3m-2.5 7v2m5-2v2"/>
       <path d="M876 204l12 11m-11-5a9 9 0 0 1 5-3c4 0 7 3 7 3l-2 2m-3 1a9 9 0 0 1-8-3"/>
       <path d="M899 205h0m4 0h0m-4 4h0m4 0h0m-4 4h0m4 0h0" stroke-width="2"/>
-      <rect x="898" y="243" width="8" height="8" rx="1.5"/>
-      <path d="M895 247v-8h8"/>
-      <rect x="898" y="284" width="8" height="8" rx="1.5"/>
-      <path d="M895 288v-8h8"/>
     </g>
-    <text class="detail" x="778" y="242">explore</text>
-    <text class="mono" x="778" y="257">c61d284e</text>
-    <text class="detail" x="778" y="283">build</text>
-    <text class="mono" x="778" y="298">38b1429a</text>
+    <path d="M782 237h4v4h-4zm8 0h4v4h-4zm-12 4h4v4h-4zm8 0h4v4h-4zm8 0h4v4h-4zm-12 4h12v4h-12zm4 4h4v4h-4zm-8 4h4v4h-4zm16 0h4v4h-4z" fill="#3568d4"/>
+    <path d="M786 278h4v4h-4zm-8 4h4v4h-4zm16 0h4v4h-4zm-16 4h20v4h-20zm4 4h12v4h-12zm-4 4h4v4h-4zm8 0h4v4h-4zm8 0h4v4h-4z" fill="#2f9e6e"/>
+    <text class="detail" x="806" y="243">explore</text>
+    <text class="caption" x="806" y="258">检查相关文件</text>
+    <text class="detail" x="806" y="284">build</text>
+    <text class="caption" x="806" y="299">运行构建</text>
   </g>
 
   <rect x="190" y="414" width="580" height="24" rx="8" fill="#f3f7fb" stroke="#d5dfeb"/>

@@ -30,6 +30,7 @@ messages! {
     move_subagents: ("移动子 Agent 列表（↑ / ↓）", "Move subagents (↑ / ↓)"),
     copy_agent_id: ("复制 Agent ID", "Copy agent ID"),
     copy_subagent_id(id): ("复制 Agent ID：{id}", "Copy agent ID: {id}"),
+    agent_id_copied: ("已复制 Agent ID", "Agent ID copied"),
     close: ("关闭", "Close"),
     on: ("开启", "On"),
     off: ("关闭", "Off"),
