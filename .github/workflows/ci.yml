@@ -36,7 +36,7 @@ jobs:
         run: cargo test -p aries-cli --bins --tests
 
       - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
-        uses: taiki-e/install-action@v2.91.3
+        uses: taiki-e/install-action@v2.91.7
         id: security-tools
         with:
           tool: cargo-audit,cargo-deny
