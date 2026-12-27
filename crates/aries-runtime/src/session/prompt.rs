@@ -144,13 +144,6 @@ impl Session {
         let mut session_repo = self.session_repo.clone();
 
         tokio::spawn(async move {
-            let Ok(Some(session)) = session_repo.find_last_by_session_id(&session_id).await else {
-                return;
-            };
-            if session.has_title() {
-                return;
-            }
-
             let agent = TitleAgent::new(state, db);
             if let Some(title) = agent.title(prompt, history).await {
                 let _ = session_repo.update_title_by_session_id(session_id, &title).await;

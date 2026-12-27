@@ -10,7 +10,6 @@ async fn finds_updates_and_deletes_sessions() -> toasty::Result<()> {
     let first = repo.create("session-1", "/workspace", "/", "/tmp/session-1.jsonl").await?;
     let second = repo.create("session-2", "/other", "/", "/tmp/session-2.jsonl").await?;
     assert!(!first.archived);
-    assert!(!first.has_title());
     assert_eq!(first.title(), "Untitled Session");
     assert_eq!(repo.find().await?.len(), 2);
     let local = repo.find_by_cwd("/workspace").await?;
@@ -24,7 +23,6 @@ async fn finds_updates_and_deletes_sessions() -> toasty::Result<()> {
     let titled = repo.find_by_title(Some("title".to_owned())).await?;
     assert_eq!(titled.len(), 1);
     assert_eq!(titled[0].id, first.id);
-    assert!(titled[0].has_title());
     assert_eq!(titled[0].title(), "title");
     let untitled = repo.find_by_title(None).await?;
     assert_eq!(untitled.iter().map(|s| s.id).collect::<Vec<_>>(), [second.id]);
