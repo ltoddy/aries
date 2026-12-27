@@ -15,20 +15,69 @@ pub enum Slot {
 pub struct TurnSpan {
     start: usize,
     end: usize,
-    failures: usize,
+    outcome: WorkOutcome,
 }
 
 impl TurnSpan {
-    fn new(start: usize, end: usize, failures: usize) -> Self {
-        Self { start, end, failures }
+    fn new(start: usize, end: usize, outcome: WorkOutcome) -> Self {
+        Self { start, end, outcome }
     }
 
     pub fn range(&self) -> Range<usize> {
         self.start..self.end
     }
 
-    pub fn failures(&self) -> usize {
-        self.failures
+    pub fn outcome(&self) -> WorkOutcome {
+        self.outcome
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WorkOutcome {
+    tool_successes: usize,
+    tool_failures: usize,
+    interrupted_tools: usize,
+    compaction_failures: usize,
+}
+
+impl WorkOutcome {
+    fn from_messages(messages: &[Message]) -> Self {
+        let mut outcome = Self::default();
+        for message in messages {
+            if let Some(tool) = message.tool_call() {
+                if tool.is_interrupted() {
+                    outcome.interrupted_tools += 1;
+                } else {
+                    match tool.call().status {
+                        ToolCallStatus::Completed => outcome.tool_successes += 1,
+                        ToolCallStatus::Failed => outcome.tool_failures += 1,
+                        _ => {},
+                    }
+                }
+            } else if message
+                .compaction()
+                .is_some_and(|state| state.status == CompactionStatus::Failed)
+            {
+                outcome.compaction_failures += 1;
+            }
+        }
+        outcome
+    }
+
+    pub fn tool_successes(self) -> usize {
+        self.tool_successes
+    }
+
+    pub fn tool_failures(self) -> usize {
+        self.tool_failures
+    }
+
+    pub fn interrupted_tools(self) -> usize {
+        self.interrupted_tools
+    }
+
+    pub fn compaction_failures(self) -> usize {
+        self.compaction_failures
     }
 }
 
@@ -66,8 +115,8 @@ impl TurnLayout {
                 self.slots[index] = Slot::Work(turn);
             }
         }
-        let failures = (start..end).filter(|index| failed(&messages[*index])).count();
-        self.spans.push(TurnSpan::new(start, end, failures));
+        let outcome = WorkOutcome::from_messages(&messages[start..end]);
+        self.spans.push(TurnSpan::new(start, end, outcome));
     }
 
     pub fn slot(&self, index: usize) -> Slot {
@@ -81,11 +130,4 @@ impl TurnLayout {
     pub fn last(&self) -> Option<usize> {
         self.spans.len().checked_sub(1)
     }
-}
-
-fn failed(message: &Message) -> bool {
-    if let Some(tool) = message.tool_call() {
-        return tool.is_interrupted() || tool.call().status == ToolCallStatus::Failed;
-    }
-    message.compaction().is_some_and(|state| state.status == CompactionStatus::Failed)
 }

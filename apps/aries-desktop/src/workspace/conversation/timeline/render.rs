@@ -77,8 +77,10 @@ impl Timeline {
                                 if let Slot::Summary(turn) = slot
                                     && (!live || !expanded)
                                 {
-                                    let failures =
-                                        layout.span(turn).map_or(0, |span| span.failures());
+                                    let outcome = layout
+                                        .span(turn)
+                                        .map(|span| span.outcome())
+                                        .unwrap_or_default();
                                     let span = layout
                                         .span(turn)
                                         .map(|span| span.range())
@@ -87,7 +89,7 @@ impl Timeline {
                                         turn,
                                         live,
                                         expanded,
-                                        failures,
+                                        outcome,
                                         p,
                                         cx.listener(move |this, _: &ClickEvent, _, cx| {
                                             this.with_timeline(|timeline, conversation, _| {
