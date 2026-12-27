@@ -1,6 +1,6 @@
 // This file contains tests generated with AI assistance.
 
-use aries_settings::{ModelConfig, Provider};
+use aries_settings::{Effort, ModelConfig, Provider};
 use rig::tool::{Tool, ToolContext};
 use tempfile::TempDir;
 
@@ -13,7 +13,14 @@ fn bash_args(command: &str) -> BashArgs {
 }
 
 fn state(cwd: impl Into<std::path::PathBuf>) -> State {
-    let config = ModelConfig::new(Provider::OpenAI, "test", "test", "http://localhost", None);
+    let config = ModelConfig::new(
+        Provider::OpenAI,
+        "test",
+        "test",
+        "http://localhost",
+        None,
+        Effort::default(),
+    );
     let model = crate::create_model(&config).expect("test model should initialize");
     let cwd = cwd.into();
     let session_dir = cwd.join(".aries-test-session");

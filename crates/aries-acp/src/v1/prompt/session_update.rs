@@ -42,24 +42,31 @@ impl SessionUpdates {
                 MultiTurnStreamItem::StreamAssistantItem(v) => {
                     Self(Self::from_stream_assistant_content(v, &mut calls))
                 },
+                MultiTurnStreamItem::ToolCall { tool_call } => {
+                    Self(vec![Self::from_tool_call(tool_call, &mut calls)])
+                },
+                MultiTurnStreamItem::ToolExecutionStarted { tool_call: _ } => {
+                    // TODO
+                    Self(vec![])
+                },
+                MultiTurnStreamItem::ToolResultItem { tool_result, index: 0, count: 1 } => {
+                    Self(Self::from_plan_result(&tool_result).into_iter().collect())
+                },
+                MultiTurnStreamItem::ToolExecutionCommitted { tool_call } => {
+                    // TODO 需要考虑工具调用失败的情况
+                    Self(vec![Self::from_tool_call(tool_call, &mut calls)])
+                },
                 MultiTurnStreamItem::ToolResult { tool_result } => {
                     Self(Self::from_tool_result(tool_result, &mut calls))
                 },
                 MultiTurnStreamItem::CompletionCall(call) => {
                     Self(Self::from_completion_call(call, context_window))
                 },
+                MultiTurnStreamItem::ModelTurnRetried { turn: _ } => Default::default(),
                 MultiTurnStreamItem::FinalResponse(res) => {
                     Self(Self::from_prompt_response(res, context_window))
                 },
-                MultiTurnStreamItem::ToolExecutionCommitted { tool_call } => {
-                    // TODO 需要考虑工具调用失败的情况
-                    Self(vec![Self::from_tool_call(tool_call, &mut calls)])
-                },
-                MultiTurnStreamItem::ModelTurnRetried { turn: _ } => Default::default(),
-                MultiTurnStreamItem::ToolCall { tool_call } => {
-                    Self(vec![Self::from_tool_call(tool_call, &mut calls)])
-                },
-                _ => Default::default(),
+                _ => Self::default(),
             },
             AgentEvent::Compaction(compaction) => Self(vec![Self::from_compaction(compaction)]),
             AgentEvent::SessionInfoUpdate { title, updated_at } => {
@@ -114,7 +121,10 @@ impl SessionUpdates {
                 ContentBlock::Text(TextContent::new(text.text).annotations(None))
             },
             UserContent::ToolResult(tool_result) => {
-                return Self::from_tool_result(tool_result, calls);
+                let plan = Self::from_plan_result(&tool_result);
+                let mut updates = Self::from_tool_result(tool_result, calls);
+                updates.extend(plan);
+                return updates;
             },
             UserContent::Image(image) => Self::from_image(image),
             UserContent::Audio(audio) => Self::from_audio(audio),
@@ -215,13 +225,6 @@ impl SessionUpdates {
         };
 
         let raw_output = tool_result.content.first().and_then(|content| content.as_json()).cloned();
-
-        if tool_result.name.as_str() == update_plan::NAME
-            && let Some(output) = raw_output.clone()
-            && let Ok(plan) = serde_json::from_value::<update_plan::UpdatePlanOutput>(output)
-        {
-            return vec![Self::from_plan_entries(plan.items)];
-        }
 
         let kind = tool_kind(tool_result.name.as_str());
 
@@ -371,10 +374,18 @@ impl SessionUpdates {
         )
     }
 
-    fn from_plan_entries(entries: Vec<update_plan::PlanEntry>) -> SessionUpdate {
-        let entries = entries.into_iter().map(|e| PlanEntry::new(e).into()).collect();
-        let plan = Plan::new(entries);
-        SessionUpdate::Plan(plan)
+    fn from_plan_result(tool_result: &ToolResult) -> Option<SessionUpdate> {
+        if tool_result.name.as_str() != update_plan::NAME || tool_result.is_error {
+            return None;
+        }
+        let [output] = tool_result.content.as_slice() else {
+            return None;
+        };
+        let plan =
+            serde_json::from_value::<update_plan::UpdatePlanOutput>(output.as_json()?.clone())
+                .ok()?;
+        let entries = plan.items.into_iter().map(|entry| PlanEntry::new(entry).into()).collect();
+        Some(SessionUpdate::Plan(Plan::new(entries)))
     }
 
     fn from_prompt_response(mut res: PromptResponse, context_window: u64) -> Vec<SessionUpdate> {
