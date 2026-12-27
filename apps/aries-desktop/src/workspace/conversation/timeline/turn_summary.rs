@@ -1,5 +1,5 @@
-use gpui_kit::component::Sizable;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::*;
 
 use crate::i18n::conversation as text;
@@ -32,25 +32,37 @@ impl TurnSummary {
 }
 
 impl RenderOnce for TurnSummary {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { turn, live, expanded, outcome, palette: p, on_toggle } = self;
-        let (label, color) = if live {
-            (text::working().to_owned(), p.muted())
-        } else {
+        let mut label = if live { text::working() } else { text::work_finished() }.to_owned();
+        let mut highlights = Vec::new();
+        if !live {
             let successes = outcome.tool_successes();
             let failures = outcome.tool_failures();
-            let compaction_failures = outcome.compaction_failures();
-            let mut parts = vec![text::work_finished().to_owned()];
             if successes > 0 || failures > 0 {
-                parts.push(text::tool_call_outcomes(successes, failures));
+                let succeeded = text::tool_call_successes(successes);
+                let failed = text::tool_call_failures(failures);
+                let tools = text::tool_call_outcomes(&succeeded, &failed);
+                label.push_str(" · ");
+                highlights.extend(
+                    [(&succeeded, cx.theme().success), (&failed, p.danger())]
+                        .into_iter()
+                        .filter_map(|(part, color)| {
+                            let start = label.len() + tools.find(part.as_str())?;
+                            Some((start..start + part.len(), HighlightStyle::color(color)))
+                        }),
+                );
+                highlights.sort_unstable_by_key(|(range, _)| range.start);
+                label.push_str(&tools);
             }
+            let compaction_failures = outcome.compaction_failures();
             if compaction_failures > 0 {
-                parts.push(text::compaction_failures(compaction_failures));
+                label.push_str(" · ");
+                let start = label.len();
+                label.push_str(&text::compaction_failures(compaction_failures));
+                highlights.push((start..label.len(), HighlightStyle::color(p.danger())));
             }
-            let color =
-                if failures > 0 || compaction_failures > 0 { p.danger() } else { p.muted() };
-            (parts.join(" · "), color)
-        };
+        }
         let action = if expanded { text::collapse_steps() } else { text::expand_steps() };
         div()
             .w_full()
@@ -66,7 +78,7 @@ impl RenderOnce for TurnSummary {
                     .h_auto()
                     .min_h_6()
                     .px_0()
-                    .text_color(color)
+                    .text_color(p.muted())
                     .aria_expanded(expanded)
                     .accessibility_label(text::work_summary_action(action, &label))
                     .on_click(on_toggle)
@@ -80,7 +92,13 @@ impl RenderOnce for TurnSummary {
                             .text_xs()
                             .text_left()
                             .child(DisclosureChevron::new(("turn-summary-chevron", turn), expanded))
-                            .child(div().min_w_0().flex_1().whitespace_normal().child(label)),
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .whitespace_normal()
+                                    .child(StyledText::new(label).with_highlights(highlights)),
+                            ),
                     ),
             )
             .child(div().w_full().h(px(1.)).bg(p.border().opacity(0.5)))
