@@ -5,7 +5,7 @@ use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{DeleteSessionRequest, SessionId};
 use agent_client_protocol::{Agent, Error};
 
-use crate::acp::requests::RequestError;
+use crate::acp::error::RequestError;
 use crate::i18n::session as text;
 
 #[derive(Debug, Default)]
@@ -28,7 +28,7 @@ impl DeletionReport {
     }
 }
 
-pub async fn request(
+pub async fn delete_sessions(
     connection: &ConnectionTo<Agent>,
     ids: impl IntoIterator<Item = SessionId>,
 ) -> DeletionReport {

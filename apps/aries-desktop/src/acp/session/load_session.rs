@@ -4,10 +4,10 @@ use agent_client_protocol::Agent;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{LoadSessionRequest, LoadSessionResponse};
 
-use crate::acp::requests::RequestError;
+use crate::acp::error::RequestError;
 use crate::i18n::session as text;
 
-pub async fn request(
+pub async fn load_session(
     connection: &ConnectionTo<Agent>,
     request: LoadSessionRequest,
 ) -> Result<LoadSessionResponse, RequestError> {

@@ -9,7 +9,7 @@ use tokio::sync::{oneshot, watch};
 
 use crate::acp::{Event, Permission};
 
-pub async fn handle(
+pub async fn ask_for_permission(
     request: RequestPermissionRequest,
     responder: Responder<RequestPermissionResponse>,
     connection: ConnectionTo<Agent>,

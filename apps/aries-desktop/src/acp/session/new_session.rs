@@ -5,10 +5,10 @@ use agent_client_protocol::v1::schema::{NewSessionRequest, NewSessionResponse};
 
 use crate::acp::Command;
 use crate::acp::connection::{self, AgentConnection};
-use crate::acp::requests::RequestError;
+use crate::acp::error::RequestError;
 use crate::i18n::session as text;
 
-pub async fn request(
+pub async fn new_session(
     connection: &AgentConnection,
     cwd: impl Into<PathBuf>,
 ) -> Result<Option<NewSessionResponse>, RequestError> {
@@ -26,7 +26,7 @@ pub async fn request(
             biased;
             command = connection.commands().recv() => match command {
                 Ok(Command::Cancel) => return Err(RequestError::CreationCancelled),
-                Ok(command) => connection.handle_busy_command(command).await,
+                Ok(command) => connection.dispatch_while_busy(command).await,
                 Err(_) => return Ok(None),
             },
             _ = connection.client().incoming_closed() => return Err(connection::closed().into()),

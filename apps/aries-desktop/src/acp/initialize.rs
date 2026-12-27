@@ -10,10 +10,12 @@ use agent_client_protocol::v1::schema::{
     SubagentCapabilities,
 };
 
-use crate::acp::requests::RequestError;
+use crate::acp::error::RequestError;
 use crate::i18n::session as text;
 
-pub async fn request(connection: &ConnectionTo<Agent>) -> Result<AgentCapabilities, RequestError> {
+pub async fn initialize(
+    connection: &ConnectionTo<Agent>,
+) -> Result<AgentCapabilities, RequestError> {
     let response = tokio::time::timeout(
         Duration::from_secs(30),
         connection

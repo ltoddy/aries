@@ -9,15 +9,17 @@ use agent_client_protocol::{AcpAgent, AcpAgentConfig, Agent, Error};
 use async_channel::{Receiver, Sender};
 use tokio::sync::watch;
 
-use crate::acp::handlers::{
-    create_terminal, kill_terminal, release_terminal, request_permission, session_update,
-    terminal_output, wait_for_terminal_exit,
+use crate::acp::error::RequestError;
+use crate::acp::initialize::initialize;
+use crate::acp::prompt::{forward_session_update, prompt};
+use crate::acp::session::{
+    archive_session, ask_for_permission, delete_sessions, fork_session, list_sessions,
+    load_session, new_session, set_session_config_option, set_session_title, unarchive_session,
 };
-use crate::acp::requests::{
-    RequestError, delete_sessions, initialize, list_sessions, load_session, new_session, prompt,
-    session_management, set_session_config_option,
+use crate::acp::terminal::{
+    Terminals, create_terminal, kill_terminal, read_terminal_output, release_terminal,
+    wait_for_terminal_exit,
 };
-use crate::acp::terminal::Terminals;
 use crate::acp::{Command, DeletionReport, Event};
 use crate::i18n::session as text;
 
@@ -64,12 +66,12 @@ impl AgentConnection {
         let _ = self.events.send(event).await;
     }
 
-    pub async fn request_sessions(&self, archived: Option<SessionArchiveFilter>) {
+    async fn list_supported_sessions(&self, archived: Option<SessionArchiveFilter>) {
         let result =
             if archived.is_some() && self.capabilities.session_capabilities.archive.is_none() {
                 Err(Error::internal_error().data(text::unsupported_archive_filter()))
             } else if self.capabilities.session_capabilities.list.is_some() {
-                list_sessions::request(&self.client, &self.events, archived)
+                list_sessions(&self.client, &self.events, archived)
             } else {
                 Err(Error::internal_error().data(text::unsupported_list()))
             };
@@ -78,9 +80,9 @@ impl AgentConnection {
         }
     }
 
-    pub async fn handle_busy_command(&self, command: Command) {
+    pub async fn dispatch_while_busy(&self, command: Command) {
         match command {
-            Command::ListSessions(archived) => self.request_sessions(archived).await,
+            Command::ListSessions(archived) => self.list_supported_sessions(archived).await,
             Command::DeleteSessions(ids) => {
                 let _ = self
                     .events
@@ -160,28 +162,28 @@ impl AgentConnection {
             match command {
                 Command::NewSession(cwd) => {
                     self.set_cancelled(false);
-                    let Some(response) = new_session::request(self, cwd).await? else {
+                    let Some(response) = new_session(self, cwd).await? else {
                         break;
                     };
                     self.emit(Event::Ready(Box::new(response))).await;
                 },
-                Command::ListSessions(archived) => self.request_sessions(archived).await,
+                Command::ListSessions(archived) => self.list_supported_sessions(archived).await,
                 Command::DeleteSessions(ids) => {
-                    let result = delete_sessions::request(&self.client, ids).await;
+                    let result = delete_sessions(&self.client, ids).await;
                     let _ = self.events.send(Event::SessionsDeleted(result)).await;
                 },
                 Command::LoadSession(request) => {
                     let session_id = request.session_id.clone();
                     self.cancel.send_replace(false);
                     let result = if self.capabilities.load_session {
-                        load_session::request(&self.client, *request).await.map_err(Error::from)
+                        load_session(&self.client, *request).await.map_err(Error::from)
                     } else {
                         Err(Error::internal_error().data(text::unsupported_load()))
                     };
                     let _ = self.events.send(Event::SessionLoaded { session_id, result }).await;
                 },
                 Command::Prompt { session_id, content } => {
-                    match prompt::request(self, session_id, content, stop_timeout).await {
+                    match prompt(self, session_id, content, stop_timeout).await {
                         Ok(ControlFlow::Break(())) => break,
                         Ok(ControlFlow::Continue(())) => {},
                         Err(RequestError::CancellationTimeout) => {
@@ -196,7 +198,7 @@ impl AgentConnection {
                 Command::SetSessionConfigOption(request) => {
                     let session_id = request.session_id.clone();
                     let config_id = request.config_id.clone();
-                    let result = set_session_config_option::request(&self.client, *request)
+                    let result = set_session_config_option(&self.client, *request)
                         .await
                         .map_err(Error::from);
                     self.emit(Event::SessionConfigSet { session_id, config_id, result }).await;
@@ -204,9 +206,7 @@ impl AgentConnection {
                 Command::SetSessionTitle(request) => {
                     let session_id = request.session_id.clone();
                     let result = if self.capabilities.session_capabilities.title.is_some() {
-                        session_management::set_title(&self.client, *request)
-                            .await
-                            .map_err(Error::from)
+                        set_session_title(&self.client, *request).await.map_err(Error::from)
                     } else {
                         Err(Error::internal_error().data(text::unsupported_rename()))
                     };
@@ -214,9 +214,7 @@ impl AgentConnection {
                 },
                 Command::ArchiveSession(session_id) => {
                     let result = if self.capabilities.session_capabilities.archive.is_some() {
-                        session_management::archive(&self.client, session_id.clone())
-                            .await
-                            .map_err(Error::from)
+                        archive_session(&self.client, session_id.clone()).await.map_err(Error::from)
                     } else {
                         Err(Error::internal_error().data(text::unsupported_archive()))
                     };
@@ -224,7 +222,7 @@ impl AgentConnection {
                 },
                 Command::UnarchiveSession(session_id) => {
                     let result = if self.capabilities.session_capabilities.archive.is_some() {
-                        session_management::unarchive(&self.client, session_id.clone())
+                        unarchive_session(&self.client, session_id.clone())
                             .await
                             .map_err(Error::from)
                     } else {
@@ -235,7 +233,7 @@ impl AgentConnection {
                 Command::ForkSession(request) => {
                     let session_id = request.session_id.clone();
                     let result = if self.capabilities.session_capabilities.fork.is_some() {
-                        session_management::fork(&self.client, *request).await.map_err(Error::from)
+                        fork_session(&self.client, *request).await.map_err(Error::from)
                     } else {
                         Err(Error::internal_error().data(text::unsupported_fork()))
                     };
@@ -270,50 +268,50 @@ pub async fn connect(
         .name("aries-desktop")
         .on_receive_notification(
             async move |notification, _connection| {
-                session_update::handle(notification, &updates).await
+                forward_session_update(notification, &updates).await
             },
             agent_client_protocol::on_receive_notification!(),
         )
         .on_receive_request(
             async move |request, responder, connection| {
-                request_permission::handle(request, responder, connection, &permissions, cancel_rx.clone()).await
+                ask_for_permission(request, responder, connection, &permissions, cancel_rx.clone()).await
             },
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
             async move |request, responder, _connection| {
-                create_terminal::handle(request, responder, &create).await
+                create_terminal(request, responder, &create).await
             },
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
             async move |request, responder, _connection| {
-                terminal_output::handle(request, responder, &output).await
+                read_terminal_output(request, responder, &output).await
             },
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
             async move |request, responder, connection| {
-                release_terminal::handle(request, responder, connection, release.clone()).await
+                release_terminal(request, responder, connection, release.clone()).await
             },
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
             async move |request, responder, connection| {
-                kill_terminal::handle(request, responder, connection, kill.clone()).await
+                kill_terminal(request, responder, connection, kill.clone()).await
             },
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
             async move |request, responder, connection| {
-                wait_for_terminal_exit::handle(request, responder, connection, wait.clone()).await
+                wait_for_terminal_exit(request, responder, connection, wait.clone()).await
             },
             agent_client_protocol::on_receive_request!(),
         )
         .connect_with(AcpAgent::new(config), |client| async move {
             let mut pending = VecDeque::new();
             let capabilities = {
-                let setup = initialize::request(&client);
+                let setup = initialize(&client);
                 tokio::pin!(setup);
                 loop {
                     tokio::select! {

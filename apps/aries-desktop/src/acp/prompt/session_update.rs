@@ -4,7 +4,7 @@ use async_channel::Sender;
 
 use crate::acp::Event;
 
-pub async fn handle(
+pub async fn forward_session_update(
     notification: SessionNotification,
     events: &Sender<Event>,
 ) -> Result<(), Error> {

@@ -4,7 +4,7 @@ use agent_client_protocol::{Agent, Error};
 
 use crate::acp::terminal::SharedTerminals;
 
-pub async fn handle(
+pub async fn release_terminal(
     request: ReleaseTerminalRequest,
     responder: Responder<ReleaseTerminalResponse>,
     connection: ConnectionTo<Agent>,

@@ -4,7 +4,7 @@ use agent_client_protocol::v1::schema::{CreateTerminalRequest, CreateTerminalRes
 
 use crate::acp::terminal::Terminals;
 
-pub async fn handle(
+pub async fn create_terminal(
     request: CreateTerminalRequest,
     responder: Responder<CreateTerminalResponse>,
     terminals: &Terminals,

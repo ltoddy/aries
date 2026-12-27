@@ -14,15 +14,25 @@ use tokio::io::AsyncReadExt;
 use tokio::process::{Child, ChildStderr, ChildStdout, Command};
 use tokio::sync::{mpsc, watch};
 
+mod create_terminal;
+mod kill_terminal;
 #[cfg(not(unix))]
 mod portable;
+mod release_terminal;
+mod terminal_output;
 #[cfg(unix)]
 mod unix;
+mod wait_for_terminal_exit;
 
+pub use self::create_terminal::create_terminal;
+pub use self::kill_terminal::kill_terminal;
 #[cfg(not(unix))]
 use self::portable::{ProcessGroup, exit_signal};
+pub use self::release_terminal::release_terminal;
+pub use self::terminal_output::read_terminal_output;
 #[cfg(unix)]
 use self::unix::{ProcessGroup, exit_signal};
+pub use self::wait_for_terminal_exit::wait_for_terminal_exit;
 
 #[derive(Debug, Error)]
 pub enum TerminalError {

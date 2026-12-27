@@ -49,11 +49,11 @@ impl Bridge {
     }
 
     pub async fn shutdown(mut self) {
-        self.request_shutdown();
+        self.signal_shutdown();
         let _ = self.done.recv().await;
     }
 
-    fn request_shutdown(&mut self) {
+    fn signal_shutdown(&mut self) {
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
         }
@@ -63,6 +63,6 @@ impl Bridge {
 
 impl Drop for Bridge {
     fn drop(&mut self) {
-        self.request_shutdown();
+        self.signal_shutdown();
     }
 }

@@ -4,10 +4,10 @@ use agent_client_protocol::Agent;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{SessionConfigOption, SetSessionConfigOptionRequest};
 
-use crate::acp::requests::RequestError;
+use crate::acp::error::RequestError;
 use crate::i18n::session as text;
 
-pub async fn request(
+pub async fn set_session_config_option(
     connection: &ConnectionTo<Agent>,
     request: SetSessionConfigOptionRequest,
 ) -> Result<Vec<SessionConfigOption>, RequestError> {

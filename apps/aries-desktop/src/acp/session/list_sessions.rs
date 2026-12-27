@@ -7,10 +7,10 @@ use agent_client_protocol::{Agent, Error};
 use async_channel::Sender;
 
 use crate::acp::Event;
-use crate::acp::requests::RequestError;
+use crate::acp::error::RequestError;
 use crate::i18n::session as text;
 
-pub fn request(
+pub fn list_sessions(
     connection: &ConnectionTo<Agent>,
     events: &Sender<Event>,
     archived: Option<SessionArchiveFilter>,
@@ -18,13 +18,13 @@ pub fn request(
     let client = connection.clone();
     let events = events.clone();
     connection.spawn(async move {
-        let result = fetch(&client, archived).await.map_err(Error::from);
+        let result = fetch_all_sessions(&client, archived).await.map_err(Error::from);
         let _ = events.send(Event::Sessions(result)).await;
         Ok(())
     })
 }
 
-async fn fetch(
+async fn fetch_all_sessions(
     connection: &ConnectionTo<Agent>,
     archived: Option<SessionArchiveFilter>,
 ) -> Result<Vec<SessionInfo>, RequestError> {
