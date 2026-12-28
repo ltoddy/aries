@@ -1,3 +1,4 @@
+use crate::workspace::conversation::attachment::open_image_preview;
 use crate::workspace::conversation::composer::*;
 
 impl SessionView {
@@ -7,39 +8,14 @@ impl SessionView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((attachment, image)) = self.with_composer(|composer| {
+        let Some((name, image)) = self.with_composer(|composer| {
             let attachment =
                 composer.attachments.iter().find(|attachment| attachment.id() == id)?;
-            Some((attachment.clone(), attachment.image()?))
+            Some((attachment.display_name(), attachment.image()?))
         }) else {
             return;
         };
-        window.open_dialog(cx, move |dialog, _, cx| {
-            let image = image.clone();
-            dialog
-                .title(div().min_w_0().pr_6().truncate().child(attachment.display_name()))
-                .centered()
-                .width(cx.theme().font_size * 44.)
-                .content(move |content, window, cx| {
-                    content
-                        .min_h_0()
-                        .h((window.viewport_size().height * 0.65).min(cx.theme().font_size * 32.))
-                        .child(
-                            img(image.clone())
-                                .size_full()
-                                .object_fit(ObjectFit::Contain)
-                                .with_fallback(|| {
-                                    div()
-                                        .size_full()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .child(text::image_load_failed())
-                                        .into_any_element()
-                                }),
-                        )
-                })
-        });
+        open_image_preview(name.into(), image, window, cx);
     }
 
     pub fn choose_attachments(&mut self, window: &mut Window, cx: &mut Context<Self>) {

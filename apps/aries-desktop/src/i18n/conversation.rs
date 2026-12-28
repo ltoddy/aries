@@ -41,6 +41,7 @@ messages! {
 
 messages! {
     image: ("图片", "Image"),
+    numbered_image(position): ("图片 {position}", "Image {position}"),
     audio: ("音频", "Audio"),
     resource_link: ("资源链接", "Resource link"),
     resource: ("资源", "Resource"),

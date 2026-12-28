@@ -2,9 +2,9 @@ use std::future::Future;
 use std::path::PathBuf;
 
 use agent_client_protocol::v1::schema::{AvailableCommand, ContentBlock, PromptCapabilities};
+use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme, WindowExt};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use thiserror::Error;

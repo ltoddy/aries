@@ -3,8 +3,9 @@ use std::sync::Arc;
 use agent_client_protocol::v1::schema::{ContentBlock, EmbeddedResourceResource};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectableText;
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme, Icon};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, WindowExt};
 use gpui_kit::*;
 
 use crate::i18n::conversation as text;
@@ -210,10 +211,22 @@ impl RenderOnce for Attachment {
             )
         });
         let AttachmentText { label, name, subtitle, details } = text;
-        let preview = image.map_or_else(
-            || Icon::new(icon).size_6().into_any_element(),
-            |image| thumbnail(image, cx, move || Icon::new(icon).size_6().into_any_element()),
-        );
+        let preview_action = image.as_ref().map(|image| {
+            preview_action("preview-attachment", name.clone().into(), image.clone())
+                .xsmall()
+                .label(text::preview())
+        });
+        let preview = match image {
+            Some(image) => image_preview_button(
+                "preview-attachment-image",
+                name.clone().into(),
+                image.clone(),
+                thumbnail(image, cx, move || Icon::new(icon).size_6().into_any_element()),
+            )
+            .size_10()
+            .into_any_element(),
+            None => Icon::new(icon).size_6().into_any_element(),
+        };
         attachment_card(
             id,
             div()
@@ -244,6 +257,7 @@ impl RenderOnce for Attachment {
             })
             .build(window, cx)
         })
+        .children(preview_action)
         .children(open)
     }
 }
@@ -275,6 +289,59 @@ pub fn attachment_name(name: impl IntoElement) -> Div {
 
 pub fn attachment_subtitle(p: Palette) -> Div {
     div().text_xs().text_color(p.muted())
+}
+
+pub fn image_preview_button(
+    id: impl Into<ElementId>,
+    name: SharedString,
+    image: Arc<Image>,
+    thumbnail: impl IntoElement,
+) -> Button {
+    preview_action(id, name, image).p_0().tooltip(text::preview()).child(thumbnail)
+}
+
+fn preview_action(id: impl Into<ElementId>, name: SharedString, image: Arc<Image>) -> Button {
+    Button::new(id).ghost().accessibility_label(text::preview_image(&name)).on_click(
+        move |_, window, cx| {
+            cx.stop_propagation();
+            open_image_preview(name.clone(), image.clone(), window, cx);
+        },
+    )
+}
+
+pub fn open_image_preview(
+    name: SharedString,
+    image: Arc<Image>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    window.open_dialog(cx, move |dialog, window, _| {
+        let image = image.clone();
+        dialog
+            .title(div().min_w_0().pr_6().truncate().child(name.clone()))
+            .centered()
+            .width(rems(44.).to_pixels(window.rem_size()))
+            .content(move |content, window, _| {
+                content
+                    .min_h_0()
+                    .h((window.viewport_size().height * 0.65)
+                        .min(rems(32.).to_pixels(window.rem_size())))
+                    .child(
+                        img(image.clone())
+                            .size_full()
+                            .object_fit(ObjectFit::Contain)
+                            .with_fallback(|| {
+                                div()
+                                    .size_full()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(text::image_load_failed())
+                                    .into_any_element()
+                            }),
+                    )
+            })
+    });
 }
 
 pub fn thumbnail(

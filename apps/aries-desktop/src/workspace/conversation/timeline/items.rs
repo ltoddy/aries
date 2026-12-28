@@ -4,6 +4,7 @@ use gpui_kit::base::motion::{Presence, Transition};
 use gpui_kit::component::text::TextViewMotion;
 
 use crate::i18n::conversation as text;
+use crate::workspace::conversation::attachment::image_preview_button;
 use crate::workspace::conversation::model::display::compaction_parts;
 use crate::workspace::conversation::timeline::*;
 
@@ -276,14 +277,28 @@ impl Timeline {
             ))
             .when_some(self.images.images(index), |body, images| {
                 body.child(div().id(("images", index)).w_full().flex().flex_col().gap_1().children(
-                    images.iter().map(|image| {
-                        img(image.clone())
-                            .w_full()
-                            .h(rems(12.5))
-                            .object_fit(ObjectFit::Contain)
-                            .with_fallback(|| {
-                                div().child(text::image_preview_failed()).into_any_element()
-                            })
+                    images.iter().enumerate().map(|(image_index, image)| {
+                        let name = if images.len() == 1 {
+                            SharedString::from(text::image())
+                        } else {
+                            text::numbered_image(image_index + 1).into()
+                        };
+                        image_preview_button(
+                            SharedString::from(format!(
+                                "preview-image:{}:{image_index}",
+                                image.id()
+                            )),
+                            name,
+                            image.clone(),
+                            img(image.clone())
+                                .size_full()
+                                .object_fit(ObjectFit::Contain)
+                                .with_fallback(|| {
+                                    div().child(text::image_preview_failed()).into_any_element()
+                                }),
+                        )
+                        .w_full()
+                        .h(rems(12.5))
                     }),
                 ))
             });
