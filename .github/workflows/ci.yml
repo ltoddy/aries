@@ -15,41 +15,45 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
-  ci-ubuntu:
-    name: CI (ubuntu)
-    runs-on: ubuntu-latest
+  ci:
+    name: CI (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu
+            os: ubuntu-latest
+          - platform: windows
+            os: windows-latest
+          - platform: macos
+            os: macos-26
     steps:
       - uses: actions/checkout@v7.0.1
 
       - uses: dtolnay/rust-toolchain@nightly
+        id: rust-toolchain
         with:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2.9.3
-        id: cargo-cache
 
-      - run: cargo fmt --all -- --check
-
-      - run: cargo clippy -p aries-cli --all-targets -- -D warnings
-
-      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
-        run: cargo test -p aries-cli --bins --tests
-
-      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
-        uses: taiki-e/install-action@v2.91.7
+      - uses: taiki-e/install-action@v2.91.7
         id: security-tools
         with:
           tool: cargo-audit,cargo-deny
 
       - if: ${{ !cancelled() && steps.security-tools.outcome == 'success' }}
-        id: audit
-        run: cargo audit --ignore RUSTSEC-2023-0071
+        run: cargo audit --file Cargo.lock
 
-      - if: ${{ !cancelled() && steps.audit.outcome == 'success' }}
-        run: cargo deny check
+      - if: ${{ !cancelled() && steps.security-tools.outcome == 'success' }}
+        run: cargo deny --log-level error --locked check
+
+      - if: ${{ !cancelled() && steps.rust-toolchain.outcome == 'success' }}
+        run: cargo fmt --all -- --check
 
       - name: Install Linux desktop dependencies
-        if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.rust-toolchain.outcome == 'success' }}
         id: desktop-dependencies
         run: |
           sudo apt-get update
@@ -78,56 +82,12 @@ jobs:
             libxinerama-dev \
             libxtst-dev
 
-      - if: ${{ !cancelled() && steps.desktop-dependencies.outcome == 'success' }}
-        run: cargo clippy -p aries-desktop --all-targets -- -D warnings
+      - if: >-
+          ${{ !cancelled() && steps.rust-toolchain.outcome == 'success' &&
+              (runner.os != 'Linux' || steps.desktop-dependencies.outcome == 'success') }}
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
-      - if: ${{ !cancelled() && steps.desktop-dependencies.outcome == 'success' }}
-        run: cargo build -p aries-desktop --bins
-
-      - if: ${{ !cancelled() && steps.desktop-dependencies.outcome == 'success' }}
-        run: cargo test -p aries-desktop --bins --tests
-
-  ci-windows:
-    name: CI (windows)
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          components: clippy
-
-      - uses: Swatinem/rust-cache@v2.9.3
-        id: cargo-cache
-
-      - run: cargo clippy -p aries-cli --all-targets -- -D warnings
-
-      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
-        run: cargo test -p aries-cli --bins --tests
-
-      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
-        run: cargo clippy -p aries-desktop --all-targets -- -D warnings
-
-      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
-        run: cargo build -p aries-desktop --bins
-
-      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
-        run: cargo test -p aries-desktop --bins --tests
-
-  ci-macos:
-    name: CI (macos)
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          components: clippy
-
-      - uses: Swatinem/rust-cache@v2.9.3
-        id: cargo-cache
-
-      - run: cargo clippy -p aries-cli -p aries-desktop --all-targets -- -D warnings
-
-      - if: ${{ !cancelled() && steps.cargo-cache.outcome == 'success' }}
-        run: cargo test -p aries-cli -p aries-desktop --bins --tests
+      - if: >-
+          ${{ !cancelled() && steps.rust-toolchain.outcome == 'success' &&
+              (runner.os != 'Linux' || steps.desktop-dependencies.outcome == 'success') }}
+        run: cargo test --locked --workspace --all-features
