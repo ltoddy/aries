@@ -205,9 +205,7 @@ impl Execution {
             if let Some(subagent) = self.conversation.messages()[index].subagent() {
                 ui.timeline.sync_subagent(subagent);
             }
-            if index < ui.timeline.list().item_count() {
-                ui.timeline.list().remeasure_items(index..index + 1);
-            }
+            ui.timeline.remeasure_message(index);
             ui.timeline.cache_message_images(index, &self.conversation);
             ui.timeline.cache_tool_diffs(index, &self.conversation, cx);
         }

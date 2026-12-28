@@ -64,43 +64,36 @@ impl RenderOnce for TurnSummary {
             }
         }
         let action = if expanded { text::collapse_steps() } else { text::expand_steps() };
-        div()
-            .w_full()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(
-                Button::new(("turn-summary", turn))
-                    .ghost()
-                    .xsmall()
-                    .w_full()
-                    .h_auto()
-                    .min_h_6()
-                    .px_0()
-                    .text_color(p.muted())
-                    .aria_expanded(expanded)
-                    .accessibility_label(text::work_summary_action(action, &label))
-                    .on_click(on_toggle)
-                    .child(
-                        div()
-                            .w_full()
-                            .min_w_0()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .text_xs()
-                            .text_left()
-                            .child(DisclosureChevron::new(("turn-summary-chevron", turn), expanded))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .whitespace_normal()
-                                    .child(StyledText::new(label).with_highlights(highlights)),
-                            ),
-                    ),
-            )
-            .child(div().w_full().h(px(1.)).bg(p.border().opacity(0.5)))
+        div().w_full().min_w_0().flex().flex_col().gap_1().child(
+            Button::new(("turn-summary", turn))
+                .ghost()
+                .xsmall()
+                .w_full()
+                .h_auto()
+                .min_h_6()
+                .px_0()
+                .text_color(p.muted())
+                .aria_expanded(expanded)
+                .accessibility_label(text::work_summary_action(action, &label))
+                .on_click(on_toggle)
+                .child(
+                    div()
+                        .w_full()
+                        .min_w_0()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_xs()
+                        .text_left()
+                        .child(DisclosureChevron::new(("turn-summary-chevron", turn), expanded))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .flex_1()
+                                .whitespace_normal()
+                                .child(StyledText::new(label).with_highlights(highlights)),
+                        ),
+                ),
+        )
     }
 }

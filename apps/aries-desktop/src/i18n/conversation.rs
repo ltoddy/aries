@@ -101,6 +101,8 @@ messages! {
     work_summary_action(action, summary): ("{action}：{summary}", "{action}: {summary}"),
     collapse_steps: ("收起工作过程", "Collapse work steps"),
     expand_steps: ("展开工作过程", "Expand work steps"),
+    expand_all_steps: ("展开全部", "Expand all"),
+    show_steps_preview: ("收起到预览", "Show preview"),
     user_message: ("用户消息", "User message"),
     copy_user_message: ("复制用户消息", "Copy user message"),
     expand_user_message: ("展开用户消息", "Expand user message"),

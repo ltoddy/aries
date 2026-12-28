@@ -1,7 +1,8 @@
 use gpui_kit::IntoElement;
+use gpui_kit::base::ScrollBounce;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::skeleton::Skeleton;
-use gpui_kit::component::v_flex;
+use gpui_kit::component::{Sizable, v_flex};
 
 use crate::i18n::conversation as text;
 use crate::workspace::conversation::chat_column;
@@ -9,6 +10,9 @@ use crate::workspace::conversation::timeline::turn_summary::TurnSummary;
 use crate::workspace::conversation::timeline::turns::{Slot, TurnLayout};
 use crate::workspace::conversation::timeline::*;
 use crate::workspace::settings::ChatWidth;
+
+const STEPS_PREVIEW_MAX_HEIGHT_REM: f32 = 16.;
+const STEP_GAP_REM: f32 = 0.375;
 
 impl Timeline {
     pub fn render_timeline(
@@ -40,7 +44,7 @@ impl Timeline {
         }
         self.sync_timeline_items(conversation);
         let layout = TurnLayout::new(conversation);
-        self.sync_live_turn(conversation, &layout);
+        self.sync_live_steps(layout.live_steps());
         let messages = conversation.messages().len();
         let busy = conversation.is_busy();
         let last = layout.last();
@@ -61,63 +65,74 @@ impl Timeline {
                                     .messages()
                                     .get(index)
                                     .is_some_and(|message| message.role() == Role::User);
-                                let gap = if is_user { rems(2.) } else { rems(0.375) };
+                                let gap = if is_user { rems(2.) } else { rems(STEP_GAP_REM) };
                                 let slot = layout.slot(index);
-                                let turn = match slot {
-                                    Slot::Summary(turn) | Slot::Work(turn) => Some(turn),
-                                    Slot::Plain => None,
-                                };
-                                let live = busy && turn.is_some_and(|turn| last == Some(turn));
-                                let expanded =
-                                    turn.is_none_or(|turn| timeline.turn_expanded(turn, live));
-                                if matches!(slot, Slot::Work(_)) && !expanded {
+                                if matches!(slot, Slot::Work(_)) {
                                     return div().into_any_element();
                                 }
                                 let mut column = v_flex().gap_1();
-                                if let Slot::Summary(turn) = slot
-                                    && (!live || !expanded)
-                                {
-                                    let outcome = layout
-                                        .span(turn)
-                                        .map(|span| span.outcome())
-                                        .unwrap_or_default();
-                                    let span = layout
-                                        .span(turn)
-                                        .map(|span| span.range())
-                                        .unwrap_or(index..index);
-                                    column = column.child(TurnSummary::new(
-                                        turn,
-                                        live,
-                                        expanded,
-                                        outcome,
+                                if let Slot::Summary(turn) = slot {
+                                    let live = busy && last == Some(turn);
+                                    let expanded = timeline.turn_expanded(turn, live);
+                                    if let Some(span) = layout.span(turn)
+                                        && let Some(steps) = span.steps()
+                                    {
+                                        if !live || !expanded {
+                                            column = column.child(TurnSummary::new(
+                                                turn,
+                                                live,
+                                                expanded,
+                                                span.outcome(),
+                                                p,
+                                                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                                    this.with_timeline(
+                                                        |timeline, conversation, _| {
+                                                            let live = conversation.is_busy()
+                                                                && last == Some(turn);
+                                                            timeline.toggle_turn(
+                                                                turn,
+                                                                live,
+                                                                steps.clone(),
+                                                            );
+                                                        },
+                                                    );
+                                                    cx.notify();
+                                                }),
+                                            ));
+                                        }
+                                        if expanded {
+                                            column = column.child(timeline.render_steps(
+                                                turn,
+                                                &layout,
+                                                conversation,
+                                                session_id,
+                                                p,
+                                                cx,
+                                            ));
+                                        }
+                                    }
+                                } else if index < messages {
+                                    column = column.child(timeline.timeline_item(
+                                        index,
+                                        conversation,
+                                        session_id,
                                         p,
-                                        cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                            this.with_timeline(|timeline, conversation, _| {
-                                                let live =
-                                                    conversation.is_busy() && last == Some(turn);
-                                                timeline.toggle_turn(turn, live, span.clone());
-                                            });
-                                            cx.notify();
-                                        }),
+                                        cx,
                                     ));
-                                }
-                                column = column.child(if index < messages && expanded {
-                                    timeline.timeline_item(index, conversation, session_id, p, cx)
-                                } else if index >= messages {
-                                    div()
-                                        .id("chat-error")
-                                        .rounded(cx.theme().radius_lg)
-                                        .p_3()
-                                        .bg(p.bubble())
-                                        .text_color(p.danger())
-                                        .child(SelectableText::new(
-                                            "chat-error-text",
-                                            conversation.error().unwrap_or_default().to_owned(),
-                                        ))
-                                        .into_any_element()
                                 } else {
-                                    div().into_any_element()
-                                });
+                                    column = column.child(
+                                        div()
+                                            .id("chat-error")
+                                            .rounded(cx.theme().radius_lg)
+                                            .p_3()
+                                            .bg(p.bubble())
+                                            .text_color(p.danger())
+                                            .child(SelectableText::new(
+                                                "chat-error-text",
+                                                conversation.error().unwrap_or_default().to_owned(),
+                                            )),
+                                    );
+                                }
                                 div()
                                     .w_full()
                                     .when(is_user && index > 0, |row| row.pt_5())
@@ -155,6 +170,102 @@ impl Timeline {
                 )
             })
             .into_any_element()
+    }
+
+    fn render_steps(
+        &mut self,
+        turn: usize,
+        layout: &TurnLayout,
+        conversation: &Conversation,
+        session_id: Option<&SessionId>,
+        p: Palette,
+        cx: &mut Context<SessionView>,
+    ) -> impl IntoElement {
+        let completed = self.completed_steps.get(&turn);
+        let full = completed.is_some_and(|steps| steps.full);
+        let overflowing = completed.is_some_and(|steps| steps.overflowing);
+        let live = completed.is_none();
+        let scroll =
+            completed.map_or_else(|| self.live_scroll.clone(), |steps| steps.scroll.clone());
+        if live && scroll.offset().y <= -scroll.max_offset().y {
+            scroll.scroll_to_bottom();
+        }
+
+        let content = v_flex().w_full().flex_none().p_2().pr_4().gap(rems(STEP_GAP_REM)).children(
+            layout
+                .span(turn)
+                .and_then(|span| span.steps())
+                .into_iter()
+                .flatten()
+                .filter(|&index| !matches!(layout.slot(index), Slot::Plain))
+                .map(|index| self.timeline_item(index, conversation, session_id, p, cx)),
+        );
+        let panel = v_flex()
+            .id(("turn-steps", turn))
+            .w_full()
+            .border_1()
+            .border_color(p.border())
+            .rounded(cx.theme().radius_lg)
+            .when(full || overflowing, |panel| {
+                panel.child(
+                    div().flex().justify_end().px_2().pt_2().child(
+                        Button::new(("turn-steps-mode", turn))
+                            .ghost()
+                            .small()
+                            .aria_expanded(full)
+                            .label(if full {
+                                text::show_steps_preview()
+                            } else {
+                                text::expand_all_steps()
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.with_timeline(|timeline, _, _| {
+                                    timeline.toggle_full_steps(turn)
+                                });
+                                cx.notify();
+                            })),
+                    ),
+                )
+            });
+        if full {
+            return panel.child(content);
+        }
+
+        let viewport = div()
+            .id(("turn-steps-viewport", turn))
+            .flex()
+            .flex_col()
+            .w_full()
+            .max_h(rems(STEPS_PREVIEW_MAX_HEIGHT_REM))
+            .overflow_y_scroll()
+            .restrict_scroll_to_axis()
+            .track_scroll(&scroll)
+            .child(content);
+        let view = cx.weak_entity();
+        let viewport = div()
+            .on_children_prepainted({
+                let scroll = scroll.clone();
+                move |_, _, cx| {
+                    let has_overflow = scroll.max_offset().y > px(0.);
+                    if !live && has_overflow != overflowing {
+                        let view = view.clone();
+                        cx.defer(move |cx| {
+                            let _ = view.update(cx, |this, cx| {
+                                if this.with_timeline(|timeline, _, _| {
+                                    timeline.set_steps_overflowing(turn, has_overflow)
+                                }) {
+                                    cx.notify();
+                                }
+                            });
+                        });
+                    }
+                }
+            })
+            .relative()
+            .w_full()
+            .child(ScrollBounce::new(("turn-steps-scroll", turn), &scroll, viewport).enabled(false))
+            .vertical_scrollbar(&scroll);
+        panel.child(viewport)
     }
 }
 

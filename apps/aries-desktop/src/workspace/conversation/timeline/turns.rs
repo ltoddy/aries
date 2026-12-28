@@ -13,18 +13,17 @@ pub enum Slot {
 
 #[derive(Clone, Debug)]
 pub struct TurnSpan {
-    start: usize,
-    end: usize,
+    steps: Option<Range<usize>>,
     outcome: WorkOutcome,
 }
 
 impl TurnSpan {
-    fn new(start: usize, end: usize, outcome: WorkOutcome) -> Self {
-        Self { start, end, outcome }
+    fn new(steps: Option<Range<usize>>, outcome: WorkOutcome) -> Self {
+        Self { steps, outcome }
     }
 
-    pub fn range(&self) -> Range<usize> {
-        self.start..self.end
+    pub fn steps(&self) -> Option<Range<usize>> {
+        self.steps.clone()
     }
 
     pub fn outcome(&self) -> WorkOutcome {
@@ -76,38 +75,51 @@ impl WorkOutcome {
 pub struct TurnLayout {
     slots: Vec<Slot>,
     spans: Vec<TurnSpan>,
+    live_steps: Option<Range<usize>>,
 }
 
 impl TurnLayout {
     pub fn new(conversation: &Conversation) -> Self {
         let messages = conversation.messages();
-        let mut layout = Self { slots: vec![Slot::Plain; messages.len()], spans: Vec::new() };
+        let mut layout =
+            Self { slots: vec![Slot::Plain; messages.len()], spans: Vec::new(), live_steps: None };
         let mut start = 0;
         for (index, message) in messages.iter().enumerate() {
             if index > start && message.role() == Role::User {
-                layout.push(messages, start, index);
+                layout.push(messages, start..index, false);
                 start = index;
             }
         }
         if start < messages.len() {
-            layout.push(messages, start, messages.len());
+            layout.push(messages, start..messages.len(), conversation.is_busy());
         }
         layout
     }
 
-    fn push(&mut self, messages: &[Message], start: usize, end: usize) {
+    fn push(&mut self, messages: &[Message], range: Range<usize>, live: bool) {
+        let Range { start, end } = range;
         let turn = self.spans.len();
         let user = usize::from(messages[start].role() == Role::User);
-        let reply = (start..end).rev().find(|index| messages[*index].role() == Role::Assistant);
+        let reply = if live {
+            (messages[end - 1].role() == Role::Assistant).then_some(end - 1)
+        } else {
+            (start..end).rev().find(|index| messages[*index].role() == Role::Assistant)
+        };
         let mut work = (start + user..end).filter(|index| Some(*index) != reply);
-        if let Some(summary) = work.next() {
+        let steps = work.next().map(|summary| {
             self.slots[summary] = Slot::Summary(turn);
+            let mut last_step = summary;
             for index in work {
                 self.slots[index] = Slot::Work(turn);
+                last_step = index;
             }
+            summary..last_step + 1
+        });
+        if live {
+            self.live_steps = steps.clone();
         }
         let outcome = WorkOutcome::from_messages(&messages[start..end]);
-        self.spans.push(TurnSpan::new(start, end, outcome));
+        self.spans.push(TurnSpan::new(steps, outcome));
     }
 
     pub fn slot(&self, index: usize) -> Slot {
@@ -116,6 +128,10 @@ impl TurnLayout {
 
     pub fn span(&self, turn: usize) -> Option<&TurnSpan> {
         self.spans.get(turn)
+    }
+
+    pub fn live_steps(&self) -> Option<Range<usize>> {
+        self.live_steps.clone()
     }
 
     pub fn last(&self) -> Option<usize> {

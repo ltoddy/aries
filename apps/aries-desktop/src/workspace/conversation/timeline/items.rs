@@ -119,7 +119,10 @@ impl Timeline {
                 p,
                 collapsed,
                 cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.with_timeline(|timeline, _, _| timeline.toggle_subagent(&id));
+                    this.with_timeline(|timeline, _, _| {
+                        timeline.toggle_subagent(&id);
+                        timeline.remeasure_message(index);
+                    });
                     cx.notify();
                 }),
             )

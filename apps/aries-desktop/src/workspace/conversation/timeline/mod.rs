@@ -20,7 +20,6 @@ use crate::workspace::conversation::model::{Conversation, Role};
 use crate::workspace::conversation::subagent_message::SubagentMessage;
 use crate::workspace::conversation::text::transcript_markdown;
 use crate::workspace::conversation::thought_message::ThoughtMessage;
-use crate::workspace::conversation::timeline::turns::TurnLayout;
 use crate::workspace::conversation::timeline::user_anchors::UserAnchors;
 use crate::workspace::conversation::tool_content::ToolDiffs;
 use crate::workspace::conversation::tool_message::{MessageStatusIcon, ToolMessage};
@@ -38,13 +37,27 @@ pub struct Timeline {
     send_animation: Option<SendAnimation>,
     expanded_thoughts: HashSet<usize>,
     collapsed_streaming_thoughts: HashSet<usize>,
-    expanded_turns: HashSet<usize>,
+    completed_steps: HashMap<usize, CompletedSteps>,
     collapsed_turns: HashSet<usize>,
-    live_turn: Option<usize>,
+    live_steps: Option<Range<usize>>,
+    live_scroll: ScrollHandle,
     expanded_subagents: HashSet<SessionId>,
     idle_subagents: HashSet<SessionId>,
     images: MessageImages,
     tool_diffs: ToolDiffs,
+}
+
+struct CompletedSteps {
+    range: Range<usize>,
+    scroll: ScrollHandle,
+    full: bool,
+    overflowing: bool,
+}
+
+impl CompletedSteps {
+    fn new(range: Range<usize>) -> Self {
+        Self { range, scroll: ScrollHandle::new(), full: false, overflowing: false }
+    }
 }
 
 impl Timeline {
@@ -67,9 +80,10 @@ impl Timeline {
             send_animation: None,
             expanded_thoughts: HashSet::new(),
             collapsed_streaming_thoughts: HashSet::new(),
-            expanded_turns: HashSet::new(),
+            completed_steps: HashMap::new(),
             collapsed_turns: HashSet::new(),
-            live_turn: None,
+            live_steps: None,
+            live_scroll: ScrollHandle::new(),
             expanded_subagents: HashSet::new(),
             idle_subagents: HashSet::new(),
             images: MessageImages::new(),
@@ -87,9 +101,10 @@ impl Timeline {
         self.send_animation = None;
         self.expanded_thoughts.clear();
         self.collapsed_streaming_thoughts.clear();
-        self.expanded_turns.clear();
+        self.completed_steps.clear();
         self.collapsed_turns.clear();
-        self.live_turn = None;
+        self.live_steps = None;
+        self.live_scroll = ScrollHandle::new();
         self.expanded_subagents.clear();
         self.idle_subagents.clear();
         self.tool_diffs.clear();
@@ -152,32 +167,55 @@ impl Timeline {
         if !toggled.remove(&index) {
             toggled.insert(index);
         }
+        self.remeasure_message(index);
     }
-    pub fn turn_expanded(&self, turn: usize, live: bool) -> bool {
+    fn turn_expanded(&self, turn: usize, live: bool) -> bool {
         if live {
             !self.collapsed_turns.contains(&turn)
         } else {
-            self.expanded_turns.contains(&turn)
+            self.completed_steps.contains_key(&turn)
         }
     }
 
-    pub fn toggle_turn(&mut self, turn: usize, live: bool, span: Range<usize>) {
-        let toggled = if live { &mut self.collapsed_turns } else { &mut self.expanded_turns };
-        if !toggled.remove(&turn) {
-            toggled.insert(turn);
+    fn toggle_turn(&mut self, turn: usize, live: bool, steps: Range<usize>) {
+        let row = steps.start;
+        if live {
+            if !self.collapsed_turns.remove(&turn) {
+                self.collapsed_turns.insert(turn);
+            }
+        } else {
+            self.list.pause_following_tail();
+            if self.completed_steps.remove(&turn).is_none() {
+                self.completed_steps.insert(turn, CompletedSteps::new(steps));
+            }
         }
-        let count = self.list.item_count();
-        let start = span.start.min(count);
-        let end = span.end.min(count);
-        if start < end {
-            self.list.remeasure_items(start..end);
+        self.remeasure_row(row);
+    }
+
+    fn toggle_full_steps(&mut self, turn: usize) {
+        if let Some(steps) = self.completed_steps.get_mut(&turn) {
+            self.list.pause_following_tail();
+            steps.full = !steps.full;
+            let row = steps.range.start;
+            self.remeasure_row(row);
         }
+    }
+
+    fn set_steps_overflowing(&mut self, turn: usize, overflowing: bool) -> bool {
+        let Some(steps) = self.completed_steps.get_mut(&turn) else {
+            return false;
+        };
+        if steps.full || steps.overflowing == overflowing {
+            return false;
+        }
+        steps.overflowing = overflowing;
+        let row = steps.range.start;
+        self.remeasure_row(row);
+        true
     }
     pub fn toggle_diff(&mut self, index: usize, content_index: usize, cx: &mut App) {
         self.tool_diffs.toggle(index, content_index, cx);
-        if index < self.list.item_count() {
-            self.list.remeasure_items(index..index + 1);
-        }
+        self.remeasure_message(index);
     }
     pub fn sync_subagent(&mut self, subagent: &SubagentState) {
         let id = subagent.session_id();
@@ -205,15 +243,47 @@ mod turns;
 mod user_anchors;
 
 impl Timeline {
-    fn sync_live_turn(&mut self, conversation: &Conversation, layout: &TurnLayout) {
-        let live = if conversation.is_busy() { layout.last() } else { None };
-        if live == self.live_turn {
+    fn sync_live_steps(&mut self, steps: Option<Range<usize>>) {
+        if self.live_steps == steps {
             return;
         }
-        self.live_turn = live;
-        let count = self.list.item_count();
-        if count > 0 {
-            self.list.remeasure_items(0..count);
+        let previous = std::mem::replace(&mut self.live_steps, steps);
+        let start = self.live_steps.as_ref().map(|steps| steps.start);
+        if previous.as_ref().map(|steps| steps.start) != start {
+            self.live_scroll = ScrollHandle::new();
+        }
+        match (previous, self.live_steps.as_ref()) {
+            (Some(previous), Some(current)) if previous.start == current.start => {
+                let changed = previous.end.min(current.end)..previous.end.max(current.end);
+                self.list.remeasure_items(changed);
+            },
+            (Some(previous), _) => self.list.remeasure_items(previous),
+            _ => {},
+        }
+        if let Some(start) = start {
+            self.remeasure_message(start);
+        }
+    }
+
+    pub fn remeasure_message(&self, index: usize) {
+        let row = self
+            .live_steps
+            .as_ref()
+            .filter(|steps| steps.contains(&index))
+            .map_or(index, |steps| steps.start);
+        self.remeasure_row(row);
+        if let Some(steps) = self
+            .completed_steps
+            .values()
+            .find(|steps| steps.range.start != row && steps.range.contains(&index))
+        {
+            self.remeasure_row(steps.range.start);
+        }
+    }
+
+    fn remeasure_row(&self, row: usize) {
+        if row < self.list.item_count() {
+            self.list.remeasure_items(row..row + 1);
         }
     }
 
