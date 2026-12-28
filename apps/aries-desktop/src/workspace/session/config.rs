@@ -1,12 +1,12 @@
 use agent_client_protocol::v1::schema::{
-    SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
-    SessionConfigSelectOptions, SessionId, SetSessionConfigOptionRequest,
+    SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectOption,
+    SessionConfigSelectOptions, SessionConfigValueId, SessionId, SetSessionConfigOptionRequest,
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
+use gpui_kit::component::{ActiveTheme, Disableable, Side, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -25,19 +25,7 @@ pub fn render_session_config(
         .flex()
         .flex_col()
         .gap_1()
-        .child(div().flex().flex_wrap().min_w_0().items_center().gap_2().when_some(
-            owner.execution().session_id().as_ref(),
-            |row, session_id| {
-                row.children(
-                    owner
-                        .execution()
-                        .conversation()
-                        .config_options()
-                        .iter()
-                        .map(|option| render_config_option(owner, session_id, option, p, cx)),
-                )
-            },
-        ))
+        .child(div().flex().min_w_0().children(render_options(owner, p, cx)))
         .when_some(owner.configuration().error().map(str::to_owned), |view, error| {
             view.child(
                 div()
@@ -49,125 +37,165 @@ pub fn render_session_config(
         })
 }
 
-fn render_config_option(
+fn render_options(
     owner: &SessionView,
-    session_id: &SessionId,
-    option: &SessionConfigOption,
     p: Palette,
-    cx: &mut Context<SessionView>,
-) -> AnyElement {
-    let value = SharedString::from(config::value_name(option).into_owned());
-    let label = if matches!(option.kind, SessionConfigKind::Boolean(_)) {
-        value.clone()
-    } else {
-        SharedString::from(text::config_value(&option.name, &value))
-    };
-    let tooltip = match &option.description {
-        Some(description) => SharedString::from(format!("{label}\n{description}")),
-        None => label.clone(),
-    };
-    let icon = match option.category {
+    cx: &Context<SessionView>,
+) -> Option<AnyElement> {
+    let session_id = owner.execution().session_id()?.clone();
+    let options = owner.execution().conversation().config_options();
+    if options.is_empty() {
+        return None;
+    }
+    let enabled = owner.is_session_idle()
+        && !owner.execution().is_disconnected()
+        && options.iter().any(has_choices);
+    let view = cx.weak_entity();
+    Some(
+        Button::new(SharedString::from(format!("session-options:{session_id}")))
+            .ghost()
+            .small()
+            .rounded(cx.theme().radius_full())
+            .bg(p.bubble())
+            .text_color(p.muted())
+            .icon(IconName::Settings2)
+            .label(text::options())
+            .dropdown_caret(true)
+            .disabled(!enabled)
+            .dropdown_menu_with_anchor(Anchor::BottomLeft, move |mut menu, window, cx| {
+                let Some(owner) = view.upgrade() else { return menu };
+                let owner = owner.read(cx);
+                if owner.execution().session_id() != Some(&session_id)
+                    || !owner.is_session_idle()
+                    || owner.execution().is_disconnected()
+                {
+                    return menu;
+                }
+                let options = owner.execution().conversation().config_options().to_vec();
+                menu = menu.accessibility_label(text::options()).scrollable(true);
+                for option in options {
+                    let label = config::value_name(&option).map_or_else(
+                        || option.name.clone(),
+                        |value| text::config_value(&option.name, value),
+                    );
+                    let icon = option_icon(&option);
+                    if has_choices(&option) {
+                        let submenu = PopupMenu::build(window, cx, |menu, window, cx| {
+                            option_menu(menu, &view, &session_id, &option, window, cx)
+                        });
+                        menu = menu.item(PopupMenuItem::submenu(label, submenu).icon(icon));
+                    } else {
+                        menu = menu.item(PopupMenuItem::new(label).icon(icon).disabled(true));
+                    }
+                }
+                menu
+            })
+            .into_any_element(),
+    )
+}
+
+fn option_icon(option: &SessionConfigOption) -> IconName {
+    match &option.category {
         Some(SessionConfigOptionCategory::Mode) => IconName::Bot,
         Some(SessionConfigOptionCategory::Model) => IconName::Cpu,
         Some(SessionConfigOptionCategory::ThoughtLevel) => IconName::Brain,
+        Some(SessionConfigOptionCategory::Other(_)) => IconName::Shield,
         _ => IconName::Settings2,
-    };
-    let supported = match &option.kind {
+    }
+}
+
+fn has_choices(option: &SessionConfigOption) -> bool {
+    match &option.kind {
         SessionConfigKind::Select(select) => {
             config::select_options(&select.options).next().is_some()
         },
         SessionConfigKind::Boolean(_) => true,
         _ => false,
-    };
-    let view = cx.weak_entity();
-    let option_id = option.id.clone();
-    Button::new(SharedString::from(format!("session-config:{session_id}:{option_id}")))
-        .ghost()
-        .small()
-        .max_w(rems(16.25))
-        .min_w_0()
-        .rounded(cx.theme().radius_full())
-        .bg(p.bubble())
-        .text_color(p.muted())
-        .disabled(!supported || !owner.is_session_idle() || owner.execution().is_disconnected())
-        .tooltip(tooltip)
-        .accessibility_label(label)
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_1()
-                .min_w_0()
-                .text_xs()
-                .child(Icon::new(icon).size(rems(0.8125)).flex_shrink_0())
-                .child(div().min_w_0().truncate().child(value))
-                .child(Icon::new(IconName::ChevronDown).size(rems(0.75)).flex_shrink_0()),
-        )
-        .dropdown_menu_with_anchor(Anchor::BottomLeft, move |mut menu, _, cx| {
-            let Some(owner) = view.upgrade() else { return menu };
-            let owner = owner.read(cx);
-            let Some(option) = owner
-                .execution()
-                .conversation()
-                .config_options()
-                .iter()
-                .find(|option| option.id == option_id)
-            else {
-                return menu;
-            };
-            let Some(session_id) = owner.execution().session_id() else { return menu };
-            menu = menu
-                .label(option.name.clone())
-                .min_w(cx.theme().font_size * 11.25)
-                .max_w(cx.theme().font_size * 22.5)
-                .max_h(cx.theme().font_size * 20.)
-                .scrollable(true);
-            match &option.kind {
-                SessionConfigKind::Select(select) => {
-                    let groups: Vec<_> = match &select.options {
-                        SessionConfigSelectOptions::Ungrouped(options) => vec![(None, options)],
-                        SessionConfigSelectOptions::Grouped(groups) => {
-                            groups.iter().map(|group| (Some(&group.name), &group.options)).collect()
-                        },
-                        _ => Vec::new(),
-                    };
-                    for (name, choices) in groups {
-                        if let Some(name) = name {
-                            menu = menu.separator().label(name.clone());
-                        }
-                        for choice in choices {
-                            menu = menu.item(config_item(
-                                view.clone(),
-                                SetSessionConfigOptionRequest::new(
-                                    session_id.clone(),
-                                    option.id.clone(),
-                                    choice.value.clone(),
-                                ),
-                                choice.name.clone(),
-                                choice.value == select.current_value,
-                            ));
-                        }
-                    }
-                },
-                SessionConfigKind::Boolean(current) => {
-                    for (value, name) in [(true, text::on()), (false, text::off())] {
-                        menu = menu.item(config_item(
-                            view.clone(),
-                            SetSessionConfigOptionRequest::new(
-                                session_id.clone(),
-                                option.id.clone(),
-                                value,
-                            ),
-                            name,
-                            value == current.current_value,
-                        ));
-                    }
-                },
-                _ => {},
+    }
+}
+
+fn option_menu(
+    mut menu: PopupMenu,
+    view: &WeakEntity<SessionView>,
+    session_id: &SessionId,
+    option: &SessionConfigOption,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    menu = menu.check_side(Side::Right).scrollable(true);
+    match &option.kind {
+        SessionConfigKind::Select(select) => match &select.options {
+            SessionConfigSelectOptions::Ungrouped(choices) => {
+                menu = select_items(menu, view, session_id, option, choices, &select.current_value);
+            },
+            SessionConfigSelectOptions::Grouped(groups) => {
+                for group in groups.iter().filter(|group| !group.options.is_empty()) {
+                    let current =
+                        group.options.iter().find(|choice| choice.value == select.current_value);
+                    let label = current.map_or_else(
+                        || group.name.clone(),
+                        |choice| format!("{} · {}", group.name, choice.name),
+                    );
+                    let submenu = PopupMenu::build(window, cx, |menu, _, _| {
+                        select_items(
+                            menu.check_side(Side::Right).scrollable(true),
+                            view,
+                            session_id,
+                            option,
+                            &group.options,
+                            &select.current_value,
+                        )
+                    });
+                    let item = PopupMenuItem::submenu(label, submenu);
+                    menu = menu.item(if current.is_some() {
+                        item.icon(IconName::Check)
+                    } else {
+                        item
+                    });
+                }
+            },
+            _ => {},
+        },
+        SessionConfigKind::Boolean(current) => {
+            for (value, name) in [(true, text::on()), (false, text::off())] {
+                menu = menu.item(config_item(
+                    view.clone(),
+                    SetSessionConfigOptionRequest::new(
+                        session_id.clone(),
+                        option.id.clone(),
+                        value,
+                    ),
+                    name,
+                    value == current.current_value,
+                ));
             }
-            menu
-        })
-        .into_any_element()
+        },
+        _ => {},
+    }
+    menu
+}
+
+fn select_items(
+    mut menu: PopupMenu,
+    view: &WeakEntity<SessionView>,
+    session_id: &SessionId,
+    option: &SessionConfigOption,
+    choices: &[SessionConfigSelectOption],
+    current: &SessionConfigValueId,
+) -> PopupMenu {
+    for choice in choices {
+        menu = menu.item(config_item(
+            view.clone(),
+            SetSessionConfigOptionRequest::new(
+                session_id.clone(),
+                option.id.clone(),
+                choice.value.clone(),
+            ),
+            choice.name.clone(),
+            &choice.value == current,
+        ));
+    }
+    menu
 }
 
 fn config_item(

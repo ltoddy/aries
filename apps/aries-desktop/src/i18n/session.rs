@@ -40,6 +40,7 @@ messages! {
     close: ("关闭", "Close"),
     on: ("开启", "On"),
     off: ("关闭", "Off"),
+    options: ("选项", "Options"),
     config_value(name, value): ("{name}：{value}", "{name}: {value}"),
     plan: ("计划", "Plan"),
     expand_plan: ("展开计划", "Expand plan"),

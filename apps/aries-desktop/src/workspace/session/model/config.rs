@@ -18,19 +18,24 @@ pub fn select_options(
     options.iter().chain(groups.iter().flat_map(|group| &group.options))
 }
 
-pub fn value_name(option: &SessionConfigOption) -> Cow<'_, str> {
+pub fn value_name(option: &SessionConfigOption) -> Option<Cow<'_, str>> {
     match &option.kind {
-        SessionConfigKind::Select(select) => Cow::Borrowed(
-            select_options(&select.options)
+        SessionConfigKind::Select(select) => match &select.options {
+            SessionConfigSelectOptions::Ungrouped(choices) => choices
+                .iter()
                 .find(|choice| choice.value == select.current_value)
-                .map(|choice| choice.name.as_str())
-                .unwrap_or(&select.current_value.0),
-        ),
-        SessionConfigKind::Boolean(value) => Cow::Owned(text::config_value(
-            &option.name,
-            if value.current_value { text::on() } else { text::off() },
-        )),
-        _ => Cow::Borrowed(&option.name),
+                .map(|choice| Cow::Borrowed(choice.name.as_str())),
+            SessionConfigSelectOptions::Grouped(groups) => groups.iter().find_map(|group| {
+                let choice =
+                    group.options.iter().find(|choice| choice.value == select.current_value)?;
+                Some(Cow::Owned(format!("{} · {}", group.name, choice.name)))
+            }),
+            _ => None,
+        },
+        SessionConfigKind::Boolean(value) => {
+            Some(Cow::Borrowed(if value.current_value { text::on() } else { text::off() }))
+        },
+        _ => None,
     }
 }
 
