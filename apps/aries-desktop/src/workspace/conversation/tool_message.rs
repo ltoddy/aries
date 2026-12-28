@@ -67,7 +67,7 @@ impl ToolMessage {
         let status = tool.status();
         let (status_label, status_icon) = match status {
             Some(ToolCallStatus::Pending) => (text::pending(), IconName::Clock),
-            Some(ToolCallStatus::InProgress) => (text::in_progress(), IconName::Loader),
+            Some(ToolCallStatus::InProgress) => (text::in_progress(), IconName::LoaderCircle),
             Some(ToolCallStatus::Completed) => (text::completed(), IconName::CircleCheck),
             Some(ToolCallStatus::Failed) => (text::failed(), IconName::CircleX),
             _ => (text::unknown_status(), IconName::CircleQuestionMark),
@@ -192,7 +192,7 @@ impl RenderOnce for MessageStatusIcon {
             cx,
         );
         div().size(rems(0.875)).flex().items_center().justify_center().child(if self.running {
-            Spinner::new().small().color(self.color).into_any_element()
+            Spinner::new().icon(self.icon).small().color(self.color).ease(linear).into_any_element()
         } else {
             Icon::new(self.icon)
                 .size(rems(0.875))

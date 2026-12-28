@@ -1,8 +1,11 @@
+use std::collections::HashMap;
+
 use agent_client_protocol::v1::schema::{PlanEntry, PlanEntryStatus};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Icon, Sizable};
 
 use crate::i18n::session as text;
@@ -81,15 +84,31 @@ impl SessionView {
             .child(header);
         if !collapsed {
             let mut entries = div().flex().flex_col().gap_1().px_2().pb_2();
+            let mut occurrences: HashMap<&str, usize> = HashMap::new();
             for entry in plan {
                 let in_progress = entry.status == PlanEntryStatus::InProgress;
-                let (icon, color) = match entry.status {
-                    PlanEntryStatus::Completed => (IconName::CircleCheck, success),
-                    PlanEntryStatus::InProgress => (IconName::Loader, primary),
-                    _ => (IconName::Circle, p.muted()),
+                let occurrence = occurrences.entry(&entry.content).or_default();
+                let row_id = (SharedString::from(entry.content.clone()), *occurrence);
+                *occurrence += 1;
+                let icon = match entry.status {
+                    PlanEntryStatus::InProgress => Spinner::new()
+                        .icon(IconName::LoaderCircle)
+                        .small()
+                        .color(primary)
+                        .ease(linear)
+                        .into_any_element(),
+                    PlanEntryStatus::Completed => Icon::new(IconName::CircleCheck)
+                        .size(rems(0.875))
+                        .text_color(success)
+                        .into_any_element(),
+                    _ => Icon::new(IconName::Circle)
+                        .size(rems(0.875))
+                        .text_color(p.muted())
+                        .into_any_element(),
                 };
                 entries = entries.child(
                     div()
+                        .id(row_id)
                         .flex()
                         .items_start()
                         .gap_2()
@@ -104,7 +123,7 @@ impl SessionView {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .child(Icon::new(icon).size(rems(0.875)).text_color(color)),
+                                .child(icon),
                         )
                         .child(
                             div()

@@ -183,7 +183,7 @@ impl Timeline {
             .filter(|_| assistant && !value.is_empty())
             .map(|state| StreamingIndicator::new(state.entity_id(), streaming));
         let compaction_status = compaction.map(|state| match state.status {
-            CompactionStatus::InProgress => (text::in_progress(), IconName::Loader),
+            CompactionStatus::InProgress => (text::in_progress(), IconName::LoaderCircle),
             CompactionStatus::Completed => (text::completed(), IconName::CircleCheck),
             CompactionStatus::Failed => (text::failed(), IconName::CircleX),
             CompactionStatus::Cancelled => (text::cancelled(), IconName::CirclePause),

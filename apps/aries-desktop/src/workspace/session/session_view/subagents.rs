@@ -10,6 +10,7 @@ use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::resizable::{HandleEdge, resize_handle};
 use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, Icon, Placement, Sizable, ThemeStyled, WindowExt};
 use gpui_kit::prelude::FluentBuilder;
@@ -539,7 +540,7 @@ fn render_entry(agent: &Subagent, cx: &App) -> impl IntoElement {
 fn render_status_icon(status: SubagentStatus, cx: &App) -> impl IntoElement {
     let theme = cx.theme();
     let (icon, color, label) = match status {
-        SubagentStatus::InProgress => (IconName::Loader, theme.info, text::in_progress()),
+        SubagentStatus::InProgress => (IconName::LoaderCircle, theme.info, text::in_progress()),
         SubagentStatus::Completed => {
             (IconName::CircleCheck, theme.success, text::subagent_completed())
         },
@@ -548,12 +549,17 @@ fn render_status_icon(status: SubagentStatus, cx: &App) -> impl IntoElement {
             (IconName::CircleQuestionMark, theme.muted_foreground, text::subagent_status_unknown())
         },
     };
+    let icon = if status == SubagentStatus::InProgress {
+        Spinner::new().icon(icon).small().color(color).ease(linear).into_any_element()
+    } else {
+        Icon::new(icon).small().text_color(color).into_any_element()
+    };
     div()
         .id("subagent-status")
         .role(Role::Image)
         .aria_label(label)
         .flex_shrink_0()
-        .child(Icon::new(icon).small().text_color(color))
+        .child(icon)
         .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
 }
 
