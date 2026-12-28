@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 660" role="img" aria-labelledby="title description">
   <title id="title">页面标签布局示意图：设置、Agent 扩展、统计</title>
-  <desc id="description">页面标签包含三种页面。设置页是左侧六项导航加右侧表单；Agent 扩展页是顶栏、左侧分类导航加右侧条目列表；统计页是年度总量、热力图和选中日期明细。</desc>
+  <desc id="description">页面标签包含三种页面。设置页是左侧五项导航加右侧表单；Agent 扩展页是顶栏、左侧分类导航加右侧条目列表；统计页是年度总量、热力图和选中日期明细。</desc>
   <style>
     text { font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #15243a; }
     .title { font-size: 15px; font-weight: 700; }
@@ -26,7 +26,6 @@
   <text class="detail" x="78" y="166" text-anchor="middle">模型</text>
   <text class="detail" x="78" y="198" text-anchor="middle">消息输入</text>
   <text class="detail" x="78" y="230" text-anchor="middle">快捷键</text>
-  <text class="detail" x="78" y="262" text-anchor="middle">存储</text>
   <rect class="tagbox" x="40" y="592" width="76" height="20" rx="10"/>
   <text class="tag" x="78" y="606" text-anchor="middle">设置导航</text>
 
@@ -67,8 +66,8 @@
 
   <rect x="136" y="398" width="172" height="26" rx="8" fill="#f4f7fb" stroke="#e0e8f1"/>
   <text class="detail" x="150" y="415">发送键：⌘↵</text>
-  <text class="caption" x="136" y="452">其余页：模型配置、</text>
-  <text class="caption" x="136" y="468">消息输入、快捷键、存储</text>
+  <text class="caption" x="136" y="452">其余页：个人资料、模型配置</text>
+  <text class="caption" x="136" y="468">消息输入、快捷键</text>
 
   <!-- Agent 扩展 -->
   <rect x="340" y="20" width="300" height="620" rx="12" fill="#fff" stroke="#c3d0e0"/>

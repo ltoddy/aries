@@ -32,8 +32,6 @@ impl Render for SettingsState {
                         this.page = target;
                         if target == SettingsPage::Models {
                             this.models.update(cx, |models, cx| models.open(cx));
-                        } else if target == SettingsPage::Storage {
-                            this.storage.update(cx, |storage, cx| storage.refresh(cx));
                         }
                         cx.notify();
                     }))
@@ -47,9 +45,6 @@ impl Render for SettingsState {
             .text_sm()
             .text_color(cx.theme().foreground)
             .when(page == SettingsPage::Models, |content| content.child(self.models.clone()))
-            .when(matches!(page, SettingsPage::Storage), |content| {
-                content.child(self.storage.clone())
-            })
             .when(page == SettingsPage::Profile, |content| content.child(self.profile.clone()))
             .when(page == SettingsPage::Appearance, |content| {
                 let languages = [Language::Chinese, Language::English];
@@ -337,11 +332,7 @@ impl Render for SettingsState {
                         ),
                 )
                 .children(
-                    (!matches!(
-                        page,
-                        SettingsPage::Models | SettingsPage::Profile | SettingsPage::Storage
-                    ))
-                    .then_some(
+                    (!matches!(page, SettingsPage::Models | SettingsPage::Profile)).then_some(
                         div()
                             .id("settings-save-status")
                             .h_auto()

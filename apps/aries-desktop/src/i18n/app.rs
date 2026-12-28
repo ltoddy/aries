@@ -14,8 +14,6 @@ messages! {
     ipc_stopped: ("本地 IPC 服务已停止", "The local IPC service has stopped"),
     ipc_unavailable: ("本地 IPC 服务不可用", "The local IPC service is unavailable"),
     ipc_request_timeout: ("本地 IPC 请求超时", "The local IPC request timed out"),
-    ipc_estimate_space: ("无法估算可释放空间", "Couldn’t estimate reclaimable space"),
-    ipc_reclaim_space: ("无法通过本地 IPC 服务清理空间", "Couldn’t reclaim space using the local IPC service"),
     ipc_usage: ("无法查询本地 IPC 服务的用量数据", "Couldn’t retrieve usage from the local IPC service"),
     ipc_today_usage: ("无法查询本地 IPC 服务的当日用量数据", "Couldn’t retrieve today’s usage from the local IPC service"),
     ipc_subagents: ("无法查询本地 IPC 服务的子 Agent 列表", "Couldn’t retrieve the session’s subagents from the local IPC service"),

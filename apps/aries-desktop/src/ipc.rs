@@ -9,7 +9,7 @@ use aries_proto::aries_service_client::AriesServiceClient;
 use aries_proto::{
     GetSessionSystemPromptRequest, GetSessionSystemPromptResponse, GetTodayTokenUsageRequest,
     GetTodayTokenUsageResponse, ListSessionSubagentsRequest, ListTokenUsagesRequest,
-    ListTokenUsagesResponse, ReclaimSpaceRequest, Subagent,
+    ListTokenUsagesResponse, Subagent,
 };
 use gpui_kit::{App, Global, Subscription};
 use thiserror::Error;
@@ -27,7 +27,6 @@ const CONNECT_RETRY_DELAY: Duration = Duration::from_millis(50);
 const CONNECT_ATTEMPT_TIMEOUT: Duration = Duration::from_millis(500);
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(3);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
-const RECLAIM_TIMEOUT: Duration = Duration::from_secs(120);
 const SHUTDOWN_GRACE: Duration = Duration::from_millis(100);
 const SHUTDOWN_ABORT_WAIT: Duration = Duration::from_millis(50);
 
@@ -57,10 +56,6 @@ pub enum IpcError {
     ListSessionSubagents { source: tonic::Status },
     #[error("{}", text::ipc_system_prompt())]
     GetSessionSystemPrompt { source: tonic::Status },
-    #[error("{}", text::ipc_estimate_space())]
-    EstimateSpace { source: tonic::Status },
-    #[error("{}", text::ipc_reclaim_space())]
-    ReclaimSpace { source: tonic::Status },
 }
 
 impl IpcError {
@@ -98,14 +93,6 @@ impl IpcError {
 
     fn get_today_token_usage(source: tonic::Status) -> Self {
         Self::GetTodayTokenUsage { source }
-    }
-
-    fn estimate_space(source: tonic::Status) -> Self {
-        Self::EstimateSpace { source }
-    }
-
-    fn reclaim_space(source: tonic::Status) -> Self {
-        Self::ReclaimSpace { source }
     }
 
     fn list_session_subagents(source: tonic::Status) -> Self {
@@ -157,7 +144,6 @@ impl Client {
     pub fn list_token_usages(&self) -> Result<ListTokenUsagesResponse, IpcError> {
         self.request(
             ListTokenUsagesRequest::default(),
-            REQUEST_TIMEOUT,
             IpcError::list_token_usages,
             |mut service, request| async move { service.list_token_usages(request).await },
         )
@@ -166,7 +152,6 @@ impl Client {
     pub fn get_today_token_usage(&self) -> Result<GetTodayTokenUsageResponse, IpcError> {
         self.request(
             GetTodayTokenUsageRequest::default(),
-            REQUEST_TIMEOUT,
             IpcError::get_today_token_usage,
             |mut service, request| async move { service.get_today_token_usage(request).await },
         )
@@ -175,7 +160,6 @@ impl Client {
     pub fn list_session_subagents(&self, session_id: String) -> Result<Vec<Subagent>, IpcError> {
         self.request(
             session_subagents_request(session_id),
-            REQUEST_TIMEOUT,
             IpcError::list_session_subagents,
             |mut service, request| async move { service.list_session_subagents(request).await },
         )
@@ -189,35 +173,14 @@ impl Client {
         let request = system_prompt_request(session_id);
         self.request(
             request,
-            REQUEST_TIMEOUT,
             IpcError::get_session_system_prompt,
             |mut service, request| async move { service.get_session_system_prompt(request).await },
         )
     }
 
-    pub fn reclaimable_space(&self) -> Result<u64, IpcError> {
-        self.request_reclaim_space(reclaim_space_request(true), IpcError::estimate_space)
-    }
-
-    pub fn reclaim_space(&self) -> Result<u64, IpcError> {
-        self.request_reclaim_space(reclaim_space_request(false), IpcError::reclaim_space)
-    }
-
-    fn request_reclaim_space(
-        &self,
-        request: ReclaimSpaceRequest,
-        status_error: fn(Status) -> IpcError,
-    ) -> Result<u64, IpcError> {
-        self.request(request, RECLAIM_TIMEOUT, status_error, |mut service, request| async move {
-            service.reclaim_space(request).await
-        })
-        .map(|response| response.bytes)
-    }
-
     fn request<M, T, F>(
         &self,
         message: M,
-        timeout: Duration,
         status_error: fn(tonic::Status) -> IpcError,
         call: impl FnOnce(Service, Request<M>) -> F,
     ) -> Result<T, IpcError>
@@ -227,14 +190,10 @@ impl Client {
         self.runtime.block_on(async {
             let service = wait_for_service(self.readiness.clone(), STARTUP_TIMEOUT).await?;
             let mut request = Request::new(message);
-            request.set_timeout(timeout);
-            bounded_request(timeout, call(service, request), status_error).await
+            request.set_timeout(REQUEST_TIMEOUT);
+            bounded_request(REQUEST_TIMEOUT, call(service, request), status_error).await
         })
     }
-}
-
-fn reclaim_space_request(dry_run: bool) -> ReclaimSpaceRequest {
-    ReclaimSpaceRequest { dry_run }
 }
 
 fn session_subagents_request(session_id: String) -> ListSessionSubagentsRequest {
