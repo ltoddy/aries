@@ -92,7 +92,7 @@ messages! {
     start_conversation_hint: ("聊聊你的想法，或让 Aries 帮你完成项目中的任务。", "Share an idea or ask Aries for help with your project."),
     latest_message: ("回到最新消息并恢复自动跟随", "Jump to the latest message and resume auto-scroll"),
     jump_to_message(position): ("跳转到第 {position} 条用户消息", "Jump to user message {position}"),
-    working: ("正在工作", "Working"),
+    working: ("工作中", "Working"),
     work_finished: ("完成工作", "Work finished"),
     tool_call_outcomes(successes, failures): ("工具调用：{successes}，{failures}", "Tool calls: {successes}, {failures}"),
     tool_call_successes(count): ("{count} 次成功", "{count} succeeded"),

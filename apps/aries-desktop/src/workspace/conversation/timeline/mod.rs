@@ -39,6 +39,7 @@ pub struct Timeline {
     collapsed_streaming_thoughts: HashSet<usize>,
     completed_steps: HashMap<usize, CompletedSteps>,
     collapsed_turns: HashSet<usize>,
+    pending_summary: Option<usize>,
     live_steps: Option<Range<usize>>,
     live_scroll: ScrollHandle,
     expanded_subagents: HashSet<SessionId>,
@@ -82,6 +83,7 @@ impl Timeline {
             collapsed_streaming_thoughts: HashSet::new(),
             completed_steps: HashMap::new(),
             collapsed_turns: HashSet::new(),
+            pending_summary: None,
             live_steps: None,
             live_scroll: ScrollHandle::new(),
             expanded_subagents: HashSet::new(),
@@ -103,6 +105,7 @@ impl Timeline {
         self.collapsed_streaming_thoughts.clear();
         self.completed_steps.clear();
         self.collapsed_turns.clear();
+        self.pending_summary = None;
         self.live_steps = None;
         self.live_scroll = ScrollHandle::new();
         self.expanded_subagents.clear();
@@ -287,13 +290,20 @@ impl Timeline {
         }
     }
 
-    fn sync_timeline_items(&self, conversation: &Conversation) {
+    fn sync_timeline_items(&mut self, conversation: &Conversation, pending_summary: Option<usize>) {
         let count = conversation.messages().len() + usize::from(conversation.error().is_some());
+        let count = pending_summary.map_or(count, |row| count.max(row + 1));
         let current = self.list.item_count();
         if current < count {
             self.list.splice(current..current, count - current);
         } else if current > count {
             self.list.splice(count..current, 0);
+        }
+        if self.pending_summary != pending_summary {
+            let previous = std::mem::replace(&mut self.pending_summary, pending_summary);
+            for row in previous.into_iter().chain(pending_summary) {
+                self.remeasure_row(row);
+            }
         }
     }
 }

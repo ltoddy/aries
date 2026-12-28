@@ -42,12 +42,24 @@ impl Timeline {
         {
             self.send_animation = None;
         }
-        self.sync_timeline_items(conversation);
         let layout = TurnLayout::new(conversation);
-        self.sync_live_steps(layout.live_steps());
+        let live_steps = layout.live_steps();
         let messages = conversation.messages().len();
         let busy = conversation.is_busy();
         let last = layout.last();
+        let pending_summary = (busy && live_steps.is_none()).then(|| {
+            if conversation
+                .messages()
+                .last()
+                .is_some_and(|message| message.role() == Role::Assistant)
+            {
+                messages - 1
+            } else {
+                messages
+            }
+        });
+        self.sync_timeline_items(conversation, pending_summary);
+        self.sync_live_steps(live_steps);
         let view = cx.weak_entity();
         let timeline = self.list.clone();
         div()
@@ -71,35 +83,32 @@ impl Timeline {
                                     return div().into_any_element();
                                 }
                                 let mut column = v_flex().gap_1();
+                                if pending_summary == Some(index)
+                                    && let Some(turn) = last
+                                {
+                                    column = column.child(TurnSummary::awaiting_steps(turn, p));
+                                }
                                 if let Slot::Summary(turn) = slot {
                                     let live = busy && last == Some(turn);
                                     let expanded = timeline.turn_expanded(turn, live);
                                     if let Some(span) = layout.span(turn)
                                         && let Some(steps) = span.steps()
                                     {
-                                        if !live || !expanded {
-                                            column = column.child(TurnSummary::new(
-                                                turn,
-                                                live,
-                                                expanded,
-                                                span.outcome(),
-                                                p,
-                                                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                                    this.with_timeline(
-                                                        |timeline, conversation, _| {
-                                                            let live = conversation.is_busy()
-                                                                && last == Some(turn);
-                                                            timeline.toggle_turn(
-                                                                turn,
-                                                                live,
-                                                                steps.clone(),
-                                                            );
-                                                        },
-                                                    );
-                                                    cx.notify();
-                                                }),
-                                            ));
-                                        }
+                                        column = column.child(TurnSummary::new(
+                                            turn,
+                                            live,
+                                            expanded,
+                                            span.outcome(),
+                                            p,
+                                            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                                this.with_timeline(|timeline, conversation, _| {
+                                                    let live = conversation.is_busy()
+                                                        && last == Some(turn);
+                                                    timeline.toggle_turn(turn, live, steps.clone());
+                                                });
+                                                cx.notify();
+                                            }),
+                                        ));
                                         if expanded {
                                             column = column.child(timeline.render_steps(
                                                 turn,
@@ -119,7 +128,7 @@ impl Timeline {
                                         p,
                                         cx,
                                     ));
-                                } else {
+                                } else if pending_summary != Some(index) {
                                     column = column.child(
                                         div()
                                             .id("chat-error")

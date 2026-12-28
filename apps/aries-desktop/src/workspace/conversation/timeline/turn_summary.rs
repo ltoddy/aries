@@ -1,5 +1,8 @@
+use std::time::Duration;
+
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable, Sizable};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::i18n::conversation as text;
@@ -15,7 +18,7 @@ pub struct TurnSummary {
     expanded: bool,
     outcome: WorkOutcome,
     palette: Palette,
-    on_toggle: ClickHandler,
+    on_toggle: Option<ClickHandler>,
 }
 
 impl TurnSummary {
@@ -27,8 +30,35 @@ impl TurnSummary {
         palette: Palette,
         on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        Self { turn, live, expanded, outcome, palette, on_toggle: Box::new(on_toggle) }
+        Self { turn, live, expanded, outcome, palette, on_toggle: Some(Box::new(on_toggle)) }
     }
+
+    pub fn awaiting_steps(turn: usize, palette: Palette) -> Self {
+        Self {
+            turn,
+            live: true,
+            expanded: false,
+            outcome: WorkOutcome::default(),
+            palette,
+            on_toggle: None,
+        }
+    }
+}
+
+fn animated_working_label(label: String) -> impl IntoElement {
+    const DOTS: &str = "......";
+    const STEPS: usize = 2 * (DOTS.len() - 1);
+    const CYCLE: Duration = Duration::from_secs(2);
+
+    div().whitespace_nowrap().with_animation(
+        "working-dots",
+        Animation::new(CYCLE).repeat().with_steps(STEPS),
+        move |element, progress| {
+            let step = (progress * STEPS as f32).round() as usize;
+            let visible = DOTS.len() - step.abs_diff(DOTS.len() - 1);
+            element.child(format!("{label}{}", &DOTS[..visible]))
+        },
+    )
 }
 
 impl RenderOnce for TurnSummary {
@@ -64,6 +94,17 @@ impl RenderOnce for TurnSummary {
             }
         }
         let action = if expanded { text::collapse_steps() } else { text::expand_steps() };
+        let accessibility_label = if on_toggle.is_some() {
+            text::work_summary_action(action, &label)
+        } else {
+            label.clone()
+        };
+        let label = if live {
+            animated_working_label(label).into_any_element()
+        } else {
+            StyledText::new(label).with_highlights(highlights).into_any_element()
+        };
+        let has_steps = on_toggle.is_some();
         div().w_full().min_w_0().flex().flex_col().gap_1().child(
             Button::new(("turn-summary", turn))
                 .ghost()
@@ -73,9 +114,11 @@ impl RenderOnce for TurnSummary {
                 .min_h_6()
                 .px_0()
                 .text_color(p.muted())
-                .aria_expanded(expanded)
-                .accessibility_label(text::work_summary_action(action, &label))
-                .on_click(on_toggle)
+                .accessibility_label(accessibility_label)
+                .when_some(on_toggle, |button, on_toggle| {
+                    button.aria_expanded(expanded).on_click(on_toggle)
+                })
+                .when(!has_steps, |button| button.role(Role::Status).disabled(true).tab_stop(false))
                 .child(
                     div()
                         .w_full()
@@ -85,14 +128,17 @@ impl RenderOnce for TurnSummary {
                         .gap_2()
                         .text_xs()
                         .text_left()
-                        .child(DisclosureChevron::new(("turn-summary-chevron", turn), expanded))
                         .child(
                             div()
-                                .min_w_0()
-                                .flex_1()
-                                .whitespace_normal()
-                                .child(StyledText::new(label).with_highlights(highlights)),
-                        ),
+                                .flex()
+                                .flex_shrink_0()
+                                .when(!has_steps, |icon| icon.opacity(0.))
+                                .child(DisclosureChevron::new(
+                                    ("turn-summary-chevron", turn),
+                                    expanded,
+                                )),
+                        )
+                        .child(div().min_w_0().flex_1().whitespace_normal().child(label)),
                 ),
         )
     }
