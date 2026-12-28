@@ -8,7 +8,7 @@ use aries_communicate::{Notifier, SubagentUpdate};
 use aries_extension::AgentExtensions;
 use aries_extension::agent::AgentDefinition;
 use aries_init::GlobalContext;
-use aries_persistence::SubagentRepository;
+use aries_persistence::{SubagentRepository, SubagentStatus};
 use futures::StreamExt;
 use regex_lite::Regex;
 use rig::agent::{AgentBuilder, MultiTurnStreamItem, PromptResponse};
@@ -210,13 +210,23 @@ impl Tool for AgentTool {
         );
         let mut prompt_res = PromptResponse::new("", Default::default());
         while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(AgentError::execution)?;
+            let chunk = match chunk {
+                Ok(chunk) => chunk,
+                Err(err) => {
+                    let _ =
+                        subagent_repo.update_by_agent_id(&agent_id, SubagentStatus::Failed).await;
+                    return Err(AgentError::execution(err));
+                },
+            };
+
             self.notifier.send_session_message_chunk(&message_id, chunk.clone());
 
             if let MultiTurnStreamItem::FinalResponse(res) = chunk {
                 prompt_res = res;
             }
         }
+
+        let _ = subagent_repo.update_by_agent_id(&agent_id, SubagentStatus::Completed).await;
 
         Ok(AgentOutput::new(agent_id, prompt_res.output(), dir))
     }

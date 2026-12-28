@@ -5,6 +5,14 @@ use jiff::Timestamp;
 use toasty::Db;
 use toasty::stmt::{Assign, IntoExpr};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, toasty::Embed)]
+pub enum SubagentStatus {
+    #[default]
+    InProgress,
+    Completed,
+    Failed,
+}
+
 #[derive(Clone, Debug, toasty::Model)]
 #[table = "subagents"]
 pub struct Subagent {
@@ -14,12 +22,18 @@ pub struct Subagent {
 
     #[index]
     pub session_id: String,
+
+    #[default(SubagentStatus::default())]
+    pub status: SubagentStatus,
+
     #[unique]
     pub agent_id: String,
+
     pub name: String,
     pub description: String,
     pub last_prompt: String,
     pub dir: String,
+
     #[index]
     #[auto]
     pub created_at: Timestamp,
@@ -46,6 +60,7 @@ impl SubagentRepository {
     ) -> toasty::Result<Subagent> {
         Subagent::upsert_by_agent_id(agent_id)
             .session_id(session_id)
+            .status(SubagentStatus::InProgress)
             .name(name)
             .description(description)
             .last_prompt(prompt)
@@ -72,6 +87,14 @@ impl SubagentRepository {
             .first()
             .exec(&mut self.db)
             .await
+    }
+
+    pub async fn update_by_agent_id(
+        &mut self,
+        agent_id: impl IntoExpr<String>,
+        status: impl Assign<SubagentStatus>,
+    ) -> toasty::Result<()> {
+        Subagent::update_by_agent_id(agent_id).status(status).exec(&mut self.db).await
     }
 
     pub async fn delete_by_session_id(
