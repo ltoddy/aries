@@ -11,7 +11,7 @@ use crate::workspace::conversation::timeline::turns::{Slot, TurnLayout};
 use crate::workspace::conversation::timeline::*;
 use crate::workspace::settings::ChatWidth;
 
-const STEPS_PREVIEW_MAX_HEIGHT_REM: f32 = 16.;
+const STEPS_PREVIEW_MAX_HEIGHT_REM: f32 = 32.;
 const STEP_GAP_REM: f32 = 0.375;
 
 impl Timeline {
