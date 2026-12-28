@@ -8,7 +8,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::resizable::{HandleEdge, resize_handle};
+use gpui_kit::component::resizable::resize_handle;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
@@ -400,70 +400,72 @@ impl SessionView {
         let key_placement = placement.clone();
         let label = text::resize_subagents();
         let ring = cx.theme().ring;
-        div().relative().mx_2().mb_1().h_2().flex_shrink_0().child(
-            resize_handle("subagent-resize", Axis::Vertical)
-                .inside(HandleEdge::Trailing)
-                .track_focus(&self.subagent_bubble.resize_focus)
-                .tab_index(0)
-                .role(Role::Splitter)
-                .aria_orientation(accesskit::Orientation::Horizontal)
-                .aria_label(label)
-                .focus_visible(move |style| style.bg(ring))
-                .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
-                .on_drag(BubbleResizeDrag::new(cx.entity_id()), move |drag, _, window, cx| {
-                    if let Some(placement) = drag_placement.get() {
-                        drag.start.set(Some(ResizeStart::new(
-                            window.mouse_position().y,
-                            placement,
-                            anchor,
-                            max_height.to_pixels(window.rem_size()),
-                        )));
+        let handle = resize_handle("subagent-resize", Axis::Vertical)
+            .track_focus(&state.resize_focus)
+            .tab_index(0)
+            .role(Role::Splitter)
+            .aria_orientation(accesskit::Orientation::Horizontal)
+            .aria_label(label)
+            .focus_visible(move |style| style.bg(ring))
+            .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+            .on_drag(BubbleResizeDrag::new(cx.entity_id()), move |drag, _, window, cx| {
+                if let Some(placement) = drag_placement.get() {
+                    drag.start.set(Some(ResizeStart::new(
+                        window.mouse_position().y,
+                        placement,
+                        anchor,
+                        max_height.to_pixels(window.rem_size()),
+                    )));
+                }
+                cx.new(|_| EmptyView)
+            })
+            .on_drag_move(cx.listener(
+                move |this, event: &DragMoveEvent<BubbleResizeDrag>, window, cx| {
+                    let drag = event.drag(cx);
+                    if drag.owner == cx.entity_id()
+                        && let Some(start) = drag.start.get()
+                        && let Some(placement) = move_placement.get()
+                    {
+                        this.resize_subagent_list(
+                            start.requested_height(event.event.position.y),
+                            placement.list_height_limit(),
+                            start.anchor,
+                            window,
+                            cx,
+                        );
                     }
-                    cx.new(|_| EmptyView)
-                })
-                .on_drag_move(cx.listener(
-                    move |this, event: &DragMoveEvent<BubbleResizeDrag>, window, cx| {
-                        let drag = event.drag(cx);
-                        if drag.owner == cx.entity_id()
-                            && let Some(start) = drag.start.get()
-                            && let Some(placement) = move_placement.get()
-                        {
-                            this.resize_subagent_list(
-                                start.requested_height(event.event.position.y),
-                                placement.list_height_limit(),
-                                start.anchor,
-                                window,
-                                cx,
-                            );
-                        }
-                    },
-                ))
-                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                    if event.keystroke.modifiers != Modifiers::none() {
-                        return;
-                    }
-                    let Some(placement) = key_placement.get() else {
-                        return;
-                    };
-                    let rem = window.rem_size();
-                    let limit = placement.list_height_limit();
-                    let height = match event.keystroke.key.as_str() {
-                        "up" => placement.list_height - rem,
-                        "down" => {
-                            this.subagent_bubble.list_max_height.to_pixels(rem).min(limit) + rem
-                        },
-                        _ => return,
-                    };
-                    this.resize_subagent_list(
-                        height,
-                        limit,
-                        placement.top_anchor(this.subagent_bubble.anchor),
-                        window,
-                        cx,
-                    );
-                    cx.stop_propagation();
-                })),
-        )
+                },
+            ))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.modifiers != Modifiers::none() {
+                    return;
+                }
+                let Some(placement) = key_placement.get() else {
+                    return;
+                };
+                let rem = window.rem_size();
+                let limit = placement.list_height_limit();
+                let height = match event.keystroke.key.as_str() {
+                    "up" => placement.list_height - rem,
+                    "down" => this.subagent_bubble.list_max_height.to_pixels(rem).min(limit) + rem,
+                    _ => return,
+                };
+                this.resize_subagent_list(
+                    height,
+                    limit,
+                    placement.top_anchor(this.subagent_bubble.anchor),
+                    window,
+                    cx,
+                );
+                cx.stop_propagation();
+            }));
+        div()
+            .relative()
+            .mx_2()
+            .mb_1()
+            .h_2()
+            .flex_shrink_0()
+            .child(div().absolute().bottom_0().left_0().w_full().child(handle))
     }
 
     fn resize_subagent_list(
