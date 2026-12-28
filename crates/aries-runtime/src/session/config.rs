@@ -13,7 +13,7 @@ pub enum SessionConfig {
 }
 
 #[derive(Clone, Debug, Eq, Error, PartialEq)]
-#[error("invalid session config ID `{0}`: expected `mode`, `model and effort`, or `sandbox mode`")]
+#[error("invalid session config ID `{0}`: expected `mode`, `model/effort`, or `sandbox mode`")]
 pub struct ParseSessionConfigError(String);
 
 impl ParseSessionConfigError {
@@ -28,7 +28,7 @@ impl Display for SessionConfig {
             // SessionConfig::Model => write!(f, "model"),
             // SessionConfig::ThoughtLevel => write!(f, "thought level"),
             SessionConfig::Mode => write!(f, "mode"),
-            SessionConfig::ModelEffort => write!(f, "model and effort"),
+            SessionConfig::ModelEffort => write!(f, "model/effort"),
             SessionConfig::SandboxMode => write!(f, "sandbox mode"),
         }
     }
@@ -42,7 +42,7 @@ impl FromStr for SessionConfig {
             // "model" => Ok(Self::Model),
             // "thought level" => Ok(Self::ThoughtLevel),
             "mode" => Ok(Self::Mode),
-            "model and effort" => Ok(Self::ModelEffort),
+            "model/effort" => Ok(Self::ModelEffort),
             "sandbox mode" => Ok(Self::SandboxMode),
             _ => Err(ParseSessionConfigError::new(s)),
         }

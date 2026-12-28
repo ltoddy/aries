@@ -10,6 +10,7 @@ pub struct GlobalContext {
 struct Inner {
     home_dir: PathBuf,
     root_dir: PathBuf,
+    playground_dir: PathBuf,
     session_root_dir: PathBuf,
     memory_root_dir: PathBuf,
     current_dir: PathBuf,
@@ -21,6 +22,7 @@ impl Inner {
         let current_dir = std::env::current_dir().expect("failed to determine current directory");
 
         let root_dir = home_dir.join(".local").join("share").join("aries-workspace");
+        let playground_dir = root_dir.join("playground");
         let session_root_dir = root_dir.join("sessions");
 
         tokio::fs::create_dir_all(&session_root_dir)
@@ -29,7 +31,7 @@ impl Inner {
 
         let memory_root_dir = root_dir.join("projects");
 
-        Self { home_dir, root_dir, session_root_dir, memory_root_dir, current_dir }
+        Self { home_dir, root_dir, playground_dir, session_root_dir, memory_root_dir, current_dir }
     }
 }
 
@@ -44,6 +46,10 @@ impl GlobalContext {
 
     pub fn root_dir(&self) -> &Path {
         &self.inner.root_dir
+    }
+
+    pub fn playground_dir(&self) -> &Path {
+        &self.inner.playground_dir
     }
 
     pub fn session_root_dir(&self) -> &Path {
