@@ -1,4 +1,6 @@
-use aries_proto::{ListSessionSubagentsRequest, ListSessionSubagentsResponse, Subagent};
+use aries_proto::{
+    ListSessionSubagentsRequest, ListSessionSubagentsResponse, Subagent, SubagentStatus,
+};
 use tonic::{Request, Response, Status};
 
 use crate::service::AriesServiceImpl;
@@ -18,14 +20,23 @@ impl AriesServiceImpl {
 
         let subagents = records
             .into_iter()
-            .map(|sa| Subagent {
-                session_id: sa.session_id,
-                agent_id: sa.agent_id,
-                name: sa.name,
-                description: sa.description,
-                last_prompt: sa.last_prompt,
-                dir: sa.dir,
-                created_at: sa.created_at.as_second(),
+            .map(|sa| {
+                let status = match sa.status {
+                    aries_persistence::SubagentStatus::InProgress => SubagentStatus::InProgress,
+                    aries_persistence::SubagentStatus::Completed => SubagentStatus::Completed,
+                    aries_persistence::SubagentStatus::Failed => SubagentStatus::Failed,
+                } as i32;
+
+                Subagent {
+                    session_id: sa.session_id,
+                    agent_id: sa.agent_id,
+                    name: sa.name,
+                    description: sa.description,
+                    last_prompt: sa.last_prompt,
+                    dir: sa.dir,
+                    created_at: sa.created_at.as_second(),
+                    status,
+                }
             })
             .collect();
         let resp = ListSessionSubagentsResponse { subagents };

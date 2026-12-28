@@ -50,6 +50,13 @@ message ListSessionSubagentsResponse {
   repeated Subagent subagents = 1;
 }
 
+enum SubagentStatus {
+  SUBAGENT_STATUS_UNSPECIFIED = 0;
+  SUBAGENT_STATUS_IN_PROGRESS = 1;
+  SUBAGENT_STATUS_COMPLETED = 2;
+  SUBAGENT_STATUS_FAILED = 3;
+}
+
 message Subagent {
   string session_id = 1;
   string agent_id = 2;
@@ -58,6 +65,7 @@ message Subagent {
   string last_prompt = 5;
   string dir = 6;
   int64 created_at = 7;
+  SubagentStatus status = 8;
 }
 
 message GetSessionSystemPromptRequest {
