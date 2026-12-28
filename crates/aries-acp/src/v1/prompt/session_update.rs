@@ -26,6 +26,8 @@ use rig::message::{
 use rig::streaming::{Item, StreamEvent};
 use serde_json::Value;
 
+use crate::v1::prompt::plan::PlanEntry;
+
 #[derive(Debug, Default)]
 pub struct SessionUpdateState {
     calls: HashMap<CallId, ToolFunction>,
@@ -200,6 +202,7 @@ impl SessionUpdates {
         count: usize,
         state: &mut SessionUpdateState,
     ) -> Vec<SessionUpdate> {
+        let plan = if count == 1 { Self::from_plan_result(&tool_result) } else { None };
         let ToolResult { call, content, .. } = tool_result;
         let mut display = state.calls.get(&call).map_or_else(Vec::new, |f| parse_tool_call(f).1);
         let content = match (count, content.as_slice()) {
@@ -214,10 +217,26 @@ impl SessionUpdates {
         display.extend(blocks);
 
         let fields = ToolCallUpdateFields::new().content(display).raw_output(raw_output);
-        vec![SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+        let mut updates = vec![SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
             ToolCallId::new(call.to_string()),
             fields,
-        ))]
+        ))];
+        updates.extend(plan);
+        updates
+    }
+
+    fn from_plan_result(tool_result: &ToolResult) -> Option<SessionUpdate> {
+        if tool_result.name.as_str() != update_plan::NAME || tool_result.is_error {
+            return None;
+        }
+        let [output] = tool_result.content.as_slice() else {
+            return None;
+        };
+        let plan =
+            serde_json::from_value::<update_plan::UpdatePlanOutput>(output.as_json()?.clone())
+                .ok()?;
+        let entries = plan.items.into_iter().map(|entry| PlanEntry::new(entry).into()).collect();
+        Some(SessionUpdate::Plan(schema::Plan::new(entries)))
     }
 
     fn from_tool_execution_committed(
@@ -397,8 +416,11 @@ impl SessionUpdates {
                 ContentBlock::Text(TextContent::new(text.text).annotations(None))
             },
             UserContent::ToolResult(tool_result) => {
+                let plan = Self::from_plan_result(&tool_result);
                 let function = calls.remove(&tool_result.call);
-                return Self::from_tool_result(tool_result, function);
+                let mut updates = Self::from_tool_result(tool_result, function);
+                updates.extend(plan);
+                return updates;
             },
             UserContent::Image(image) => Self::from_image(image),
             UserContent::Audio(audio) => Self::from_audio(audio),
