@@ -11,7 +11,7 @@ use std::path::Path;
 use jiff::{Span, Timestamp, ZonedDateTime};
 
 pub use crate::session::{Session, SessionRepository};
-pub use crate::subagent::{Subagent, SubagentRepository};
+pub use crate::subagent::{Subagent, SubagentRepository, SubagentStatus};
 pub use crate::token_audit::{TokenAudit, TokenAuditRepository};
 pub use crate::token_usage::{TokenUsage, TokenUsageRepository};
 pub use crate::tool_call::{ToolCall, ToolCallRepository};
