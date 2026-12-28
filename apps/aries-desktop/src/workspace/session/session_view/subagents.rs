@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use aries_proto::Subagent;
+use aries_proto::{Subagent, SubagentStatus};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::POPUP_PRIORITY;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -9,6 +9,7 @@ use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::component::tag::Tag;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, Icon, Placement, Sizable, ThemeStyled, WindowExt};
 use gpui_kit::prelude::FluentBuilder;
@@ -318,12 +319,23 @@ fn render_entry(agent: &Subagent, cx: &App) -> impl IntoElement {
                             .child(description.clone()),
                     )
                 })
+                .child(div().mt_1().flex().child(render_status(agent.status())))
                 .when(!description.is_empty(), |entry| {
                     entry.tooltip(move |window, cx| {
                         Tooltip::new(description.clone()).max_w(rems(24.)).build(window, cx)
                     })
                 }),
         )
+}
+
+fn render_status(status: SubagentStatus) -> Tag {
+    let (tag, label) = match status {
+        SubagentStatus::InProgress => (Tag::info(), text::in_progress()),
+        SubagentStatus::Completed => (Tag::success(), text::subagent_completed()),
+        SubagentStatus::Failed => (Tag::danger(), text::subagent_failed()),
+        SubagentStatus::Unspecified => (Tag::secondary(), text::subagent_status_unknown()),
+    };
+    tag.small().text_xs().child(label)
 }
 
 fn render_avatar(id: SharedString, cx: &App) -> impl IntoElement {
