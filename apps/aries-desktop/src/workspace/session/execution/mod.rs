@@ -14,7 +14,7 @@ use thiserror::Error;
 
 use crate::acp::{Bridge, Command, DeletionReport, Event, Permission};
 use crate::i18n::session as text;
-use crate::ipc::Ipc;
+use crate::ipc::{Ipc, IpcError};
 use crate::workspace::conversation::Composer;
 use crate::workspace::conversation::draft::Draft;
 use crate::workspace::conversation::model::Conversation;
@@ -38,7 +38,7 @@ pub struct Execution {
     receiver: Option<Task<()>>,
     session_id: Option<SessionId>,
     subagents: Option<Vec<Subagent>>,
-    subagent_refresh: Option<Task<()>>,
+    subagent_refresh: Option<SubagentRefresh>,
     queued_session_load: Option<SessionInfo>,
     pending_updates: Vec<SessionNotification>,
     drafts: HashMap<SessionId, Draft>,
@@ -55,6 +55,17 @@ pub struct Execution {
     choosing_directory: bool,
     session_directory_selected: bool,
     permissions: VecDeque<Permission>,
+}
+
+struct SubagentRefresh {
+    _task: Task<()>,
+    notify_window: Option<AnyWindowHandle>,
+}
+
+impl SubagentRefresh {
+    fn new(task: Task<()>, notify_window: Option<AnyWindowHandle>) -> Self {
+        Self { _task: task, notify_window }
+    }
 }
 
 pub struct SessionParts<'a> {
@@ -242,36 +253,72 @@ impl Execution {
             self.session_id = id;
         }
     }
+    pub fn is_refreshing_subagents(&self) -> bool {
+        self.subagent_refresh.is_some()
+    }
+    pub fn refresh_subagents_manually(&mut self, window: &Window, cx: &mut Context<SessionView>) {
+        if !self.is_refreshing_subagents() {
+            self.request_subagents(Some(window.window_handle()), cx);
+        }
+    }
     fn refresh_subagents(&mut self, cx: &mut Context<SessionView>) {
+        self.request_subagents(None, cx);
+    }
+    fn request_subagents(
+        &mut self,
+        notify_window: Option<AnyWindowHandle>,
+        cx: &mut Context<SessionView>,
+    ) {
         let Some(session_id) = self.session_id.clone() else {
             return;
         };
+        let notify_window = notify_window.or_else(|| self.subagent_refresh.as_ref()?.notify_window);
         let client = cx.global::<Ipc>().client();
         let requested = session_id.to_string();
         let background =
             cx.background_executor().spawn(async move { client.list_session_subagents(requested) });
-        self.subagent_refresh = Some(cx.spawn(async move |view, cx| {
-            let subagents = background.await.unwrap_or_else(|error| {
+        let task = cx.spawn(async move |view, cx| {
+            let result = background.await;
+            let _ =
+                view.update(cx, |this, cx| this.finish_subagent_refresh(&session_id, result, cx));
+        });
+        self.subagent_refresh = Some(SubagentRefresh::new(task, notify_window));
+        cx.notify();
+    }
+    pub fn finish_subagent_refresh(
+        &mut self,
+        session_id: &SessionId,
+        result: Result<Vec<Subagent>, IpcError>,
+        cx: &mut Context<SessionView>,
+    ) {
+        if self.session_id.as_ref() != Some(session_id) {
+            return;
+        }
+        let Some(refresh) = self.subagent_refresh.take() else {
+            return;
+        };
+        match result {
+            Ok(subagents) => self.subagents = Some(subagents),
+            Err(error) => {
                 tracing::debug!(
                     %session_id,
                     error = %crate::error::details(&error),
                     "无法刷新会话子 Agent 列表",
                 );
-                Vec::new()
-            });
-            let _ = view.update(cx, |this, cx| {
-                this.receive_subagents(&session_id, subagents, cx);
-            });
-        }));
-    }
-    pub fn receive_subagents(&mut self, session_id: &SessionId, subagents: Vec<Subagent>) -> bool {
-        if self.session_id.as_ref() != Some(session_id)
-            || self.subagents.as_ref() == Some(&subagents)
-        {
-            return false;
+                if let Some(window) = refresh.notify_window {
+                    cx.defer(move |cx| {
+                        let _ = window.update(cx, |_, window, cx| {
+                            window.push_notification(
+                                Notification::error(text::refresh_subagents_failed())
+                                    .id1::<Notification>("subagent-refresh-failed"),
+                                cx,
+                            );
+                        });
+                    });
+                }
+            },
         }
-        self.subagents = Some(subagents);
-        true
+        cx.notify();
     }
     pub fn is_disconnected(&self) -> bool {
         self.disconnected

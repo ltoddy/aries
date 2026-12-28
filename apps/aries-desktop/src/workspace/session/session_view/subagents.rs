@@ -8,8 +8,8 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::notification::Notification;
+use gpui_kit::component::resizable::{HandleEdge, resize_handle};
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::tag::Tag;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, Icon, Placement, Sizable, ThemeStyled, WindowExt};
 use gpui_kit::prelude::FluentBuilder;
@@ -20,17 +20,43 @@ use crate::i18n::session as text;
 use crate::workspace::session::session_view::SessionView;
 
 const BUBBLE_PRIORITY: usize = POPUP_PRIORITY - 1;
+const DEFAULT_LIST_MAX_HEIGHT: Rems = rems(16.);
+const MIN_LIST_MAX_HEIGHT: Rems = rems(3.);
 
 #[derive(Debug)]
 pub struct SubagentBubble {
     hidden: bool,
-    vertical_position: f32,
+    anchor: BubbleAnchor,
+    list_max_height: Rems,
     visibility_focus: FocusHandle,
+    resize_focus: FocusHandle,
 }
 
 impl SubagentBubble {
     pub fn new(cx: &App) -> Self {
-        Self { hidden: false, vertical_position: 0.5, visibility_focus: cx.focus_handle() }
+        Self {
+            hidden: false,
+            anchor: BubbleAnchor::center(0.5),
+            list_max_height: DEFAULT_LIST_MAX_HEIGHT,
+            visibility_focus: cx.focus_handle(),
+            resize_focus: cx.focus_handle(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum BubbleAnchor {
+    Center(f32),
+    Top(f32),
+}
+
+impl BubbleAnchor {
+    fn center(position: f32) -> Self {
+        Self::Center(position)
+    }
+
+    fn top(position: f32) -> Self {
+        Self::Top(position)
     }
 }
 
@@ -38,15 +64,21 @@ impl SubagentBubble {
 struct BubblePlacement {
     track: Bounds<Pixels>,
     bubble_size: Size<Pixels>,
+    list_height: Pixels,
 }
 
 impl BubblePlacement {
     fn new(track: Bounds<Pixels>, bubble_size: Size<Pixels>) -> Self {
-        Self { track, bubble_size }
+        Self { track, bubble_size, list_height: Pixels::ZERO }
     }
 
-    fn origin(self, position: f32) -> Point<Pixels> {
-        let top = self.track.size.height * position - self.bubble_size.height / 2.;
+    fn origin(self, anchor: BubbleAnchor) -> Point<Pixels> {
+        let top = match anchor {
+            BubbleAnchor::Center(position) => {
+                self.track.size.height * position - self.bubble_size.height / 2.
+            },
+            BubbleAnchor::Top(position) => self.track.size.height * position,
+        };
         let travel = self.track.size.height - self.bubble_size.height;
         point(
             self.track.right() - self.bubble_size.width,
@@ -54,8 +86,16 @@ impl BubblePlacement {
         )
     }
 
-    fn center_y(self, position: f32) -> Pixels {
-        self.origin(position).y + self.bubble_size.height / 2.
+    fn center_y(self, anchor: BubbleAnchor) -> Pixels {
+        self.origin(anchor).y + self.bubble_size.height / 2.
+    }
+
+    fn top_anchor(self, anchor: BubbleAnchor) -> BubbleAnchor {
+        BubbleAnchor::top((self.origin(anchor).y - self.track.origin.y) / self.track.size.height)
+    }
+
+    fn list_height_limit(self) -> Pixels {
+        (self.track.size.height - self.bubble_size.height + self.list_height).max(Pixels::ZERO)
     }
 
     fn position_for_center(self, y: Pixels) -> f32 {
@@ -79,6 +119,47 @@ impl BubbleDrag {
     }
 }
 
+#[derive(Clone, Copy)]
+struct ResizeStart {
+    pointer_y: Pixels,
+    visible_height: Pixels,
+    max_height: Pixels,
+    anchor: BubbleAnchor,
+}
+
+impl ResizeStart {
+    fn new(
+        pointer_y: Pixels,
+        placement: BubblePlacement,
+        anchor: BubbleAnchor,
+        max_height: Pixels,
+    ) -> Self {
+        Self {
+            pointer_y,
+            visible_height: placement.list_height,
+            max_height: max_height.min(placement.list_height_limit()),
+            anchor: placement.top_anchor(anchor),
+        }
+    }
+
+    fn requested_height(self, pointer_y: Pixels) -> Pixels {
+        let delta = pointer_y - self.pointer_y;
+        let base = if delta < Pixels::ZERO { self.visible_height } else { self.max_height };
+        base + delta
+    }
+}
+
+struct BubbleResizeDrag {
+    owner: EntityId,
+    start: Cell<Option<ResizeStart>>,
+}
+
+impl BubbleResizeDrag {
+    fn new(owner: EntityId) -> Self {
+        Self { owner, start: Cell::new(None) }
+    }
+}
+
 impl SessionView {
     pub fn render_subagents(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let session_id = self.execution.session_id()?;
@@ -88,17 +169,26 @@ impl SessionView {
         }
 
         let state = &self.subagent_bubble;
-        let position = state.vertical_position;
+        let anchor = state.anchor;
         let hidden = state.hidden;
-        let placement = Rc::new(Cell::new(None));
+        let placement = Rc::new(Cell::<Option<BubblePlacement>>::default());
         let visibility = self.render_subagent_visibility(cx);
-        let shell = div().id(format!("session-subagents:{session_id}")).occlude().popover_style(cx);
+        let shell = div().occlude().popover_style(cx);
         let bubble =
             if state.hidden {
                 shell.rounded(cx.theme().radius_full()).p_1().child(visibility)
             } else {
                 let title = SharedString::from(text::subagent_list(subagents.len()));
+                let measured_placement = placement.clone();
                 shell
+                    .on_children_prepainted(move |children, _, _| {
+                        if let [_, list, _] = children.as_slice()
+                            && let Some(mut placement) = measured_placement.get()
+                        {
+                            placement.list_height = list.size.height;
+                            measured_placement.set(Some(placement));
+                        }
+                    })
                     .flex()
                     .flex_col()
                     .rounded(cx.theme().radius_2xl())
@@ -122,6 +212,7 @@ impl SessionView {
                                     .text_ellipsis()
                                     .child(title.clone()),
                             )
+                            .child(self.render_subagent_refresh(cx))
                             .child(visibility)
                             .child(self.render_subagent_grip(&placement, cx)),
                     )
@@ -132,7 +223,7 @@ impl SessionView {
                             .aria_label(title)
                             .h_auto()
                             .min_h_0()
-                            .max_h_64()
+                            .max_h(state.list_max_height)
                             .overflow_y_scrollbar()
                             .child(
                                 div().flex().flex_col().p_1().children(
@@ -140,7 +231,9 @@ impl SessionView {
                                 ),
                             ),
                     )
-            };
+                    .child(self.render_subagent_resize(&placement, cx))
+            }
+            .id(format!("session-subagents:{session_id}"));
 
         Some(
             canvas(
@@ -169,12 +262,7 @@ impl SessionView {
                     }
                     let resolved = BubblePlacement::new(track, bubble_size);
                     placement.set(Some(resolved));
-                    window.defer_draw(
-                        bubble,
-                        resolved.origin(position),
-                        BUBBLE_PRIORITY,
-                        Some(mask),
-                    );
+                    window.defer_draw(bubble, resolved.origin(anchor), BUBBLE_PRIORITY, Some(mask));
                 },
                 |_, _, _, _| {},
             )
@@ -184,6 +272,21 @@ impl SessionView {
             .size_full()
             .into_any_element(),
         )
+    }
+
+    fn render_subagent_refresh(&self, cx: &Context<Self>) -> Button {
+        let label = text::refresh_subagents();
+        Button::new("subagent-refresh")
+            .ghost()
+            .xsmall()
+            .icon(IconName::RefreshCw)
+            .loading(self.execution.is_refreshing_subagents())
+            .accessibility_label(label)
+            .tooltip(label)
+            .tooltip_placement(Placement::Left)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.execution.refresh_subagents_manually(window, cx);
+            }))
     }
 
     fn render_subagent_visibility(&self, cx: &Context<Self>) -> Button {
@@ -214,7 +317,7 @@ impl SessionView {
         placement: &Rc<Cell<Option<BubblePlacement>>>,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        let current = self.subagent_bubble.vertical_position;
+        let current = self.subagent_bubble.anchor;
         let drag_placement = placement.clone();
         let move_placement = placement.clone();
         let key_placement = placement.clone();
@@ -262,7 +365,7 @@ impl SessionView {
                 if event.keystroke.modifiers == Modifiers::none()
                     && let Some(placement) = key_placement.get()
                 {
-                    let y = placement.center_y(this.subagent_bubble.vertical_position)
+                    let y = placement.center_y(this.subagent_bubble.anchor)
                         + window.rem_size() * direction;
                     this.move_subagent_bubble(placement, y, cx);
                     cx.stop_propagation();
@@ -276,9 +379,105 @@ impl SessionView {
         center_y: Pixels,
         cx: &mut Context<Self>,
     ) {
-        let position = placement.position_for_center(center_y);
-        if self.subagent_bubble.vertical_position != position {
-            self.subagent_bubble.vertical_position = position;
+        let anchor = BubbleAnchor::center(placement.position_for_center(center_y));
+        if self.subagent_bubble.anchor != anchor {
+            self.subagent_bubble.anchor = anchor;
+            cx.notify();
+        }
+    }
+
+    fn render_subagent_resize(
+        &self,
+        placement: &Rc<Cell<Option<BubblePlacement>>>,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let state = &self.subagent_bubble;
+        let anchor = state.anchor;
+        let max_height = state.list_max_height;
+        let drag_placement = placement.clone();
+        let move_placement = placement.clone();
+        let key_placement = placement.clone();
+        let label = text::resize_subagents();
+        let ring = cx.theme().ring;
+        div().relative().mx_2().mb_1().h_2().flex_shrink_0().child(
+            resize_handle("subagent-resize", Axis::Vertical)
+                .inside(HandleEdge::Trailing)
+                .track_focus(&self.subagent_bubble.resize_focus)
+                .tab_index(0)
+                .role(Role::Splitter)
+                .aria_orientation(accesskit::Orientation::Horizontal)
+                .aria_label(label)
+                .focus_visible(move |style| style.bg(ring))
+                .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+                .on_drag(BubbleResizeDrag::new(cx.entity_id()), move |drag, _, window, cx| {
+                    if let Some(placement) = drag_placement.get() {
+                        drag.start.set(Some(ResizeStart::new(
+                            window.mouse_position().y,
+                            placement,
+                            anchor,
+                            max_height.to_pixels(window.rem_size()),
+                        )));
+                    }
+                    cx.new(|_| EmptyView)
+                })
+                .on_drag_move(cx.listener(
+                    move |this, event: &DragMoveEvent<BubbleResizeDrag>, window, cx| {
+                        let drag = event.drag(cx);
+                        if drag.owner == cx.entity_id()
+                            && let Some(start) = drag.start.get()
+                            && let Some(placement) = move_placement.get()
+                        {
+                            this.resize_subagent_list(
+                                start.requested_height(event.event.position.y),
+                                placement.list_height_limit(),
+                                start.anchor,
+                                window,
+                                cx,
+                            );
+                        }
+                    },
+                ))
+                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.modifiers != Modifiers::none() {
+                        return;
+                    }
+                    let Some(placement) = key_placement.get() else {
+                        return;
+                    };
+                    let rem = window.rem_size();
+                    let limit = placement.list_height_limit();
+                    let height = match event.keystroke.key.as_str() {
+                        "up" => placement.list_height - rem,
+                        "down" => {
+                            this.subagent_bubble.list_max_height.to_pixels(rem).min(limit) + rem
+                        },
+                        _ => return,
+                    };
+                    this.resize_subagent_list(
+                        height,
+                        limit,
+                        placement.top_anchor(this.subagent_bubble.anchor),
+                        window,
+                        cx,
+                    );
+                    cx.stop_propagation();
+                })),
+        )
+    }
+
+    fn resize_subagent_list(
+        &mut self,
+        requested: Pixels,
+        limit: Pixels,
+        anchor: BubbleAnchor,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let minimum = MIN_LIST_MAX_HEIGHT.to_pixels(window.rem_size()).min(limit);
+        let height = Rems::from_pixels(requested.clamp(minimum, limit), window);
+        if self.subagent_bubble.list_max_height != height {
+            self.subagent_bubble.list_max_height = height;
+            self.subagent_bubble.anchor = anchor;
             cx.notify();
         }
     }
@@ -302,41 +501,60 @@ fn render_entry(agent: &Subagent, cx: &App) -> impl IntoElement {
         .child(render_avatar(id, cx))
         .child(
             div()
-                .id("subagent-text")
                 .flex_1()
                 .min_w_0()
                 .text_sm()
                 .whitespace_normal()
-                .when(!name.is_empty(), |entry| {
-                    entry.child(div().font_weight(FontWeight::MEDIUM).child(name.to_owned()))
-                })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .child(render_status_icon(agent.status(), cx))
+                        .when(!name.is_empty(), |heading| {
+                            heading.child(
+                                div()
+                                    .min_w_0()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(name.to_owned()),
+                            )
+                        }),
+                )
                 .when(!description.is_empty(), |entry| {
                     entry.child(
                         div()
+                            .id("subagent-description")
                             .text_xs()
                             .text_color(cx.theme().muted_foreground)
-                            .text_ellipsis()
-                            .line_clamp(2)
-                            .child(description.clone()),
+                            .truncate()
+                            .child(description.clone())
+                            .tooltip(move |window, cx| {
+                                Tooltip::new(description.clone()).max_w(rems(24.)).build(window, cx)
+                            }),
                     )
-                })
-                .child(div().mt_1().flex().child(render_status(agent.status())))
-                .when(!description.is_empty(), |entry| {
-                    entry.tooltip(move |window, cx| {
-                        Tooltip::new(description.clone()).max_w(rems(24.)).build(window, cx)
-                    })
                 }),
         )
 }
 
-fn render_status(status: SubagentStatus) -> Tag {
-    let (tag, label) = match status {
-        SubagentStatus::InProgress => (Tag::info(), text::in_progress()),
-        SubagentStatus::Completed => (Tag::success(), text::subagent_completed()),
-        SubagentStatus::Failed => (Tag::danger(), text::subagent_failed()),
-        SubagentStatus::Unspecified => (Tag::secondary(), text::subagent_status_unknown()),
+fn render_status_icon(status: SubagentStatus, cx: &App) -> impl IntoElement {
+    let theme = cx.theme();
+    let (icon, color, label) = match status {
+        SubagentStatus::InProgress => (IconName::Loader, theme.info, text::in_progress()),
+        SubagentStatus::Completed => {
+            (IconName::CircleCheck, theme.success, text::subagent_completed())
+        },
+        SubagentStatus::Failed => (IconName::CircleX, theme.danger, text::subagent_failed()),
+        SubagentStatus::Unspecified => {
+            (IconName::CircleQuestionMark, theme.muted_foreground, text::subagent_status_unknown())
+        },
     };
-    tag.small().text_xs().child(label)
+    div()
+        .id("subagent-status")
+        .role(Role::Image)
+        .aria_label(label)
+        .flex_shrink_0()
+        .child(Icon::new(icon).small().text_color(color))
+        .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
 }
 
 fn render_avatar(id: SharedString, cx: &App) -> impl IntoElement {
