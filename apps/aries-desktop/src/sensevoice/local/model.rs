@@ -4,7 +4,7 @@ use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 use hf_hub::progress::{DownloadEvent, ProgressEvent, ProgressHandler};
-use hf_hub::{HFClient, HFError, HFRepository, RepoTypeModel};
+use hf_hub::{HFClient, HFClientBuilder, HFError, HFRepository, RepoTypeModel};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tokio::sync::watch;
@@ -50,7 +50,11 @@ fn model_dir(root_dir: impl AsRef<Path>) -> PathBuf {
 }
 
 fn repository() -> Result<HFRepository<RepoTypeModel>, ModelError> {
-    let client = HFClient::new().map_err(ModelError::hub)?;
+    let client = match std::env::var_os("HF_ENDPOINT") {
+        Some(endpoint) => HFClientBuilder::new().endpoint(endpoint.to_string_lossy()).build(),
+        None => HFClient::new(),
+    }
+    .map_err(ModelError::hub)?;
     Ok(client.model("handy-computer", "SenseVoiceSmall-gguf"))
 }
 
