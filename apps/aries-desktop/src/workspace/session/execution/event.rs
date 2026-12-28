@@ -1,3 +1,5 @@
+use agent_client_protocol::v1::schema::ToolCallStatus;
+
 use crate::workspace::session::execution::*;
 
 impl Execution {
@@ -182,8 +184,18 @@ impl Execution {
             self.pet_usage = self.pet_usage.wrapping_add(1);
             return;
         }
-        if matches!(&notification.update, SessionUpdate::SubagentUpdate(_)) {
-            self.refresh_subagents(cx);
+        match &notification.update {
+            SessionUpdate::SubagentUpdate(_) => self.refresh_subagents(cx),
+            SessionUpdate::ToolCallUpdate(update)
+                if update.fields.name.as_deref() == Some("Agent")
+                    && matches!(
+                        update.fields.status,
+                        Some(ToolCallStatus::Completed | ToolCallStatus::Failed)
+                    ) =>
+            {
+                self.refresh_subagents(cx);
+            },
+            _ => {},
         }
         if matches!(&notification.update, SessionUpdate::AvailableCommandsUpdate(_)) {
             ui.composer.reset_menu();
