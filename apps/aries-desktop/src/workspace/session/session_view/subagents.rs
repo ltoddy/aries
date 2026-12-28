@@ -97,6 +97,7 @@ impl SessionView {
             if state.hidden {
                 shell.rounded(cx.theme().radius_full()).p_1().child(visibility)
             } else {
+                let title = SharedString::from(text::subagent_list(subagents.len()));
                 shell
                     .flex()
                     .flex_col()
@@ -119,7 +120,7 @@ impl SessionView {
                                     .text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_ellipsis()
-                                    .child(text::subagent_list()),
+                                    .child(title.clone()),
                             )
                             .child(visibility)
                             .child(self.render_subagent_grip(&placement, cx)),
@@ -128,7 +129,7 @@ impl SessionView {
                         div()
                             .id("subagent-list")
                             .role(Role::List)
-                            .aria_label(text::subagent_list())
+                            .aria_label(title)
                             .h_auto()
                             .min_h_0()
                             .max_h_64()

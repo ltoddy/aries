@@ -24,7 +24,7 @@ messages! {
     view_system_prompt: ("查看系统提示词", "View system prompt"),
     system_prompt: ("系统提示词", "System prompt"),
     copy_system_prompt: ("复制系统提示词", "Copy system prompt"),
-    subagent_list: ("子 Agent", "Subagents"),
+    subagent_list(count): ("子 Agent（{count}）", "Subagents ({count})"),
     subagent_completed: ("已完成", "Completed"),
     subagent_failed: ("失败", "Failed"),
     subagent_status_unknown: ("状态未知", "Unknown status"),

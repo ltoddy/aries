@@ -126,8 +126,8 @@ pub struct ModelConfig {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Effort {
-    supported_levels: Vec<String>,
-    default_level: String,
+    pub supported_levels: Vec<String>,
+    pub default_level: String,
 }
 
 impl Effort {
