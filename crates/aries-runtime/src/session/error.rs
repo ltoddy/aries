@@ -25,6 +25,9 @@ pub enum SessionError {
     #[error("agent not found: {0}")]
     AgentNotFound(String),
 
+    #[error("invalid model and effort value: expected [model key, effort]: {0}")]
+    ParseModelEffort(#[source] serde_json::Error),
+
     #[error("unknown model key: {0}")]
     InvalidModelKey(String),
 
@@ -73,6 +76,10 @@ impl SessionError {
 
     pub fn agent_not_found(name: impl Into<String>) -> Self {
         Self::AgentNotFound(name.into())
+    }
+
+    pub fn parse_model_effort(error: serde_json::Error) -> Self {
+        Self::ParseModelEffort(error)
     }
 
     pub fn invalid_model_key(key: impl Into<String>) -> Self {

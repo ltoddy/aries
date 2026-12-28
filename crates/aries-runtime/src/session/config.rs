@@ -5,14 +5,15 @@ use thiserror::Error;
 
 #[derive(Clone, Copy, Debug)]
 pub enum SessionConfig {
+    // Model,
+    // ThoughtLevel,
     Mode,
-    Model,
-    ThoughtLevel,
+    ModelEffort,
     SandboxMode,
 }
 
 #[derive(Clone, Debug, Eq, Error, PartialEq)]
-#[error("invalid session config ID `{0}`: expected `mode`, `model`, or `thought level`")]
+#[error("invalid session config ID `{0}`: expected `mode`, `model and effort`, or `sandbox mode`")]
 pub struct ParseSessionConfigError(String);
 
 impl ParseSessionConfigError {
@@ -24,9 +25,10 @@ impl ParseSessionConfigError {
 impl Display for SessionConfig {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
+            // SessionConfig::Model => write!(f, "model"),
+            // SessionConfig::ThoughtLevel => write!(f, "thought level"),
             SessionConfig::Mode => write!(f, "mode"),
-            SessionConfig::Model => write!(f, "model"),
-            SessionConfig::ThoughtLevel => write!(f, "thought level"),
+            SessionConfig::ModelEffort => write!(f, "model and effort"),
             SessionConfig::SandboxMode => write!(f, "sandbox mode"),
         }
     }
@@ -37,9 +39,10 @@ impl FromStr for SessionConfig {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.trim() {
+            // "model" => Ok(Self::Model),
+            // "thought level" => Ok(Self::ThoughtLevel),
             "mode" => Ok(Self::Mode),
-            "model" => Ok(Self::Model),
-            "thought level" => Ok(Self::ThoughtLevel),
+            "model and effort" => Ok(Self::ModelEffort),
             "sandbox mode" => Ok(Self::SandboxMode),
             _ => Err(ParseSessionConfigError::new(s)),
         }
