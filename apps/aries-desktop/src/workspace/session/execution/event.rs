@@ -130,6 +130,7 @@ impl Execution {
                 }
             },
             event @ (Event::Disconnected(_) | Event::StopTimedOut) => {
+                ui.timeline.cancel_subagent_sends();
                 let error = match event {
                     Event::Disconnected(error) => error,
                     _ => {
@@ -200,7 +201,33 @@ impl Execution {
         if matches!(&notification.update, SessionUpdate::AvailableCommandsUpdate(_)) {
             ui.composer.reset_menu();
         }
+        let dispatch = match &notification.update {
+            SessionUpdate::ToolCall(call) if call.status == ToolCallStatus::InProgress => {
+                Some(&call.tool_call_id)
+            },
+            SessionUpdate::ToolCallUpdate(update)
+                if update.fields.status == Some(ToolCallStatus::InProgress) =>
+            {
+                Some(&update.tool_call_id)
+            },
+            _ => None,
+        };
+        let starting = self.conversation.is_busy()
+            && !self.stopping
+            && !cx.reduce_motion()
+            && dispatch.is_some_and(|id| {
+                matches!(
+                    self.conversation.tool_call_status(&notification.session_id, id),
+                    None | Some(ToolCallStatus::Pending)
+                )
+            });
         if let Some(index) = self.conversation.receive(notification) {
+            if starting
+                && let Some(tool) = self.conversation.messages()[index].tool_call()
+                && tool.call().name.as_deref() == Some("Agent")
+            {
+                ui.timeline.animate_subagent_send(index, tool, cx);
+            }
             ui.timeline.sync_streaming_markdown(index, &self.conversation, cx);
             if let Some(subagent) = self.conversation.messages()[index].subagent() {
                 ui.timeline.sync_subagent(subagent);

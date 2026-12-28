@@ -23,6 +23,7 @@ impl Timeline {
         p: Palette,
         cx: &mut Context<SessionView>,
     ) -> AnyElement {
+        self.prepare_subagent_sends(cx);
         let has_user_anchors =
             self.user_anchors.update(cx, |anchors, cx| anchors.sync(conversation, cx));
         if conversation.messages().is_empty() && conversation.error().is_none() {

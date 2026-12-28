@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use agent_client_protocol::v1::schema::{
     AvailableCommand, CompactionUpdate, MessageId, PlanEntry, SessionConfigOption, SessionId,
-    SessionNotification, ToolCallId,
+    SessionNotification, ToolCallId, ToolCallStatus,
 };
 
 use crate::i18n::conversation as text;
@@ -61,6 +61,14 @@ pub struct Conversation {
 impl Conversation {
     pub fn messages(&self) -> &[Message] {
         &self.messages
+    }
+    pub fn tool_call_status(
+        &self,
+        session_id: &SessionId,
+        id: &ToolCallId,
+    ) -> Option<ToolCallStatus> {
+        let index = self.tools.get(&(session_id.clone(), id.clone()))?;
+        self.messages[*index].tool_call()?.status()
     }
     pub fn is_busy(&self) -> bool {
         self.busy

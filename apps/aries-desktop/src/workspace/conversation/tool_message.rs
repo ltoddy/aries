@@ -1,14 +1,18 @@
+use std::rc::Rc;
+
 use agent_client_protocol::v1::schema::{SessionId, ToolCallId, ToolCallStatus, ToolKind};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::motion::{self, Transition};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::i18n::conversation as text;
 use crate::workspace::conversation::ClickHandler;
 use crate::workspace::conversation::model::tool_call::ToolCallState;
+use crate::workspace::conversation::timeline::SubagentSend;
 use crate::workspace::settings::palette::Palette;
 
 fn tool_icon(kind: ToolKind) -> IconName {
@@ -52,6 +56,7 @@ pub struct ToolMessage {
     content: AnyElement,
     on_toggle: ClickHandler,
     palette: Palette,
+    subagent_send: Option<Rc<SubagentSend>>,
 }
 
 impl ToolMessage {
@@ -103,7 +108,19 @@ impl ToolMessage {
         on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
         palette: Palette,
     ) -> Self {
-        Self { index, header, content, on_toggle: Box::new(on_toggle), palette }
+        Self {
+            index,
+            header,
+            content,
+            on_toggle: Box::new(on_toggle),
+            palette,
+            subagent_send: None,
+        }
+    }
+
+    pub fn with_subagent_send(mut self, send: Rc<SubagentSend>) -> Self {
+        self.subagent_send = Some(send);
+        self
     }
 }
 
@@ -122,7 +139,7 @@ impl ToolHeader {
 
 impl RenderOnce for ToolMessage {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let Self { index, header, content, on_toggle, palette: p } = self;
+        let Self { index, header, content, on_toggle, palette: p, subagent_send } = self;
         let ToolHeader { label, title, icon, status_icon } = header;
         div()
             .id(("message", index))
@@ -153,7 +170,16 @@ impl RenderOnce for ToolMessage {
                             .text_left()
                             .child(div().flex_shrink_0().child(status_icon))
                             .child(Icon::new(icon).size(rems(0.875)).flex_shrink_0())
-                            .child(div().flex_1().min_w_0().truncate().child(title))
+                            .child(div().flex_1().min_w_0().truncate().child(title).when_some(
+                                subagent_send,
+                                |title, send| {
+                                    title.on_children_prepainted(move |children, window, _| {
+                                        if let [text] = children.as_slice() {
+                                            send.capture_source(*text, window);
+                                        }
+                                    })
+                                },
+                            ))
                             .child(
                                 div()
                                     .flex_shrink_0()

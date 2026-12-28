@@ -166,82 +166,105 @@ impl SessionView {
     pub fn render_subagents(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let session_id = self.execution.session_id()?;
         let subagents = self.execution.subagents();
-        if subagents.is_empty() {
-            return None;
-        }
-
         let state = &self.subagent_bubble;
         let anchor = state.anchor;
         let hidden = state.hidden;
+        let sends: Vec<_> =
+            if hidden { Vec::new() } else { self.timeline.subagent_sends().collect() };
+        if subagents.is_empty() && sends.is_empty() {
+            return None;
+        }
+        let empty = subagents.is_empty();
+        let incoming = empty.then(|| sends.clone());
         let placement = Rc::new(Cell::<Option<BubblePlacement>>::default());
         let visibility = self.render_subagent_visibility(cx);
-        let shell = div().occlude().popover_style(cx);
-        let bubble =
-            if state.hidden {
-                shell.rounded(cx.theme().radius_full()).p_1().child(visibility)
-            } else {
-                let title = SharedString::from(text::subagent_list(subagents.len()));
-                let measured_placement = placement.clone();
-                shell
-                    .on_children_prepainted(move |children, _, _| {
-                        if let [_, list, _] = children.as_slice()
+        let shell = div().when(!empty, Div::occlude).popover_style(cx);
+        let bubble = if state.hidden {
+            shell.rounded(cx.theme().radius_full()).p_1().child(visibility)
+        } else {
+            let title = SharedString::from(text::subagent_list(subagents.len()));
+            let measured_placement = placement.clone();
+            shell
+                .on_children_prepainted(move |children, window, cx| {
+                    if let [header, rest @ ..] = children.as_slice() {
+                        if let [list, _] = rest
                             && let Some(mut placement) = measured_placement.get()
                         {
                             placement.list_height = list.size.height;
                             measured_placement.set(Some(placement));
                         }
-                    })
-                    .flex()
-                    .flex_col()
-                    .rounded(cx.theme().radius_2xl())
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .flex_shrink_0()
-                            .gap_1()
-                            .px_2()
-                            .py_1()
-                            .border_b_1()
-                            .border_color(cx.theme().border)
-                            .child(Icon::new(IconName::Bot).small().flex_shrink_0())
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_xs()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_ellipsis()
-                                    .child(title.clone()),
-                            )
-                            .child(self.render_subagent_refresh(cx))
-                            .child(visibility)
-                            .child(self.render_subagent_grip(&placement, cx)),
-                    )
-                    .child(
-                        div()
-                            .id("subagent-list")
-                            .role(Role::List)
-                            .aria_label(title)
-                            .h_auto()
-                            .min_h_0()
-                            .max_h(state.list_max_height)
-                            .overflow_y_scrollbar()
-                            .child(
-                                div().flex().flex_col().p_1().children(
+                        let target = point(
+                            header.left()
+                                + header.size.width.min(rems(3.).to_pixels(window.rem_size())) / 2.,
+                            header.center().y,
+                        );
+                        let mask = window.content_mask();
+                        for send in &sends {
+                            send.draw(target, mask, BUBBLE_PRIORITY, window, cx);
+                        }
+                    }
+                })
+                .flex()
+                .flex_col()
+                .rounded(cx.theme().radius_2xl())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .flex_shrink_0()
+                        .gap_1()
+                        .px_2()
+                        .py_1()
+                        .when(!empty, |header| header.border_b_1().border_color(cx.theme().border))
+                        .child(Icon::new(IconName::Bot).small().flex_shrink_0())
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_ellipsis()
+                                .child(title.clone()),
+                        )
+                        .when(!empty, |header| {
+                            header
+                                .child(self.render_subagent_refresh(cx))
+                                .child(visibility)
+                                .child(self.render_subagent_grip(&placement, cx))
+                        }),
+                )
+                .when(!empty, |shell| {
+                    shell
+                        .child(
+                            div()
+                                .id("subagent-list")
+                                .role(Role::List)
+                                .aria_label(title)
+                                .h_auto()
+                                .min_h_0()
+                                .max_h(state.list_max_height)
+                                .overflow_y_scrollbar()
+                                .child(div().flex().flex_col().p_1().children(
                                     subagents.iter().map(|agent| render_entry(agent, cx)),
-                                ),
-                            ),
-                    )
-                    .child(self.render_subagent_resize(&placement, cx))
-            }
-            .id(format!("session-subagents:{session_id}"));
+                                )),
+                        )
+                        .child(self.render_subagent_resize(&placement, cx))
+                })
+        }
+        .id(format!("session-subagents:{session_id}"));
 
         Some(
             canvas(
                 move |bounds, window, cx| {
-                    let mask = window.content_mask();
+                    if incoming
+                        .as_ref()
+                        .is_some_and(|sends| !sends.iter().any(|send| send.has_source()))
+                    {
+                        return;
+                    }
+                    let mut mask = window.content_mask();
                     let visible = bounds.intersect(&mask.bounds);
+                    mask.bounds = visible;
                     let rem = window.rem_size();
                     let track = visible.dilate(-rems(0.75).to_pixels(rem));
                     let min_width = if hidden { 2.5 } else { 6. };
@@ -310,6 +333,7 @@ impl SessionView {
             .tooltip_placement(Placement::Left)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.subagent_bubble.hidden = !this.subagent_bubble.hidden;
+                this.timeline.cancel_subagent_sends();
                 cx.notify();
             }))
     }

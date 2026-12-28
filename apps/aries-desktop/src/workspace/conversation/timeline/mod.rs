@@ -1,5 +1,6 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ops::Range;
+use std::rc::Rc;
 
 use agent_client_protocol::v1::schema::{CompactionStatus, SessionId, SessionUpdate};
 use gpui_kit::assets::IconName;
@@ -10,6 +11,7 @@ use gpui_kit::component::{ActiveTheme, Icon};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+pub use self::subagent_send::SubagentSend;
 use crate::i18n::Language;
 use crate::workspace::SessionView;
 use crate::workspace::conversation::attachment::{Attachment, resource_uri};
@@ -35,6 +37,7 @@ pub struct Timeline {
     expanded_user_messages: HashSet<usize>,
     auto_expanded_user_message: Option<usize>,
     send_animation: Option<SendAnimation>,
+    subagent_sends: VecDeque<Rc<SubagentSend>>,
     expanded_thoughts: HashSet<usize>,
     collapsed_streaming_thoughts: HashSet<usize>,
     completed_steps: HashMap<usize, CompletedSteps>,
@@ -79,6 +82,7 @@ impl Timeline {
             expanded_user_messages: HashSet::new(),
             auto_expanded_user_message: None,
             send_animation: None,
+            subagent_sends: VecDeque::new(),
             expanded_thoughts: HashSet::new(),
             collapsed_streaming_thoughts: HashSet::new(),
             completed_steps: HashMap::new(),
@@ -101,6 +105,7 @@ impl Timeline {
         self.expanded_user_messages.clear();
         self.auto_expanded_user_message = None;
         self.send_animation = None;
+        self.cancel_subagent_sends();
         self.expanded_thoughts.clear();
         self.collapsed_streaming_thoughts.clear();
         self.completed_steps.clear();
@@ -240,6 +245,7 @@ impl Timeline {
 
 mod items;
 mod render;
+mod subagent_send;
 mod system_audio;
 mod turn_summary;
 mod turns;

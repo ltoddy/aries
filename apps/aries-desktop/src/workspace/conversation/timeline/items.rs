@@ -141,6 +141,7 @@ impl Timeline {
                     this.open_tool_details(index, window, cx);
                 }),
             )
+            .when_some(self.subagent_send(index), ToolMessage::with_subagent_send)
             .into_any_element();
         }
         if message.role() == Role::User {
