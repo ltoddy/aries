@@ -33,6 +33,7 @@ impl AriesServiceImpl {
                     name: sa.name,
                     description: sa.description,
                     last_prompt: sa.last_prompt,
+                    last_output: sa.last_output,
                     dir: sa.dir,
                     created_at: sa.created_at.as_second(),
                     status,

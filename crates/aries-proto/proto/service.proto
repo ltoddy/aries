@@ -62,9 +62,10 @@ message Subagent {
   string name = 3;
   string description = 4;
   string last_prompt = 5;
-  string dir = 6;
-  int64 created_at = 7;
-  SubagentStatus status = 8;
+  optional string last_output = 6;
+  string dir = 7;
+  int64 created_at = 8;
+  SubagentStatus status = 9;
 }
 
 message GetSessionSystemPromptRequest {

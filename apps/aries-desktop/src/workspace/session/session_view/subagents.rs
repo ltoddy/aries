@@ -3,7 +3,8 @@ use std::rc::Rc;
 
 use aries_proto::{Subagent, SubagentStatus};
 use gpui_kit::assets::IconName;
-use gpui_kit::base::POPUP_PRIORITY;
+use gpui_kit::base::{POPUP_PRIORITY, SelectableText};
+use gpui_kit::component::bubble::{Bubble, BubbleVariant};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::hover_card::HoverCard;
@@ -251,7 +252,7 @@ impl SessionView {
                         return;
                     }
                     let mut bubble = bubble
-                        .when(!hidden, |bubble| bubble.w_64())
+                        .when(!hidden, |bubble| bubble.w_80())
                         .max_h(track.size.height)
                         .max_w(track.size.width)
                         .into_any_element();
@@ -486,7 +487,7 @@ impl SessionView {
     }
 }
 
-fn render_entry(agent: &Subagent, cx: &App) -> impl IntoElement {
+fn render_entry(agent: &Subagent, cx: &Context<SessionView>) -> impl IntoElement {
     let name = agent.name.trim();
     let description = SharedString::from(agent.description.trim().to_owned());
     let id = SharedString::from(agent.agent_id.clone());
@@ -501,7 +502,7 @@ fn render_entry(agent: &Subagent, cx: &App) -> impl IntoElement {
         .py_1()
         .rounded(cx.theme().radius)
         .hover(|style| style.bg(muted))
-        .child(render_avatar(id, cx))
+        .child(render_avatar(id.clone(), cx))
         .child(
             div()
                 .flex_1()
@@ -519,9 +520,11 @@ fn render_entry(agent: &Subagent, cx: &App) -> impl IntoElement {
                                 div()
                                     .min_w_0()
                                     .font_weight(FontWeight::MEDIUM)
+                                    .truncate()
                                     .child(name.to_owned()),
                             )
-                        }),
+                        })
+                        .child(render_agent_id(id, cx)),
                 )
                 .when(!description.is_empty(), |entry| {
                     entry.child(
@@ -565,50 +568,120 @@ fn render_status_icon(status: SubagentStatus, cx: &App) -> impl IntoElement {
         .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
 }
 
-fn render_avatar(id: SharedString, cx: &App) -> impl IntoElement {
-    let copy_id = id.clone();
-    HoverCard::new("subagent-id-card")
+fn render_agent_id(id: SharedString, cx: &App) -> impl IntoElement {
+    let full_id = id.clone();
+    div()
+        .flex()
+        .items_center()
+        .min_w_0()
+        .gap_1()
+        .child(
+            div()
+                .id("subagent-id")
+                .min_w_0()
+                .truncate()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .font_family(cx.theme().mono_font_family.clone())
+                .child(id.clone())
+                .tooltip(move |window, cx| {
+                    Tooltip::new(full_id.clone()).max_w(rems(24.)).build(window, cx)
+                }),
+        )
+        .child(
+            div().flex_shrink_0().child(
+                Clipboard::new("copy-agent-id")
+                    .accessibility_label(text::copy_subagent_id(&id))
+                    .tooltip(text::copy_agent_id())
+                    .value(id)
+                    .on_copied(|_, window, cx| {
+                        window.push_notification(
+                            Notification::success(text::agent_id_copied())
+                                .id1::<Notification>("subagent-id-copied"),
+                            cx,
+                        );
+                    }),
+            ),
+        )
+}
+
+fn render_avatar(id: SharedString, cx: &Context<SessionView>) -> impl IntoElement {
+    let view = cx.weak_entity();
+    HoverCard::new("subagent-details")
+        .appearance(false)
         .trigger_style(StyleRefinement::default().flex_shrink_0())
         .anchor(Anchor::RightCenter)
         .trigger(
-            Button::new("subagent-avatar")
-                .ghost()
-                .size_8()
-                .p_1()
-                .accessibility_label(text::copy_subagent_id(&id))
-                .child(identicon(&id, cx))
-                .on_click(move |_, window, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(copy_id.to_string()));
-                    window.push_notification(
-                        Notification::success(text::agent_id_copied())
-                            .id1::<Notification>("subagent-id-copied"),
-                        cx,
-                    );
-                }),
-        )
-        .content(move |_, _, cx| {
             div()
+                .id("subagent-avatar")
+                .role(Role::Image)
+                .aria_label(text::subagent_avatar())
                 .flex()
                 .items_center()
-                .gap_2()
-                .max_w(rems(22.))
+                .justify_center()
+                .size_8()
+                .child(identicon(&id, cx)),
+        )
+        .content(move |_, window, cx| {
+            let view = view.upgrade();
+            let agent = view.as_ref().and_then(|view| {
+                view.read(cx)
+                    .execution
+                    .subagents()
+                    .iter()
+                    .find(|agent| agent.agent_id == id.as_ref())
+            });
+            let viewport = window.viewport_size();
+            div()
+                .id("subagent-details-content")
+                .w(rems(40.))
+                .max_w(viewport.width * 0.75)
+                .max_h(rems(18.).to_pixels(window.rem_size()).min(viewport.height * 0.6))
+                .overflow_y_scrollbar()
                 .child(
                     div()
-                        .min_w_0()
-                        .text_xs()
-                        .whitespace_normal()
-                        .font_family(cx.theme().mono_font_family.clone())
-                        .child(id.clone()),
-                )
-                .child(
-                    div().flex_shrink_0().child(
-                        Clipboard::new("copy-agent-id")
-                            .accessibility_label(text::copy_subagent_id(&id))
-                            .tooltip(text::copy_agent_id())
-                            .value(id.clone()),
-                    ),
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .pr_2()
+                        .child(render_detail(
+                            "subagent-prompt-text",
+                            text::subagent_last_prompt(),
+                            agent.map(|agent| agent.last_prompt.as_str()),
+                            text::subagent_no_prompt(),
+                            cx,
+                        ))
+                        .child(render_detail(
+                            "subagent-output-text",
+                            text::subagent_last_output(),
+                            agent.and_then(|agent| agent.last_output.as_deref()),
+                            text::subagent_no_output(),
+                            cx,
+                        )),
                 )
         })
+}
+
+fn render_detail(
+    id: &'static str,
+    label: &'static str,
+    value: Option<&str>,
+    empty: &'static str,
+    cx: &App,
+) -> Bubble {
+    Bubble::new().max_w_full().with_variant(BubbleVariant::Muted).child(
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).child(label))
+            .child(div().min_w_0().whitespace_normal().map(|body| {
+                match value.filter(|value| !value.trim().is_empty()) {
+                    Some(value) => body.child(SelectableText::new(id, value.to_owned())),
+                    None => body.text_color(cx.theme().muted_foreground).child(empty),
+                }
+            })),
+    )
 }
 
 fn identicon(agent_id: &str, cx: &App) -> impl IntoElement + use<> {

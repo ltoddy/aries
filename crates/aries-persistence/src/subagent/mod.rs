@@ -32,6 +32,7 @@ pub struct Subagent {
     pub name: String,
     pub description: String,
     pub last_prompt: String,
+    pub last_output: Option<String>,
     pub dir: String,
 
     #[index]
@@ -64,6 +65,7 @@ impl SubagentRepository {
             .name(name)
             .description(description)
             .last_prompt(prompt)
+            .last_output(None)
             .dir(dir)
             .exec(&mut self.db)
             .await
@@ -89,12 +91,25 @@ impl SubagentRepository {
             .await
     }
 
-    pub async fn update_by_agent_id(
+    pub async fn update_status_by_agent_id(
         &mut self,
         agent_id: impl IntoExpr<String>,
         status: impl Assign<SubagentStatus>,
     ) -> toasty::Result<()> {
         Subagent::update_by_agent_id(agent_id).status(status).exec(&mut self.db).await
+    }
+
+    pub async fn update_status_and_last_output_by_agent_id(
+        &mut self,
+        agent_id: impl IntoExpr<String>,
+        status: impl Assign<SubagentStatus>,
+        last_output: impl Assign<Option<String>>,
+    ) -> toasty::Result<()> {
+        Subagent::update_by_agent_id(agent_id)
+            .status(status)
+            .last_output(last_output)
+            .exec(&mut self.db)
+            .await
     }
 
     pub async fn delete_by_session_id(

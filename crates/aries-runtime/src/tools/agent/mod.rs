@@ -213,8 +213,9 @@ impl Tool for AgentTool {
             let chunk = match chunk {
                 Ok(chunk) => chunk,
                 Err(err) => {
-                    let _ =
-                        subagent_repo.update_by_agent_id(&agent_id, SubagentStatus::Failed).await;
+                    let _ = subagent_repo
+                        .update_status_by_agent_id(&agent_id, SubagentStatus::Failed)
+                        .await;
                     return Err(AgentError::execution(err));
                 },
             };
@@ -226,7 +227,13 @@ impl Tool for AgentTool {
             }
         }
 
-        let _ = subagent_repo.update_by_agent_id(&agent_id, SubagentStatus::Completed).await;
+        let _ = subagent_repo
+            .update_status_and_last_output_by_agent_id(
+                &agent_id,
+                SubagentStatus::Completed,
+                prompt_res.output(),
+            )
+            .await;
 
         Ok(AgentOutput::new(agent_id, prompt_res.output(), dir))
     }
