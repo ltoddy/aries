@@ -49,18 +49,12 @@ pub struct Settings {
 
 pub const DEFAULT_AGENT_NAME: &str = "build";
 
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            agent: DEFAULT_AGENT_NAME.to_owned(),
-            effort: Effort::High,
-            sandbox_mode: SandboxMode::default(),
-        }
-    }
-}
-
 impl Settings {
     pub const FILE_NAME: &str = "settings.json";
+
+    pub fn new(effort: Effort) -> Self {
+        Self { agent: DEFAULT_AGENT_NAME.to_owned(), effort, sandbox_mode: SandboxMode::default() }
+    }
 
     pub fn agent(&self) -> &str {
         &self.agent

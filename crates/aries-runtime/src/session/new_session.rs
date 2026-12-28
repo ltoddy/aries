@@ -9,6 +9,7 @@ use aries_extension::mcp::McpDefinition;
 use aries_init::GlobalContext;
 use aries_persistence::{SessionRepository, SubagentRepository};
 use aries_settings::{ModelConfig, Setting};
+use rig::completion::Effort;
 use rig::tool::server::ToolServer;
 use toasty::Db;
 
@@ -56,7 +57,16 @@ impl Session {
         let chat_history = ChatHistory::new(&session_dir);
         let chat_context = ChatContext::new(&session_dir).await;
 
-        let settings = Settings::load(&session_dir).await.unwrap_or_default();
+        let effort = match config.effort.default_level.as_str() {
+            "minimal" => Effort::Minimal,
+            "low" => Effort::Low,
+            "medium" => Effort::Medium,
+            "high" => Effort::High,
+            "xhigh" => Effort::XHigh,
+            "max" => Effort::Max,
+            _ => Effort::High,
+        };
+        let settings = Settings::new(effort);
         settings.save(&session_dir).await.map_err(SessionError::settings)?;
 
         let mut extensions = AgentExtensions::new(&cwd, gctx.root_dir()).await;

@@ -9,7 +9,7 @@ use aries_extension::mcp::McpDefinition;
 use aries_init::GlobalContext;
 use aries_persistence::{SessionRepository, SubagentRepository};
 use aries_settings::{ModelConfig, Setting};
-use rig::completion::Message;
+use rig::completion::{Effort, Message};
 use rig::tool::server::ToolServer;
 use toasty::Db;
 
@@ -44,7 +44,8 @@ impl Session {
         let session_dir = gctx.session_root_dir().join(format!("session-{id}"));
         let transcript_dir = session_dir.join("transcripts");
 
-        let settings = Settings::load(&session_dir).await.unwrap_or_default();
+        let settings =
+            Settings::load(&session_dir).await.unwrap_or_else(|_| Settings::new(Effort::High));
 
         let mut extensions = AgentExtensions::new(&cwd, gctx.root_dir()).await;
         extensions.mcps.push(external_mcp_config);
