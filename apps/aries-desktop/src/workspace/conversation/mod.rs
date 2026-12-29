@@ -5,6 +5,7 @@ mod media;
 pub mod model;
 pub mod prompt_queue;
 mod slash_commands;
+pub mod subagent_link;
 mod subagent_message;
 mod text;
 mod thought_message;

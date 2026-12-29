@@ -1,6 +1,8 @@
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Instant;
 
+use agent_client_protocol::v1::schema::SessionId;
 use aries_proto::{Subagent, SubagentStatus};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{POPUP_PRIORITY, SelectableText};
@@ -20,6 +22,7 @@ use gpui_kit::*;
 use sha2::{Digest, Sha256};
 
 use crate::i18n::session as text;
+use crate::workspace::conversation::subagent_link::{self, SubagentLink};
 use crate::workspace::session::session_view::SessionView;
 
 const BUBBLE_PRIORITY: usize = POPUP_PRIORITY - 1;
@@ -33,6 +36,20 @@ pub struct SubagentBubble {
     list_max_height: Rems,
     visibility_focus: FocusHandle,
     resize_focus: FocusHandle,
+    hovered: Option<HoveredAgent>,
+}
+
+#[derive(Debug)]
+struct HoveredAgent {
+    session: SessionId,
+    agent: SharedString,
+    started_at: Instant,
+}
+
+impl HoveredAgent {
+    fn new(session: SessionId, agent: SharedString, started_at: Instant) -> Self {
+        Self { session, agent, started_at }
+    }
 }
 
 impl SubagentBubble {
@@ -43,6 +60,7 @@ impl SubagentBubble {
             list_max_height: DEFAULT_LIST_MAX_HEIGHT,
             visibility_focus: cx.focus_handle(),
             resize_focus: cx.focus_handle(),
+            hovered: None,
         }
     }
 }
@@ -164,7 +182,53 @@ impl BubbleResizeDrag {
 }
 
 impl SessionView {
-    pub fn render_subagents(&self, cx: &Context<Self>) -> Option<AnyElement> {
+    pub fn subagent_link(&self) -> Option<Rc<SubagentLink>> {
+        if self.subagent_bubble.hidden || self.execution.loading_id().is_some() {
+            return None;
+        }
+        let hovered = self.subagent_bubble.hovered.as_ref()?;
+        let session = self.execution.session_id().filter(|id| **id == hovered.session)?;
+        let agent = self
+            .execution
+            .subagents()
+            .iter()
+            .find(|agent| agent.agent_id == hovered.agent.as_ref())?;
+        let calls =
+            subagent_link::tool_indices(self.execution.conversation(), session, &agent.agent_id);
+        (!calls.is_empty()).then(|| Rc::new(SubagentLink::new(hovered.started_at, calls)))
+    }
+
+    fn hover_subagent(
+        &mut self,
+        session: &SessionId,
+        agent: &SharedString,
+        hovered: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.execution.session_id() != Some(session) || self.subagent_bubble.hidden {
+            return;
+        }
+        let state = &mut self.subagent_bubble.hovered;
+        let same =
+            state.as_ref().is_some_and(|state| state.session == *session && state.agent == *agent);
+        if hovered && !same {
+            *state = Some(HoveredAgent::new(
+                session.clone(),
+                agent.clone(),
+                cx.background_executor().now(),
+            ));
+            cx.notify();
+        } else if !hovered && same {
+            *state = None;
+            cx.notify();
+        }
+    }
+
+    pub fn render_subagents(
+        &self,
+        link: Option<Rc<SubagentLink>>,
+        cx: &Context<Self>,
+    ) -> Option<AnyElement> {
         let session_id = self.execution.session_id()?;
         let subagents = self.execution.subagents();
         let state = &self.subagent_bubble;
@@ -246,7 +310,17 @@ impl SessionView {
                                 .max_h(state.list_max_height)
                                 .overflow_y_scrollbar()
                                 .child(div().flex().flex_col().p_1().children(
-                                    subagents.iter().map(|agent| render_entry(agent, cx)),
+                                    subagents.iter().map(|agent| {
+                                        let source = link
+                                            .as_ref()
+                                            .filter(|_| {
+                                                state.hovered.as_ref().is_some_and(|row| {
+                                                    row.agent.as_ref() == agent.agent_id
+                                                })
+                                            })
+                                            .map(Rc::clone);
+                                        render_entry(agent, session_id, source, cx)
+                                    }),
                                 )),
                         )
                         .child(self.render_subagent_resize(&placement, cx))
@@ -287,8 +361,12 @@ impl SessionView {
                         return;
                     }
                     let resolved = BubblePlacement::new(track, bubble_size);
+                    let origin = resolved.origin(anchor);
                     placement.set(Some(resolved));
-                    window.defer_draw(bubble, resolved.origin(anchor), BUBBLE_PRIORITY, Some(mask));
+                    if let Some(link) = link {
+                        link.set_bubble_left(origin.x);
+                    }
+                    window.defer_draw(bubble, origin, BUBBLE_PRIORITY, Some(mask));
                 },
                 |_, _, _, _| {},
             )
@@ -334,6 +412,7 @@ impl SessionView {
             .tooltip_placement(Placement::Left)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.subagent_bubble.hidden = !this.subagent_bubble.hidden;
+                this.subagent_bubble.hovered = None;
                 this.timeline.cancel_subagent_sends();
                 cx.notify();
             }))
@@ -512,14 +591,22 @@ impl SessionView {
     }
 }
 
-fn render_entry(agent: &Subagent, cx: &Context<SessionView>) -> impl IntoElement {
+fn render_entry(
+    agent: &Subagent,
+    session: &SessionId,
+    link: Option<Rc<SubagentLink>>,
+    cx: &Context<SessionView>,
+) -> impl IntoElement {
     let name = agent.name.trim();
     let description = SharedString::from(agent.description.trim().to_owned());
     let id = SharedString::from(agent.agent_id.clone());
     let muted = cx.theme().muted;
+    let hover_id = id.clone();
+    let session = session.clone();
     div()
         .id(id.clone())
         .role(Role::ListItem)
+        .relative()
         .flex()
         .items_center()
         .gap_2()
@@ -527,6 +614,10 @@ fn render_entry(agent: &Subagent, cx: &Context<SessionView>) -> impl IntoElement
         .py_1()
         .rounded(cx.theme().radius)
         .hover(|style| style.bg(muted))
+        .on_hover(cx.listener(move |this, hovered, _, cx| {
+            this.hover_subagent(&session, &hover_id, *hovered, cx);
+        }))
+        .when_some(link, |row, link| row.child(link.source()))
         .child(render_avatar(id.clone(), cx))
         .child(
             div()

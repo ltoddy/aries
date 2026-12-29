@@ -1,3 +1,7 @@
+use std::rc::Rc;
+
+use gpui_kit::prelude::FluentBuilder;
+
 use crate::workspace::session::session_view::*;
 
 impl SessionView {
@@ -55,14 +59,16 @@ impl SessionView {
             .and_then(WeakEntity::upgrade)
             .map(|host| host.read(cx).preferences(cx).chat_width())
             .unwrap_or_default();
+        let link = self.subagent_link();
         let timeline = self.timeline.render_timeline(
             self.execution.conversation(),
             self.execution.loading_id().is_some(),
+            link.clone(),
             width,
             p,
             cx,
         );
-        let subagents = self.render_subagents(cx);
+        let subagents = self.render_subagents(link.as_ref().map(Rc::clone), cx);
         let composer = self.render_composer(width, p, window, cx);
         div()
             .flex_1()
@@ -82,7 +88,10 @@ impl SessionView {
                     .min_w_0()
                     .min_h_0()
                     .child(timeline)
-                    .children(subagents),
+                    .children(subagents)
+                    .when_some(link, |area, link| {
+                        area.child(link.overlay(self.timeline.list().clone()))
+                    }),
             )
             .child(composer)
     }

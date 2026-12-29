@@ -20,10 +20,12 @@ impl Timeline {
         &mut self,
         conversation: &Conversation,
         loading_history: bool,
+        subagent_link: Option<Rc<SubagentLink>>,
         width: ChatWidth,
         p: Palette,
         cx: &mut Context<SessionView>,
     ) -> AnyElement {
+        self.subagent_link = subagent_link;
         self.prepare_subagent_sends(cx);
         let has_user_anchors =
             self.user_anchors.update(cx, |anchors, cx| anchors.sync(conversation, cx));
@@ -49,6 +51,21 @@ impl Timeline {
         let messages = conversation.messages().len();
         let busy = conversation.is_busy();
         let last = layout.last();
+        if let Some(link) = &self.subagent_link {
+            link.place_calls(|index| {
+                if let Slot::Summary(turn) | Slot::Work(turn) = layout.slot(index)
+                    && let Some(steps) = layout.span(turn).and_then(|span| span.steps())
+                {
+                    let header = if self.turn_expanded(turn, busy && last == Some(turn)) {
+                        index
+                    } else {
+                        steps.start
+                    };
+                    return (header, steps.start);
+                }
+                (index, index)
+            });
+        }
         let pending_summary = (busy && live_steps.is_none()).then(|| {
             if conversation
                 .messages()
@@ -96,21 +113,37 @@ impl Timeline {
                                     if let Some(span) = layout.span(turn)
                                         && let Some(steps) = span.steps()
                                     {
-                                        column = column.child(TurnSummary::new(
-                                            turn,
-                                            live,
-                                            expanded,
-                                            span.outcome(),
-                                            p,
-                                            cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                                this.with_timeline(|timeline, conversation, _| {
-                                                    let live = conversation.is_busy()
-                                                        && last == Some(turn);
-                                                    timeline.toggle_turn(turn, live, steps.clone());
-                                                });
-                                                cx.notify();
+                                        let summary_link = timeline
+                                            .subagent_link
+                                            .as_ref()
+                                            .filter(|link| !expanded && link.includes_header(index))
+                                            .cloned();
+                                        column = column.child(
+                                            TurnSummary::new(
+                                                turn,
+                                                live,
+                                                expanded,
+                                                span.outcome(),
+                                                p,
+                                                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                                    this.with_timeline(
+                                                        |timeline, conversation, _| {
+                                                            let live = conversation.is_busy()
+                                                                && last == Some(turn);
+                                                            timeline.toggle_turn(
+                                                                turn,
+                                                                live,
+                                                                steps.clone(),
+                                                            );
+                                                        },
+                                                    );
+                                                    cx.notify();
+                                                }),
+                                            )
+                                            .when_some(summary_link, |summary, link| {
+                                                summary.with_subagent_link(link, index)
                                             }),
-                                        ));
+                                        );
                                         if expanded {
                                             column = column.child(timeline.render_steps(
                                                 turn,

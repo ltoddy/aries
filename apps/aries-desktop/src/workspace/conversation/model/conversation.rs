@@ -67,8 +67,8 @@ impl Conversation {
         session_id: &SessionId,
         id: &ToolCallId,
     ) -> Option<ToolCallStatus> {
-        let index = self.tools.get(&(session_id.clone(), id.clone()))?;
-        self.messages[*index].tool_call()?.status()
+        let &index = self.tools.get(&(session_id.clone(), id.clone()))?;
+        self.messages[index].tool_call()?.status()
     }
     pub fn is_busy(&self) -> bool {
         self.busy

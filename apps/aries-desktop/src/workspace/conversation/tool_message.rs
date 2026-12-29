@@ -12,6 +12,7 @@ use gpui_kit::*;
 use crate::i18n::conversation as text;
 use crate::workspace::conversation::ClickHandler;
 use crate::workspace::conversation::model::tool_call::ToolCallState;
+use crate::workspace::conversation::subagent_link::SubagentLink;
 use crate::workspace::conversation::timeline::SubagentSend;
 use crate::workspace::settings::palette::Palette;
 
@@ -57,6 +58,7 @@ pub struct ToolMessage {
     on_toggle: ClickHandler,
     palette: Palette,
     subagent_send: Option<Rc<SubagentSend>>,
+    subagent_link: Option<Rc<SubagentLink>>,
 }
 
 impl ToolMessage {
@@ -115,11 +117,17 @@ impl ToolMessage {
             on_toggle: Box::new(on_toggle),
             palette,
             subagent_send: None,
+            subagent_link: None,
         }
     }
 
     pub fn with_subagent_send(mut self, send: Rc<SubagentSend>) -> Self {
         self.subagent_send = Some(send);
+        self
+    }
+
+    pub fn with_subagent_link(mut self, link: Rc<SubagentLink>) -> Self {
+        self.subagent_link = Some(link);
         self
     }
 }
@@ -139,7 +147,8 @@ impl ToolHeader {
 
 impl RenderOnce for ToolMessage {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let Self { index, header, content, on_toggle, palette: p, subagent_send } = self;
+        let Self { index, header, content, on_toggle, palette: p, subagent_send, subagent_link } =
+            self;
         let ToolHeader { label, title, icon, status_icon } = header;
         div()
             .id(("message", index))
@@ -161,6 +170,7 @@ impl RenderOnce for ToolMessage {
                     .on_click(on_toggle)
                     .child(
                         div()
+                            .relative()
                             .w_full()
                             .min_w_0()
                             .flex()
@@ -184,7 +194,10 @@ impl RenderOnce for ToolMessage {
                                 div()
                                     .flex_shrink_0()
                                     .child(Icon::new(IconName::Braces).size(rems(0.875))),
-                            ),
+                            )
+                            .when_some(subagent_link, |header, link| {
+                                header.child(link.target(index))
+                            }),
                     ),
             )
             .child(content)

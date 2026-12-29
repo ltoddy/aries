@@ -190,9 +190,8 @@ impl Tool for AgentTool {
             )
             .await;
 
-        let session_id = format!("agent-{}", nanoid::nanoid!());
         let subagent_update =
-            SubagentUpdate::new(&session_id).title(&title).description(&args.description);
+            SubagentUpdate::new(&agent_id).title(&title).description(&args.description);
         self.notifier.send_subagent_update(subagent_update);
 
         let message_id = format!("agent-message-{}", nanoid::nanoid!());
@@ -204,7 +203,7 @@ impl Tool for AgentTool {
         self.notifier.send_session_message(
             &message_id,
             self.state.session_id(),
-            &session_id,
+            &agent_id,
             &message_id,
             &message_id,
         );

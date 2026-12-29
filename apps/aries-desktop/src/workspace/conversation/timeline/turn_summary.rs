@@ -1,3 +1,4 @@
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -7,6 +8,7 @@ use gpui_kit::*;
 
 use crate::i18n::conversation as text;
 use crate::workspace::conversation::ClickHandler;
+use crate::workspace::conversation::subagent_link::SubagentLink;
 use crate::workspace::conversation::text::DisclosureChevron;
 use crate::workspace::conversation::timeline::turns::WorkOutcome;
 use crate::workspace::settings::palette::Palette;
@@ -19,6 +21,7 @@ pub struct TurnSummary {
     outcome: WorkOutcome,
     palette: Palette,
     on_toggle: Option<ClickHandler>,
+    subagent_link: Option<(Rc<SubagentLink>, usize)>,
 }
 
 impl TurnSummary {
@@ -30,7 +33,15 @@ impl TurnSummary {
         palette: Palette,
         on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        Self { turn, live, expanded, outcome, palette, on_toggle: Some(Box::new(on_toggle)) }
+        Self {
+            turn,
+            live,
+            expanded,
+            outcome,
+            palette,
+            on_toggle: Some(Box::new(on_toggle)),
+            subagent_link: None,
+        }
     }
 
     pub fn awaiting_steps(turn: usize, palette: Palette) -> Self {
@@ -41,7 +52,13 @@ impl TurnSummary {
             outcome: WorkOutcome::default(),
             palette,
             on_toggle: None,
+            subagent_link: None,
         }
+    }
+
+    pub fn with_subagent_link(mut self, link: Rc<SubagentLink>, index: usize) -> Self {
+        self.subagent_link = Some((link, index));
+        self
     }
 }
 
@@ -63,7 +80,7 @@ fn animated_working_label(label: String) -> impl IntoElement {
 
 impl RenderOnce for TurnSummary {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { turn, live, expanded, outcome, palette: p, on_toggle } = self;
+        let Self { turn, live, expanded, outcome, palette: p, on_toggle, subagent_link } = self;
         let mut label = if live { text::working() } else { text::work_finished() }.to_owned();
         let mut highlights = Vec::new();
         if !live {
@@ -121,6 +138,7 @@ impl RenderOnce for TurnSummary {
                 .when(!has_steps, |button| button.role(Role::Status).disabled(true).tab_stop(false))
                 .child(
                     div()
+                        .relative()
                         .w_full()
                         .min_w_0()
                         .flex()
@@ -138,7 +156,10 @@ impl RenderOnce for TurnSummary {
                                     expanded,
                                 )),
                         )
-                        .child(div().min_w_0().flex_1().whitespace_normal().child(label)),
+                        .child(div().min_w_0().flex_1().whitespace_normal().child(label))
+                        .when_some(subagent_link, |header, (link, index)| {
+                            header.child(link.target(index))
+                        }),
                 ),
         )
     }

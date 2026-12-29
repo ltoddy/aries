@@ -142,6 +142,10 @@ impl Timeline {
                 }),
             )
             .when_some(self.subagent_send(index), ToolMessage::with_subagent_send)
+            .when_some(
+                self.subagent_link.as_ref().filter(|link| link.includes_header(index)).cloned(),
+                ToolMessage::with_subagent_link,
+            )
             .into_any_element();
         }
         if message.role() == Role::User {

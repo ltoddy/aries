@@ -19,6 +19,7 @@ use crate::workspace::conversation::media::MessageImages;
 use crate::workspace::conversation::model::display::UpdateDisplay;
 use crate::workspace::conversation::model::subagent::SubagentState;
 use crate::workspace::conversation::model::{Conversation, Role};
+use crate::workspace::conversation::subagent_link::SubagentLink;
 use crate::workspace::conversation::subagent_message::SubagentMessage;
 use crate::workspace::conversation::text::transcript_markdown;
 use crate::workspace::conversation::thought_message::ThoughtMessage;
@@ -38,6 +39,7 @@ pub struct Timeline {
     auto_expanded_user_message: Option<usize>,
     send_animation: Option<SendAnimation>,
     subagent_sends: VecDeque<Rc<SubagentSend>>,
+    subagent_link: Option<Rc<SubagentLink>>,
     expanded_thoughts: HashSet<usize>,
     collapsed_streaming_thoughts: HashSet<usize>,
     completed_steps: HashMap<usize, CompletedSteps>,
@@ -83,6 +85,7 @@ impl Timeline {
             auto_expanded_user_message: None,
             send_animation: None,
             subagent_sends: VecDeque::new(),
+            subagent_link: None,
             expanded_thoughts: HashSet::new(),
             collapsed_streaming_thoughts: HashSet::new(),
             completed_steps: HashMap::new(),
@@ -106,6 +109,7 @@ impl Timeline {
         self.auto_expanded_user_message = None;
         self.send_animation = None;
         self.cancel_subagent_sends();
+        self.subagent_link = None;
         self.expanded_thoughts.clear();
         self.collapsed_streaming_thoughts.clear();
         self.completed_steps.clear();
