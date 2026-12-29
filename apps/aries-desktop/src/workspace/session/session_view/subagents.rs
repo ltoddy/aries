@@ -11,6 +11,7 @@ use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::resizable::resize_handle;
 use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::component::separator::Separator;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, Icon, Placement, Sizable, ThemeStyled, WindowExt};
@@ -666,7 +667,8 @@ fn render_avatar(id: SharedString, cx: &Context<SessionView>) -> impl IntoElemen
                     div()
                         .flex()
                         .flex_col()
-                        .items_start()
+                        .items_stretch()
+                        .gap_1()
                         .pr_2()
                         .child(render_detail(
                             "subagent-prompt-text",
@@ -675,6 +677,7 @@ fn render_avatar(id: SharedString, cx: &Context<SessionView>) -> impl IntoElemen
                             text::subagent_no_prompt(),
                             cx,
                         ))
+                        .child(Separator::horizontal().h_1())
                         .child(render_detail(
                             "subagent-output-text",
                             text::subagent_last_output(),
