@@ -14,6 +14,7 @@ const DASH_LENGTH: f32 = 6.;
 const DASH_GAP: f32 = 5.;
 const FLOW_SPEED: f32 = 30.;
 const CURVE_SAMPLES: usize = 64;
+const ENDPOINT_RADIUS: Pixels = px(2.);
 
 pub fn tool_indices(
     conversation: &Conversation,
@@ -66,6 +67,7 @@ pub struct SubagentLink {
     source: Cell<Option<Bounds<Pixels>>>,
     destinations: RefCell<Vec<(usize, usize)>>,
     headers: RefCell<HashMap<usize, Point<Pixels>>>,
+    steps_panels: RefCell<HashMap<usize, Bounds<Pixels>>>,
 }
 
 impl SubagentLink {
@@ -76,6 +78,7 @@ impl SubagentLink {
             source: Cell::default(),
             destinations: RefCell::new(calls.into_iter().map(|index| (index, index)).collect()),
             headers: RefCell::default(),
+            steps_panels: RefCell::default(),
         }
     }
 
@@ -106,7 +109,7 @@ impl SubagentLink {
         canvas(
             |bounds, window, _| {
                 let clip = window.content_mask().bounds;
-                let margin = px(2.).min(clip.size.height / 2.);
+                let margin = ENDPOINT_RADIUS.min(clip.size.height / 2.);
                 let y = if bounds.bottom() <= clip.top() {
                     clip.top() + margin
                 } else if bounds.top() >= clip.bottom() {
@@ -124,20 +127,42 @@ impl SubagentLink {
         .inset_0()
     }
 
+    pub fn steps_panel(self: Rc<Self>, row: usize) -> Option<impl IntoElement> {
+        if !self.destinations.borrow().iter().any(|&(_, owner)| owner == row) {
+            return None;
+        }
+        Some(
+            canvas(
+                |_, _, _| (),
+                move |bounds, (), _, cx| {
+                    let radius =
+                        cx.theme().radius_lg.min(bounds.size.width.min(bounds.size.height) / 2.);
+                    let corner_inset = radius * (1. - std::f32::consts::FRAC_1_SQRT_2);
+                    self.steps_panels.borrow_mut().insert(row, bounds.inset(corner_inset));
+                },
+            )
+            .absolute()
+            .inset_0(),
+        )
+    }
+
     pub fn overlay(self: Rc<Self>, list: ListState) -> impl IntoElement {
         canvas(
-            |bounds, window, _| {
-                visible_bounds(bounds, window).map(|bounds| {
-                    let mut mask = window.content_mask();
-                    mask.bounds = bounds;
-                    mask
-                })
+            move |bounds, window, cx| {
+                let Some(visible) = visible_bounds(bounds, window) else {
+                    return;
+                };
+                let mut mask = window.content_mask();
+                mask.bounds = visible;
+                let mut overlay =
+                    canvas(|_, _, _| (), move |_, (), window, cx| self.paint(&list, window, cx))
+                        .w(visible.size.width)
+                        .h(visible.size.height)
+                        .into_any_element();
+                overlay.layout_as_root(AvailableSpace::min_size(), window, cx);
+                window.defer_draw(overlay, visible.origin, usize::MAX, Some(mask));
             },
-            move |_, mask, window, cx| {
-                if let Some(mask) = mask {
-                    window.with_content_mask(Some(mask), |window| self.paint(&list, window, cx));
-                }
-            },
+            |_, (), _, _| {},
         )
         .absolute()
         .inset_0()
@@ -152,25 +177,42 @@ impl SubagentLink {
         }
 
         let viewport = list.viewport_bounds().intersect(&window.content_mask().bounds);
-        if viewport.size.height <= Pixels::ZERO {
+        if viewport.size.width <= Pixels::ZERO || viewport.size.height <= Pixels::ZERO {
             return;
         }
-        let source = point(self.bubble_left.get() - px(2.), source.center().y);
+        let source = point(self.bubble_left.get() - ENDPOINT_RADIUS, source.center().y);
         let scroll_top = list.logical_scroll_top();
         let headers = self.headers.take();
+        let panels = self.steps_panels.take();
         let mut endpoints = BTreeMap::new();
-        let margin = px(2.).min(viewport.size.height / 2.);
-        let top = viewport.top() + margin;
-        let bottom = viewport.bottom() - margin;
-        let left = viewport.left() + px(2.);
-        let right = (source.x - rems(1.75).to_pixels(window.rem_size())).max(left);
+        let tool_right = source.x - rems(1.75).to_pixels(window.rem_size());
         for &(header, row) in self.destinations.borrow().iter() {
-            let target = headers.get(&header).copied().unwrap_or_else(|| {
-                let y = if row <= scroll_top.item_ix { top } else { bottom };
-                point(right, y)
+            let panel = panels.get(&row);
+            let clip = panel.map(|bounds| viewport.intersect(bounds)).filter(|bounds| {
+                bounds.size.width > Pixels::ZERO && bounds.size.height > Pixels::ZERO
             });
-            *endpoints
-                .entry((target.x.clamp(left, right), target.y.clamp(top, bottom)))
+            let bounds = clip.unwrap_or(viewport);
+            let inset = ENDPOINT_RADIUS.min(bounds.size.width.min(bounds.size.height) / 2.);
+            let anchors = bounds.inset(inset);
+            let right = tool_right.clamp(anchors.left(), anchors.right());
+            let target = headers
+                .get(&header)
+                .filter(|_| panel.is_none() || clip.is_some())
+                .copied()
+                .unwrap_or_else(|| {
+                    let above = panel.map_or(row <= scroll_top.item_ix, |bounds| {
+                        bounds.bottom() <= viewport.top()
+                    });
+                    let y = if above { anchors.top() } else { anchors.bottom() };
+                    point(right, y)
+                });
+            let (_, targets) =
+                endpoints.entry(clip.map(|_| row)).or_insert_with(|| (bounds, BTreeMap::new()));
+            *targets
+                .entry((
+                    target.x.clamp(anchors.left(), right),
+                    target.y.clamp(anchors.top(), anchors.bottom()),
+                ))
                 .or_insert(0) += 1;
         }
         let animate = !cx.reduce_motion();
@@ -183,20 +225,25 @@ impl SubagentLink {
         let period = DASH_LENGTH + DASH_GAP;
         let phase = phase.rem_euclid(f64::from(period)) as f32;
         let color = cx.theme().primary;
-        let mut path = PathBuilder::stroke(px(1.5));
-        let targets = endpoints.iter().flat_map(|(&(x, y), &count)| {
-            let spacing = px(8.).min((x - left) / (count - 1).max(1) as f32);
-            (0..count).map(move |index| point(x - spacing * index as f32, y))
+        let targets = endpoints.values().flat_map(|(bounds, endpoints)| {
+            let left =
+                bounds.left() + ENDPOINT_RADIUS.min(bounds.size.width.min(bounds.size.height) / 2.);
+            endpoints.iter().flat_map(move |(&(x, y), &count)| {
+                let spacing = px(8.).min((x - left) / (count - 1).max(1) as f32);
+                (0..count).map(move |index| point(x - spacing * index as f32, y))
+            })
         });
+        let mut path = PathBuilder::stroke(px(1.5));
         for target in targets.clone() {
             dash_curve(&mut path, source, target, phase);
         }
         if let Ok(path) = path.build() {
             window.paint_path(path, color.opacity(0.85));
         }
-        for endpoint in std::iter::once(source).chain(targets) {
-            paint_endpoint(window, endpoint, color);
+        for target in targets {
+            paint_endpoint(window, target, color);
         }
+        paint_endpoint(window, source, color);
         if animate {
             window.request_animation_frame();
         }
@@ -204,18 +251,28 @@ impl SubagentLink {
 }
 
 fn paint_endpoint(window: &mut Window, endpoint: Point<Pixels>, color: Hsla) {
+    let radius = ENDPOINT_RADIUS;
+    let diameter = radius * 2.;
     window.paint_quad(
-        fill(Bounds::new(endpoint - point(px(2.), px(2.)), size(px(4.), px(4.))), color)
-            .corner_radii(px(2.)),
+        fill(Bounds::new(endpoint - point(radius, radius), size(diameter, diameter)), color)
+            .corner_radii(radius),
     );
 }
 
 fn dash_curve(path: &mut PathBuilder, source: Point<Pixels>, target: Point<Pixels>, phase: f32) {
+    let period = DASH_LENGTH + DASH_GAP;
+    let delta = target - source;
+    if f32::from(delta.x).hypot(f32::from(delta.y)) < period {
+        path.move_to(source);
+        path.line_to(target);
+        return;
+    }
     let gap = source.x - target.x;
-    let bend = (gap * 0.55).max((source.y - target.y).abs() * 0.18).min(gap);
+    let distance_x = gap.abs();
+    let bend = (distance_x * 0.55).max((source.y - target.y).abs() * 0.18).min(distance_x);
+    let bend = if gap < Pixels::ZERO { -bend } else { bend };
     let control_a = point(source.x - bend, source.y);
     let control_b = point(target.x + bend, target.y);
-    let period = DASH_LENGTH + DASH_GAP;
     let mut next_dash = phase - period;
     let mut previous = source;
     let mut distance = 0.;

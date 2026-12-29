@@ -245,10 +245,12 @@ impl Timeline {
             scroll.scroll_to_bottom();
         }
 
+        let steps = layout.span(turn).and_then(|span| span.steps());
+        let panel_link = steps.as_ref().and_then(|steps| {
+            self.subagent_link.as_ref().and_then(|link| Rc::clone(link).steps_panel(steps.start))
+        });
         let content = v_flex().w_full().flex_none().p_2().pr_4().gap(rems(STEP_GAP_REM)).children(
-            layout
-                .span(turn)
-                .and_then(|span| span.steps())
+            steps
                 .into_iter()
                 .flatten()
                 .filter(|&index| matches!(layout.slot(index), Slot::Summary(_) | Slot::Work(_)))
@@ -256,10 +258,12 @@ impl Timeline {
         );
         let panel = v_flex()
             .id(("turn-steps", turn))
+            .relative()
             .w_full()
             .border_1()
             .border_color(p.border())
             .rounded(cx.theme().radius_lg)
+            .children(panel_link)
             .when(full || overflowing, |panel| {
                 panel.child(
                     div().flex().justify_end().px_2().pt_2().child(
