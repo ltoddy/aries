@@ -96,7 +96,7 @@ impl<'a> SessionRowView<'a> {
             div()
                 .id(SharedString::from(format!("session:{id}")))
                 .when(current, |row| row.anchor_scroll(Some(self.sidebar.anchor().clone())))
-                .pl_3()
+                .pl_5()
                 .tooltip(move |window, cx| Tooltip::new(details.clone()).build(window, cx))
                 .child(
                     div()
