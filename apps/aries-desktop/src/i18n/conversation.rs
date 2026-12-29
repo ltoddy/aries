@@ -94,6 +94,7 @@ messages! {
     jump_to_message(position): ("跳转到第 {position} 条用户消息", "Jump to user message {position}"),
     working: ("工作中", "Working"),
     work_finished: ("完成工作", "Work finished"),
+    copy_agent_reply: ("复制最终回复", "Copy final reply"),
     tool_call_outcomes(successes, failures): ("工具调用：{successes}，{failures}", "Tool calls: {successes}, {failures}"),
     tool_call_successes(count): ("{count} 次成功", "{count} succeeded"),
     tool_call_failures(count): ("{count} 次失败", "{count} failed"),

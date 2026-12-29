@@ -7,6 +7,7 @@ use crate::workspace::conversation::model::{Conversation, Message, Role};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slot {
     Plain,
+    FinalReply,
     Summary(usize),
     Work(usize),
 }
@@ -105,6 +106,9 @@ impl TurnLayout {
         } else {
             (start..end).rev().find(|index| messages[*index].role() == Role::Assistant)
         };
+        if !live && let Some(reply) = reply {
+            self.slots[reply] = Slot::FinalReply;
+        }
         let mut work = (start + user..end).filter(|index| Some(*index) != reply);
         let steps = work.next().map(|summary| {
             self.slots[summary] = Slot::Summary(turn);

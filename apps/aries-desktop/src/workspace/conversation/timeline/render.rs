@@ -4,6 +4,7 @@ use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{Sizable, v_flex};
 
+use crate::copy::copy_button;
 use crate::i18n::conversation as text;
 use crate::workspace::conversation::chat_column;
 use crate::workspace::conversation::timeline::turn_summary::TurnSummary;
@@ -129,6 +130,16 @@ impl Timeline {
                                         p,
                                         cx,
                                     ));
+                                    let reply = conversation.messages()[index].text();
+                                    if slot == Slot::FinalReply && !reply.trim().is_empty() {
+                                        let session = session_id
+                                            .map_or_else(String::new, ToString::to_string);
+                                        column = column.child(div().flex().child(copy_button(
+                                            format!("copy-agent-reply:{session}:{index}"),
+                                            reply,
+                                            text::copy_agent_reply(),
+                                        )));
+                                    }
                                 } else if pending_summary != Some(index) {
                                     column = column.child(
                                         div()
@@ -207,7 +218,7 @@ impl Timeline {
                 .and_then(|span| span.steps())
                 .into_iter()
                 .flatten()
-                .filter(|&index| !matches!(layout.slot(index), Slot::Plain))
+                .filter(|&index| matches!(layout.slot(index), Slot::Summary(_) | Slot::Work(_)))
                 .map(|index| self.timeline_item(index, conversation, session_id, p, cx)),
         );
         let panel = v_flex()
