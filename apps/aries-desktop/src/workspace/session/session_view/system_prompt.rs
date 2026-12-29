@@ -1,7 +1,7 @@
 use agent_client_protocol::v1::schema::SessionId;
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::dialog::DialogButtonProps;
-use gpui_kit::component::{ActiveTheme, WindowExt};
+use gpui_kit::component::{ActiveTheme, WindowExt, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -127,48 +127,39 @@ impl SessionView {
         window.open_dialog(cx, move |dialog, _, cx| {
             let prompt = prompt.clone();
             dialog
-                .title(text::system_prompt())
+                .title(h_flex().min_w_0().gap_1().pr_6().child(text::system_prompt()).child(
+                    copy_button("system-prompt:copy", prompt.clone(), text::copy_system_prompt()),
+                ))
                 .centered()
                 .width(cx.theme().font_size * 68.)
                 .button_props(DialogButtonProps::default().ok_text(text::close()))
                 .content(move |content, window, cx| {
                     content.child(
-                        div()
-                            .w_full()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap_2()
-                            .child(div().flex().items_center().justify_end().child(copy_button(
-                                "system-prompt:copy",
-                                prompt.clone(),
-                                text::copy_system_prompt(),
-                            )))
-                            .child(
-                                div()
-                                    .id("system-prompt-content")
-                                    .w_full()
-                                    .min_w_0()
-                                    .max_h(
-                                        (window.viewport_size().height * 0.72)
-                                            .min(cx.theme().font_size * 42.),
-                                    )
-                                    .overflow_y_scroll()
-                                    .rounded_md()
-                                    .bg(cx.theme().muted)
-                                    .p_3()
-                                    .child(
-                                        div()
-                                            .w_full()
-                                            .min_w_0()
-                                            .text_xs()
-                                            .font_family(cx.theme().mono_font_family.clone())
-                                            .child(SelectableText::new(
-                                                ("system-prompt-text", entity_id),
-                                                prompt.clone(),
-                                            )),
-                                    ),
-                            ),
+                        div().w_full().min_w_0().flex().flex_col().child(
+                            div()
+                                .id("system-prompt-content")
+                                .w_full()
+                                .min_w_0()
+                                .max_h(
+                                    (window.viewport_size().height * 0.72)
+                                        .min(cx.theme().font_size * 42.),
+                                )
+                                .overflow_y_scroll()
+                                .rounded_md()
+                                .bg(cx.theme().muted)
+                                .p_3()
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .min_w_0()
+                                        .text_xs()
+                                        .font_family(cx.theme().mono_font_family.clone())
+                                        .child(SelectableText::new(
+                                            ("system-prompt-text", entity_id),
+                                            prompt.clone(),
+                                        )),
+                                ),
+                        ),
                     )
                 })
         });
