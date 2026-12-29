@@ -5,7 +5,7 @@ use std::time::Instant;
 use agent_client_protocol::v1::schema::SessionId;
 use aries_proto::{Subagent, SubagentStatus};
 use gpui_kit::assets::IconName;
-use gpui_kit::base::{POPUP_PRIORITY, SelectableText};
+use gpui_kit::base::POPUP_PRIORITY;
 use gpui_kit::component::bubble::{Bubble, BubbleVariant};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::clipboard::Clipboard;
@@ -15,6 +15,7 @@ use gpui_kit::component::resizable::resize_handle;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::separator::Separator;
 use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::text::{TextView, TextViewStyle};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, Icon, Placement, Sizable, ThemeStyled, WindowExt};
 use gpui_kit::prelude::FluentBuilder;
@@ -795,11 +796,31 @@ fn render_detail(
             .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).child(label))
             .child(div().min_w_0().whitespace_normal().map(|body| {
                 match value.filter(|value| !value.trim().is_empty()) {
-                    Some(value) => body.child(SelectableText::new(id, value.to_owned())),
+                    Some(value) => body.child(render_detail_markdown(id, value)),
                     None => body.text_color(cx.theme().muted_foreground).child(empty),
                 }
             })),
     )
+}
+
+fn render_detail_markdown(id: &'static str, value: &str) -> TextView {
+    let mut horizontal_scroll = StyleRefinement::default();
+    horizontal_scroll.overflow.x = Some(Overflow::Scroll);
+    TextView::markdown(id, value.to_owned())
+        .style(
+            TextViewStyle::default()
+                .paragraph_gap(rems(0.5))
+                .code_block(horizontal_scroll.clone().whitespace_nowrap())
+                .table(horizontal_scroll),
+        )
+        .selectable(true)
+        .scrollable(false)
+        .w_full()
+        .min_w_0()
+        .link(|link, _| {
+            let url = url::Url::parse(link.url.as_str()).ok()?;
+            matches!(url.scheme(), "http" | "https" | "mailto").then(|| link.clone())
+        })
 }
 
 fn identicon(agent_id: &str, cx: &App) -> impl IntoElement + use<> {
