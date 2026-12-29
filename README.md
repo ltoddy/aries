@@ -4,24 +4,20 @@
 ![Rust](https://img.shields.io/badge/Rust-2024_edition-orange)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-Aries 是一个 AI 编程助手：桌面端把对话、Git 差异和终端放在同一个窗口里，CLI 则让你在终端或 IDE 中使用同一个助手。
-
-[快速开始](#快速开始) · [观看 36 秒中文宣传片](docs/assets/aries-desktop-promo-zh.mp4) · [文档索引](docs/README.md)
+Aries 主要是一个面向 Coding 场景的 Agent，支持 Skill，MCP 等等 Agent 扩展协议，所以呢，其他场景也都可以使用。
 
 ## 快速开始
 
-项目使用 Rust nightly。安装 [rustup](https://rustup.rs/) 后，从仓库根目录运行以下命令；rustup 会按 `rust-toolchain.toml`
-自动选择工具链，无需更改全局默认版本。
+安装命令:
 
 ```sh
 cargo xtask install desktop
 ```
 
-## 工作区预览
-
-![Aries Desktop：左侧按项目列出会话，中间显示助手的工具调用，右侧展示 Git 差异，下方运行终端](docs/assets/aries-desktop-1.png)
-
-在会话中跟进助手的操作，在「变更」中按文件、变更块或选中行暂存改动，再用内置终端运行构建或测试。
+<p align="center">
+  <img src="docs/assets/aries-desktop-light.png" alt="浅色主题截图" width="49%">
+  <img src="docs/assets/aries-desktop-dark.png" alt="深色主题截图" width="49%">
+</p>
 
 ## CLI 与 IDE
 
