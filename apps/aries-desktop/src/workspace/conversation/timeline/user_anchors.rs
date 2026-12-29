@@ -208,7 +208,7 @@ impl Render for UserAnchors {
             .flex()
             .flex_col()
             .items_center()
-            .justify_center()
+            .child(div().flex_1().flex_grow(2.))
             .child(
                 uniform_list(
                     "anchor-marks",
@@ -276,5 +276,6 @@ impl Render for UserAnchors {
                 .w_full()
                 .min_h_0(),
             )
+            .child(div().flex_1().flex_grow(3.))
     }
 }

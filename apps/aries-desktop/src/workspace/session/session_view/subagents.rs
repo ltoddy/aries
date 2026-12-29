@@ -38,7 +38,7 @@ impl SubagentBubble {
     pub fn new(cx: &App) -> Self {
         Self {
             hidden: false,
-            anchor: BubbleAnchor::center(0.5),
+            anchor: BubbleAnchor::center(2. / 5.),
             list_max_height: DEFAULT_LIST_MAX_HEIGHT,
             visibility_focus: cx.focus_handle(),
             resize_focus: cx.focus_handle(),
