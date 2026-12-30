@@ -8,7 +8,7 @@ impl OpenAICompatibleClient {
         let base_url = Url::parse(&self.base_url).map_err(Error::parse_base_url)?;
         let mut url = base_url.clone();
         url.path_segments_mut()
-            .map_err(|_| Error::url_cannot_be_a_base(base_url))?
+            .map_err(|_| Error::not_a_base_url(base_url))?
             .pop_if_empty()
             .push("models");
 
