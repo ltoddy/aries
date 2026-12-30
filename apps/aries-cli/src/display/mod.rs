@@ -69,7 +69,7 @@ pub fn print_agent_event(event: AgentEvent) {
             MultiTurnStreamItem::CompletionCall(_completion_call) => {},
             MultiTurnStreamItem::ModelTurnRetried { turn: _ } => {},
             MultiTurnStreamItem::FinalResponse(res) => {
-                display_token_usage(&res.usage());
+                display_token_usage(&res.usage);
             },
             _ => {},
         },

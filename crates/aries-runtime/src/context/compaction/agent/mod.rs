@@ -7,6 +7,7 @@ use futures::StreamExt;
 use regex_lite::Regex;
 use rig::agent::{MultiTurnStreamItem, PromptResponse};
 use rig::completion::{Message, PromptError};
+use rig::error::ResponseFault;
 use rig::message::{AssistantContent, ToolResultContent, UserContent};
 use rig::providers::openai::wire::OpenAiWire;
 use rig::{Agent, Model, ProviderError};
@@ -97,21 +98,10 @@ impl CompactAgent {
                 Ok(MultiTurnStreamItem::FinalResponse(res)) => prompt_res = res,
                 Ok(_) => {},
                 Err(err) => {
-                    if let PromptError::Provider(
-                        ProviderError::Provider(ref message) | ProviderError::Response(ref message),
-                    ) = err
+                    if let PromptError::Provider(ProviderError::Response(ref message)) = err
+                        && matches!(message.fault, ResponseFault::TooMuch)
                     {
-                        const PATTERNS: [&str; 6] = [
-                            "prompt_too_long",
-                            "context_length_exceeded",
-                            "maximum context length",
-                            "context length exceeded",
-                            "too many tokens",
-                            "input is too long",
-                        ];
-                        if PATTERNS.iter().any(|p| message.contains(p)) {
-                            return CompactOutcome::prompt_too_long();
-                        }
+                        return CompactOutcome::prompt_too_long();
                     }
                     return CompactOutcome::transient(CompactionFailure::prompt(err));
                 },

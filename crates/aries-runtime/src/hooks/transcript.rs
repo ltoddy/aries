@@ -123,6 +123,6 @@ impl AgentHook for TranscriptHook {
         if let Some(response) = event.completion() {
             ctx.scratchpad().insert(response.head());
         }
-        OutcomeAction::proceed()
+        OutcomeAction::Proceed
     }
 }

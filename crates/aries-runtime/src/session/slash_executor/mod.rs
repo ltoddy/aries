@@ -2,6 +2,7 @@ use aries_extension::command::CommandDefinition;
 use aries_extension::skill::SkillDefinition;
 
 use crate::context::compaction::{CompactionError, ContextCompactor};
+use crate::session::list_available_commands::COMPACT;
 
 pub struct SlashExecutor<'a> {
     commands: &'a [CommandDefinition],
@@ -28,7 +29,7 @@ impl<'a> SlashExecutor<'a> {
         };
 
         match command {
-            "compact" => {
+            COMPACT => {
                 if let Err(err) = compactor.compact().await {
                     return SlashCommandOutcome::compaction_failed(err);
                 };

@@ -1,12 +1,12 @@
 mod agents;
 mod archive_session;
 mod close_session;
-mod commands;
 mod config;
 mod delete_session;
 mod error;
 mod handle;
 mod hook;
+mod list_available_commands;
 mod new_session;
 mod prompt;
 mod resume_session;
@@ -36,11 +36,11 @@ use rig::tool::server::ToolServerHandle;
 use toasty::Db;
 use tokio::sync::mpsc::UnboundedReceiver;
 
-pub use self::commands::BUILTIN_COMMANDS;
 pub use self::config::{ParseSessionConfigError, SessionConfig};
 pub use self::error::SessionError;
 pub use self::handle::{SessionHandle, SessionSnapshot};
 use self::hook::SessionPromptHook;
+pub use self::list_available_commands::BUILTIN_COMMANDS;
 pub use self::session_status::SessionStatus;
 use self::slash_executor::{SlashCommandOutcome, SlashExecutor};
 use crate::agent::AriesAgent;
@@ -118,10 +118,6 @@ impl Session {
 
     pub async fn overwrite_context(&self, messages: impl IntoIterator<Item = Message>) {
         self.chat_context.overwrite(messages).await;
-    }
-
-    pub fn list_available_commands(&self) -> Vec<aries_extension::AvailableCommand> {
-        self.extensions.available_commands()
     }
 
     async fn fire_session_start(&mut self, source: SessionStartSource) {

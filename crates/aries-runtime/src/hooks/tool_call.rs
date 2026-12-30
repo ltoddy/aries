@@ -40,20 +40,20 @@ impl AgentHook for ToolCallHook {
             self.tool_call_started_at.lock().await.insert(call_id.clone(), Instant::now());
         }
 
-        DispatchAction::proceed()
+        DispatchAction::Proceed
     }
 
     async fn on_outcome(&self, _ctx: &HookContext, event: OutcomeEvent<'_>) -> OutcomeAction {
         let EffectKind::ToolCall { name, args } = event.kind else {
-            return OutcomeAction::proceed();
+            return OutcomeAction::Proceed;
         };
         let Some(call_id) = event.call_id else {
-            return OutcomeAction::proceed();
+            return OutcomeAction::Proceed;
         };
         let was_successful = match event.outcome {
             Ok(Answered::ToolResult { result }) => result.is_success(),
             Err(_) => false,
-            _ => return OutcomeAction::proceed(),
+            _ => return OutcomeAction::Proceed,
         };
 
         let duration_ms = self
@@ -73,6 +73,6 @@ impl AgentHook for ToolCallHook {
             let _ = repo.create(cwd, call_id, name, args, duration_ms, was_successful).await;
         });
 
-        OutcomeAction::proceed()
+        OutcomeAction::Proceed
     }
 }

@@ -1,5 +1,6 @@
 use rig::ProviderError;
 use rig::completion::PromptError;
+use rig::error::ResponseFault;
 use thiserror::Error;
 
 use crate::context::compaction::CompactionError;
@@ -38,21 +39,11 @@ impl AriesError {
     }
 
     pub fn is_context_exceeded(&self) -> bool {
-        const PATTERNS: [&str; 6] = [
-            "prompt_too_long",
-            "context_length_exceeded",
-            "maximum context length",
-            "context length exceeded",
-            "too many tokens",
-            "input is too long",
-        ];
-
-        if let AriesError::Streaming(err) = self
-            && let PromptError::Provider(
-                ProviderError::Provider(message) | ProviderError::Response(message),
-            ) = err.as_ref()
+        if let AriesError::Streaming(prompt_err) = self
+            && let PromptError::Provider(ProviderError::Response(response_err)) =
+                prompt_err.as_ref()
         {
-            return PATTERNS.iter().any(|p| message.contains(p));
+            return matches!(response_err.fault, ResponseFault::TooMuch);
         }
         false
     }

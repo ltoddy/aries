@@ -149,10 +149,10 @@ impl AgentHook for SessionPromptHook {
 
     async fn on_dispatch(&self, _ctx: &HookContext, event: DispatchEvent<'_>) -> DispatchAction {
         let EffectKind::ToolCall { name, args } = event.kind else {
-            return DispatchAction::proceed();
+            return DispatchAction::Proceed;
         };
         let Some(call_id) = event.call_id else {
-            return DispatchAction::proceed();
+            return DispatchAction::Proceed;
         };
 
         self.tool_call_started_at.lock().await.insert(call_id.clone(), time::Instant::now());
@@ -171,7 +171,7 @@ impl AgentHook for SessionPromptHook {
                     if !contexts.is_empty() {
                         let Ok(mut args) = AgentArgs::deserialize(&tool_input) else {
                             warn!("failed to parse Agent args for SubagentStart context");
-                            return DispatchAction::proceed();
+                            return DispatchAction::Proceed;
                         };
 
                         args.prompt.push_str("\n\n");
@@ -204,7 +204,7 @@ impl AgentHook for SessionPromptHook {
                 if patched_tool_input {
                     DispatchAction::rewrite_tool_args(event.kind, tool_input)
                 } else {
-                    DispatchAction::proceed()
+                    DispatchAction::Proceed
                 }
             },
             HookDecision::Terminate { reason } => DispatchAction::stop(reason),
@@ -238,7 +238,7 @@ impl AgentHook for SessionPromptHook {
                         error.message(),
                     )
                     .await;
-                    return OutcomeAction::proceed();
+                    return OutcomeAction::Proceed;
                 }
 
                 if name == crate::tools::agent::NAME {
@@ -274,7 +274,7 @@ impl AgentHook for SessionPromptHook {
 
                 let _ = self.executor.fire_post_tool_use(input).await;
 
-                OutcomeAction::proceed()
+                OutcomeAction::Proceed
             },
             (EffectKind::ToolCall { name, args }, Err(err), Some(call_id)) => {
                 let duration_ms = self
@@ -292,9 +292,9 @@ impl AgentHook for SessionPromptHook {
                     &err.message,
                 )
                 .await;
-                OutcomeAction::proceed()
+                OutcomeAction::Proceed
             },
-            (_, _, _) => OutcomeAction::proceed(),
+            (_, _, _) => OutcomeAction::Proceed,
         }
     }
 }
