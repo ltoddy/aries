@@ -236,6 +236,15 @@ impl Provider {
             Provider::OpenAICompatible(name) => name.as_str(),
         }
     }
+
+    pub const fn default_base_url(&self) -> Option<&'static str> {
+        match self {
+            Provider::DeepSeek => Some("https://api.deepseek.com"),
+            Provider::OpenRouter => Some("https://openrouter.ai/api/v1/"),
+            Provider::OpenAI => Some("https://api.openai.com/v1"),
+            Provider::OpenAICompatible(_) => None,
+        }
+    }
 }
 
 impl Display for Provider {

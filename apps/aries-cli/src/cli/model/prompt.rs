@@ -8,16 +8,25 @@ pub async fn prompt_model() -> dialoguer::Result<ModelConfig> {
     let theme = ColorfulTheme::default();
     let choice = Select::with_theme(&theme)
         .with_prompt("provider")
-        .items(["deepseek", "openai", "OpenAI-compatible"])
+        .items([
+            Provider::DeepSeek.as_str(),
+            Provider::OpenRouter.as_str(),
+            Provider::OpenAI.as_str(),
+            Provider::OpenAICompatible(String::new()).as_str(),
+        ])
         .default(0)
         .interact()?;
     let (provider, default_url) = match choice {
-        0 => (Provider::DeepSeek, Some("https://api.deepseek.com")),
-        1 => (Provider::OpenAI, Some("https://api.openai.com/v1")),
+        0 => (Provider::DeepSeek, Provider::DeepSeek.default_base_url()),
+        1 => (Provider::OpenRouter, Provider::OpenRouter.default_base_url()),
+        2 => (Provider::OpenAI, Provider::OpenAI.default_base_url()),
         _ => {
             let name =
                 Input::<String>::with_theme(&theme).with_prompt("provider name").interact_text()?;
-            (Provider::OpenAICompatible(name), None)
+            (
+                Provider::OpenAICompatible(name),
+                Provider::OpenAICompatible(String::new()).default_base_url(),
+            )
         },
     };
 

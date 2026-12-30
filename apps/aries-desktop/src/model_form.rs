@@ -99,7 +99,7 @@ impl ModelForm {
     fn endpoint_value(&self, cx: &App) -> Result<String, text::Message> {
         let input = self.endpoint.read(cx).value();
         let endpoint = match input.trim() {
-            "" => self.default_endpoint().ok_or(text::endpoint_required as text::Message)?,
+            "" => self.provider.default_base_url().ok_or(text::endpoint_required as text::Message)?,
             endpoint => endpoint,
         };
         if !Url::parse(endpoint)
@@ -224,7 +224,7 @@ impl ModelForm {
             .selected_index(selected)
             .disabled(disabled)
             .on_change(on_provider);
-        let endpoint_hint = match self.default_endpoint() {
+        let endpoint_hint = match self.provider.default_base_url() {
             Some(url) => text::default_endpoint(url),
             None => text::endpoint_required().to_owned(),
         };
@@ -287,15 +287,6 @@ impl ModelForm {
         Self::field(text::model_name(), input).when_some(self.lookup_status, |field, message| {
             field.child(div().text_sm().text_color(cx.theme().muted_foreground).child(message()))
         })
-    }
-
-    fn default_endpoint(&self) -> Option<&'static str> {
-        match self.provider {
-            Provider::DeepSeek => Some("https://api.deepseek.com"),
-            Provider::OpenRouter => Some("https://openrouter.ai/api/v1"),
-            Provider::OpenAI => Some("https://api.openai.com/v1"),
-            Provider::OpenAICompatible(_) => None,
-        }
     }
 
     fn field(label: &'static str, field: impl IntoElement) -> Div {
