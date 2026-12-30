@@ -38,9 +38,19 @@ pub struct ListModels {
 #[derive(Debug, Deserialize)]
 pub struct Model {
     pub id: String,
-    pub context_window: Option<u64>,
+    // 有些供应商使用的字段是 context_window 有些是 context_length
+    // DeepSeek 是 context_window
+    // OpenRouter 是 context_length
+    context_window: Option<u64>,
+    context_length: Option<u64>,
     pub max_output_tokens: Option<u64>,
     pub effort: Option<Effort>,
+}
+
+impl Model {
+    pub fn context_window(&self) -> Option<u64> {
+        self.context_window.or(self.context_length)
+    }
 }
 
 #[derive(Debug, Deserialize)]

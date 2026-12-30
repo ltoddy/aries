@@ -81,7 +81,7 @@ async fn choose_model(
                     let effort = model.effort.as_ref().map(|effort| {
                         Effort::new(effort.supported_levels.clone(), effort.default_level.clone())
                     });
-                    return Ok((id.to_owned(), model.context_window, effort));
+                    return Ok((id.to_owned(), model.context_window(), effort));
                 }
             }
         },

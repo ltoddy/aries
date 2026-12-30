@@ -99,7 +99,9 @@ impl ModelForm {
     fn endpoint_value(&self, cx: &App) -> Result<String, text::Message> {
         let input = self.endpoint.read(cx).value();
         let endpoint = match input.trim() {
-            "" => self.provider.default_base_url().ok_or(text::endpoint_required as text::Message)?,
+            "" => {
+                self.provider.default_base_url().ok_or(text::endpoint_required as text::Message)?
+            },
             endpoint => endpoint,
         };
         if !Url::parse(endpoint)

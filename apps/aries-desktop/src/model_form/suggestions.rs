@@ -15,9 +15,10 @@ struct ModelSuggestion {
 impl ModelSuggestion {
     fn new(model: Model) -> Self {
         let search_key = model.id.to_lowercase();
+        let context_window = model.context_window();
         let effort =
             model.effort.map(|effort| Effort::new(effort.supported_levels, effort.default_level));
-        Self { id: model.id.into(), search_key, context_window: model.context_window, effort }
+        Self { id: model.id.into(), search_key, context_window, effort }
     }
 }
 
