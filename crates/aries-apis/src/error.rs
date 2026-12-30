@@ -1,7 +1,7 @@
 use std::{error, fmt};
 
 use reqwest::StatusCode;
-use url::ParseError;
+use url::{ParseError, Url};
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
@@ -9,7 +9,7 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 pub enum Error {
     BuildClient(reqwest::Error),
     ParseBaseUrl(ParseError),
-    JoinModelsUrl(ParseError),
+    UrlCannotBeABase(Url),
     RequestModels(reqwest::Error),
     HttpStatus(StatusCode),
     DecodeModels(reqwest::Error),
@@ -20,9 +20,7 @@ impl fmt::Display for Error {
         match self {
             Self::BuildClient(source) => write!(f, "failed to build HTTP client: {source}"),
             Self::ParseBaseUrl(source) => write!(f, "invalid base URL: {source}"),
-            Self::JoinModelsUrl(source) => {
-                write!(f, "failed to resolve /models against the base URL: {source}")
-            },
+            Self::UrlCannotBeABase(url) => write!(f, "this url({url}) is cannot-be-a-base"),
             Self::RequestModels(source) => write!(f, "failed to send models request: {source}"),
             Self::HttpStatus(status) => write!(f, "models endpoint returned HTTP {status}"),
             Self::DecodeModels(source) => write!(f, "failed to decode models response: {source}"),
@@ -36,8 +34,8 @@ impl error::Error for Error {
             Self::BuildClient(source)
             | Self::RequestModels(source)
             | Self::DecodeModels(source) => Some(source),
-            Self::ParseBaseUrl(source) | Self::JoinModelsUrl(source) => Some(source),
-            Self::HttpStatus(_) => None,
+            Self::ParseBaseUrl(source) => Some(source),
+            Self::HttpStatus(_) | Self::UrlCannotBeABase(_) => None,
         }
     }
 }
@@ -51,8 +49,8 @@ impl Error {
         Self::ParseBaseUrl(source)
     }
 
-    pub fn join_models_url(source: ParseError) -> Self {
-        Self::JoinModelsUrl(source)
+    pub fn url_cannot_be_a_base(url: Url) -> Self {
+        Self::UrlCannotBeABase(url)
     }
 
     pub fn request_models(source: reqwest::Error) -> Self {

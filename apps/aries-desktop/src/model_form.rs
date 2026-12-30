@@ -17,9 +17,6 @@ use url::Url;
 use self::suggestions::ModelSuggestions;
 use crate::i18n::settings as text;
 
-static PROVIDERS: [Provider; 3] =
-    [Provider::OpenAI, Provider::DeepSeek, Provider::OpenAICompatible(String::new())];
-
 pub struct ModelForm {
     provider: Provider,
     model: Entity<InputState>,
@@ -44,6 +41,7 @@ impl ModelForm {
         let (provider, name) = match existing.map(|config| &config.provider) {
             None | Some(Provider::OpenAI) => (Provider::OpenAI, ""),
             Some(Provider::DeepSeek) => (Provider::DeepSeek, ""),
+            Some(Provider::OpenRouter) => (Provider::OpenRouter, ""),
             Some(Provider::OpenAICompatible(name)) => {
                 (Provider::OpenAICompatible(String::new()), name.as_str())
             },
@@ -164,8 +162,9 @@ impl ModelForm {
             return Err(text::model_required);
         }
         let provider = match self.provider {
-            Provider::OpenAI => Provider::OpenAI,
             Provider::DeepSeek => Provider::DeepSeek,
+            Provider::OpenRouter => Provider::OpenRouter,
+            Provider::OpenAI => Provider::OpenAI,
             Provider::OpenAICompatible(_) => {
                 let name = self.provider_name.read(cx).value();
                 let name = name.trim();
@@ -191,7 +190,8 @@ impl ModelForm {
     }
 
     pub fn set_provider(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(provider) = PROVIDERS.get(ix) else { return };
+        let providers = Provider::all();
+        let Some(provider) = providers.get(ix) else { return };
         if &self.provider == provider {
             return;
         }
@@ -211,11 +211,12 @@ impl ModelForm {
         cx: &App,
         on_provider: impl Fn(&usize, &mut Window, &mut App) + 'static,
     ) -> Div {
-        let selected = PROVIDERS.iter().position(|provider| provider == &self.provider);
+        let selected = Provider::all().iter().position(|provider| provider == &self.provider);
         let providers = RadioGroup::horizontal(("model-form-providers", self.model.entity_id()))
-            .children(PROVIDERS.iter().map(|provider| match provider {
-                Provider::OpenAI => Radio::new("OpenAI").label("OpenAI"),
+            .children(Provider::all().iter().map(|provider| match provider {
                 Provider::DeepSeek => Radio::new("DeepSeek").label("DeepSeek"),
+                Provider::OpenRouter => Radio::new("OpenRouter").label("OpenRouter"),
+                Provider::OpenAI => Radio::new("OpenAI").label("OpenAI"),
                 Provider::OpenAICompatible(_) => {
                     Radio::new("provider-compatible").label(text::compatible_provider())
                 },
@@ -290,8 +291,9 @@ impl ModelForm {
 
     fn default_endpoint(&self) -> Option<&'static str> {
         match self.provider {
-            Provider::OpenAI => Some("https://api.openai.com/v1"),
             Provider::DeepSeek => Some("https://api.deepseek.com"),
+            Provider::OpenRouter => Some("https://openrouter.ai/api/v1"),
+            Provider::OpenAI => Some("https://api.openai.com/v1"),
             Provider::OpenAICompatible(_) => None,
         }
     }

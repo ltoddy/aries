@@ -6,7 +6,11 @@ use crate::{Error, OpenAICompatibleClient, Result};
 impl OpenAICompatibleClient {
     pub async fn models(&self) -> Result<Vec<Model>> {
         let base_url = Url::parse(&self.base_url).map_err(Error::parse_base_url)?;
-        let url = base_url.join("/models").map_err(Error::join_models_url)?;
+        let mut url = base_url.clone();
+        url.path_segments_mut()
+            .map_err(|_| Error::url_cannot_be_a_base(base_url))?
+            .pop_if_empty()
+            .push("models");
 
         let response = self
             .http_client

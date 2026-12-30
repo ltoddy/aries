@@ -212,15 +212,26 @@ impl std::fmt::Debug for ModelConfig {
 #[serde(rename_all = "lowercase")]
 pub enum Provider {
     DeepSeek,
+    OpenRouter,
     OpenAI,
     #[serde(untagged)]
     OpenAICompatible(String),
 }
 
 impl Provider {
+    pub const fn all() -> [Provider; 4] {
+        [
+            Provider::OpenAI,
+            Provider::DeepSeek,
+            Provider::OpenRouter,
+            Provider::OpenAICompatible(String::new()),
+        ]
+    }
+
     pub const fn as_str(&self) -> &str {
         match self {
             Provider::DeepSeek => "deepseek",
+            Provider::OpenRouter => "openrouter",
             Provider::OpenAI => "openai",
             Provider::OpenAICompatible(name) => name.as_str(),
         }

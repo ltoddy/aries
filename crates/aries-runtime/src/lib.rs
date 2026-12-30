@@ -44,6 +44,9 @@ pub fn create_model(config: &ModelConfig) -> Result<Model<OpenAiWire>, session::
         Provider::DeepSeek => {
             openai::OpenAIConfig::with_key(&openai::wire::DEEPSEEK, &config.api_key)
         },
+        Provider::OpenRouter => {
+            openai::OpenAIConfig::with_key(&openai::wire::OPENROUTER, &config.api_key)
+        },
         Provider::OpenAI | Provider::OpenAICompatible(_) => {
             openai::OpenAIConfig::new(&config.api_key)
         },
