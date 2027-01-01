@@ -10,6 +10,7 @@ use aries_proto::aries_service_server::AriesServiceServer;
 use tonic::transport::Server;
 
 pub use crate::error::{ConnectError, ServeError};
+pub use crate::scheduler::SchedulerError;
 pub use crate::service::AriesServiceImpl;
 pub use crate::socket::{Connector, endpoint_label};
 
@@ -19,8 +20,7 @@ pub async fn serve(
 ) -> Result<(), ServeError> {
     let (socket, incoming) = socket::bind(gctx.root_dir()).await.map_err(ServeError::bind)?;
     let db = aries_persistence::connect(gctx.root_dir()).await.map_err(ServeError::database)?;
-    let _scheduler =
-        scheduler::Scheduler::start(db.clone()).await.map_err(ServeError::scheduler)?;
+    let _scheduler = scheduler::Scheduler::start(db.clone()).map_err(ServeError::scheduler)?;
     tracing::info!(endpoint = %socket.endpoint(), "Aries IPC server listening");
 
     Server::builder()

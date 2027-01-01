@@ -14,11 +14,12 @@ repository.workspace = true
 aries-init.workspace = true
 aries-persistence.workspace = true
 aries-proto.workspace = true
+cronexpr = "2.0"
 itertools.workspace = true
 jiff.workspace = true
+thiserror.workspace = true
 toasty.workspace = true
-tokio = { workspace = true, features = ["fs", "net"] }
-tokio-cron-scheduler = "0.15"
+tokio = { workspace = true, features = ["fs", "net", "rt", "time"] }
 tonic = { workspace = true, features = ["channel", "codegen", "router", "server"] }
 tracing.workspace = true
 

@@ -1,11 +1,13 @@
 use std::error::Error;
 use std::{fmt, io};
 
+use crate::scheduler::SchedulerError;
+
 #[derive(Debug)]
 pub enum ServeError {
     Database(toasty::Error),
     Bind(io::Error),
-    Scheduler(tokio_cron_scheduler::JobSchedulerError),
+    Scheduler(SchedulerError),
     Transport(tonic::transport::Error),
 }
 
@@ -43,8 +45,8 @@ impl From<io::Error> for ServeError {
     }
 }
 
-impl From<tokio_cron_scheduler::JobSchedulerError> for ServeError {
-    fn from(source: tokio_cron_scheduler::JobSchedulerError) -> Self {
+impl From<SchedulerError> for ServeError {
+    fn from(source: SchedulerError) -> Self {
         Self::scheduler(source)
     }
 }
@@ -64,7 +66,7 @@ impl ServeError {
         Self::Bind(err)
     }
 
-    pub fn scheduler(err: tokio_cron_scheduler::JobSchedulerError) -> Self {
+    pub fn scheduler(err: SchedulerError) -> Self {
         Self::Scheduler(err)
     }
 

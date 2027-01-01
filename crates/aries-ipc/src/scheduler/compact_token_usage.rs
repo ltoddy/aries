@@ -3,15 +3,16 @@ use itertools::Itertools;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use toasty::Db;
-use tokio_cron_scheduler::{Job, JobSchedulerError};
 
-const COMPACT_CRON: &str = "0 0 */3 * * *";
+use crate::scheduler::{Job, SchedulerError};
 
-pub fn job(db: Db) -> Result<Job, JobSchedulerError> {
-    Job::new_async(COMPACT_CRON, move |_, _| {
+const COMPACT_CRON: &str = "0 */3 * * * UTC";
+
+pub fn job(db: Db) -> Result<Job, SchedulerError> {
+    Job::new_async(COMPACT_CRON, move || {
         let db = db.clone();
 
-        Box::pin(async move {
+        async move {
             let result: toasty::Result<()> = async move {
                 let mut repository = TokenUsageRepository::new(db);
                 let timezone = TimeZone::system();
@@ -53,6 +54,6 @@ pub fn job(db: Db) -> Result<Job, JobSchedulerError> {
             if let Err(err) = result {
                 tracing::warn!(%err, "failed to compact token usage");
             }
-        })
+        }
     })
 }
