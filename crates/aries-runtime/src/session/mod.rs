@@ -15,6 +15,7 @@ mod set_session_config_option;
 mod set_session_mode;
 mod set_session_title;
 mod slash_executor;
+mod stop_reason;
 
 use std::io;
 use std::sync::Arc;
@@ -28,7 +29,6 @@ use aries_init::GlobalContext;
 use aries_persistence::{SessionRepository, SubagentRepository};
 use aries_settings::{ModelConfig, Setting};
 use itertools::Itertools;
-use rig::agent::PromptResponse;
 use rig::completion::{Effort, Message};
 use rig::message::UserContent;
 use rig::tool::rmcp::McpConnection;
@@ -43,6 +43,7 @@ use self::hook::SessionPromptHook;
 pub use self::list_available_commands::BUILTIN_COMMANDS;
 pub use self::session_status::SessionStatus;
 use self::slash_executor::{SlashCommandOutcome, SlashExecutor};
+pub use self::stop_reason::StopReason;
 use crate::agent::AriesAgent;
 use crate::context::compaction::ContextCompactor;
 use crate::context::{ChatContext, ChatHistory};
@@ -50,11 +51,6 @@ use crate::memory::MemoryStore;
 use crate::sandbox::SandboxMode;
 pub use crate::settings::DEFAULT_AGENT_NAME;
 use crate::state::State;
-
-pub enum PromptOutcome {
-    Completed(Box<PromptResponse>),
-    Cancelled,
-}
 
 struct Session {
     gctx: GlobalContext,

@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agent::{AriesError, AriesResult};
 use crate::sandbox::SandboxMode;
-use crate::session::{PromptOutcome, Session, SessionError, SessionStatus};
+use crate::session::{Session, SessionError, SessionStatus, StopReason};
 use crate::state::State;
 
 #[derive(Clone)]
@@ -105,7 +105,7 @@ impl SessionHandle {
         &self,
         prompt: Vec<UserContent>,
         callback: F,
-    ) -> AriesResult<PromptOutcome>
+    ) -> AriesResult<StopReason>
     where
         F: FnMut(AgentEvent) -> Fut,
         Fut: Future<Output = ()>,

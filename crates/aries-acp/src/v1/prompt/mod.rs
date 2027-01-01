@@ -6,13 +6,12 @@ pub mod usage;
 use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
     self, PromptRequest, PromptResponse, SessionInfoUpdate, SessionNotification, SessionUpdate,
-    StopReason,
 };
 use agent_client_protocol::v1::{ConnectionTo, Responder};
 use agent_client_protocol::{Client, Error};
 use aries_communicate::AgentEvent;
 use aries_runtime::registry::SharedRegistry;
-use aries_runtime::session::PromptOutcome;
+use aries_runtime::session::StopReason;
 use jiff::Timestamp;
 use tracing::info;
 
@@ -48,8 +47,11 @@ pub async fn prompt(
 
     let result = session.prompt(into_user_contents(req.prompt), callback).await;
     let stop_reason = match result {
-        Ok(PromptOutcome::Completed(_)) => StopReason::EndTurn,
-        Ok(PromptOutcome::Cancelled) => StopReason::Cancelled,
+        Ok(StopReason::EndTurn(_)) => schema::StopReason::EndTurn,
+        Ok(StopReason::MaxTokens) => schema::StopReason::MaxTokens,
+        Ok(StopReason::MaxTurnRequests { .. }) => schema::StopReason::MaxTurnRequests,
+        Ok(StopReason::Refusal) => schema::StopReason::Refusal,
+        Ok(StopReason::Cancelled) => schema::StopReason::Cancelled,
         Err(err) => return responder.respond_with_internal_error(err.to_string()),
     };
 

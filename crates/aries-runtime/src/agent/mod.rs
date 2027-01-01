@@ -4,7 +4,7 @@ mod error;
 use aries_communicate::Notifier;
 use futures::StreamExt;
 use rig::agent::{MultiTurnStreamItem, PromptResponse};
-use rig::completion::Message;
+use rig::completion::{Message, PromptError};
 use rig::providers::openai::wire::OpenAiWire;
 use rig::{Agent, Model};
 
@@ -28,7 +28,7 @@ impl AriesAgent {
         &self,
         prompt: impl Into<Message>,
         history: I,
-    ) -> AriesResult<PromptResponse>
+    ) -> Result<PromptResponse, PromptError>
     where
         I: IntoIterator<Item = T>,
         T: Into<Message>,
@@ -46,7 +46,7 @@ impl AriesAgent {
 
                     self.notifier.send_stream_item(item);
                 },
-                Err(err) => return Err(AriesError::streaming(err)),
+                Err(err) => return Err(err),
             }
         }
 

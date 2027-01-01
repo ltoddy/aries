@@ -7,16 +7,16 @@ use aries_extension::hook::input::{
 };
 use jiff::ZonedDateTime;
 use rig::agent::PromptResponse;
-use rig::completion::{Message, Usage};
+use rig::completion::{Message, PromptError, Usage};
 use rig::message::UserContent;
 use tokio::pin;
 use tokio_util::sync::CancellationToken;
 
-use crate::agent::AriesError;
+use crate::agent::{AriesError, AriesResult};
 use crate::memory::MemoryRetriever;
 use crate::session::agents::TitleAgent;
 use crate::session::{
-    PromptOutcome, Session, SlashCommandOutcome, SlashExecutor, message_to_simple_text,
+    Session, SlashCommandOutcome, SlashExecutor, StopReason, message_to_simple_text,
     system_reminder, system_reminders,
 };
 
@@ -26,7 +26,7 @@ impl Session {
         mut prompt: Vec<UserContent>,
         callback: F,
         cancel_token: CancellationToken,
-    ) -> crate::agent::AriesResult<PromptOutcome>
+    ) -> AriesResult<StopReason>
     where
         F: FnMut(AgentEvent) -> Fut,
         Fut: Future<Output = ()>,
@@ -43,8 +43,8 @@ impl Session {
                     prompt = vec![UserContent::text(replacement.trim_start())];
                 },
                 SlashCommandOutcome::SkipPrompt => {
-                    let resp = Box::new(PromptResponse::new("", Usage::default()));
-                    return Ok(PromptOutcome::Completed(resp));
+                    let resp = PromptResponse::new("", Usage::default());
+                    return Ok(StopReason::end_turn(resp));
                 },
                 SlashCommandOutcome::CompactionFailed(err) => {
                     return Err(AriesError::compaction(err));
@@ -63,7 +63,7 @@ impl Session {
             history.push(system_reminder(reminder));
         }
 
-        self.spawn_session_title_task(prompt.clone(), history.clone()).await;
+        self.async_update_session_title(prompt.clone(), history.clone()).await;
 
         // TODO 代码需要优化设计
 
@@ -71,17 +71,16 @@ impl Session {
         match outcome {
             Err(err) => {
                 self.fire_stop_failure(err.to_string()).await;
-                Err(err)
+                Err(AriesError::streaming(err))
             },
-            Ok(PromptOutcome::Cancelled) => Ok(PromptOutcome::Cancelled),
-            Ok(PromptOutcome::Completed(prompt_res)) => {
+            Ok(StopReason::EndTurn(prompt_res)) => {
                 self.fire_stop(prompt_res.output()).await;
                 if let Some(completion) = prompt_res.completion_calls.last() {
                     self.compactor.post_compact(completion.usage).await;
                 }
-
-                Ok(PromptOutcome::Completed(prompt_res))
+                Ok(StopReason::EndTurn(prompt_res))
             },
+            Ok(other) => Ok(other),
         }
     }
 
@@ -91,7 +90,7 @@ impl Session {
         history: Vec<Message>,
         mut callback: F,
         cancel_token: CancellationToken,
-    ) -> crate::agent::AriesResult<PromptOutcome>
+    ) -> Result<StopReason, PromptError>
     where
         F: FnMut(AgentEvent) -> Fut,
         Fut: Future<Output = ()>,
@@ -122,13 +121,24 @@ impl Session {
             callback(event).await;
         }
         if cancelled {
-            return Ok(PromptOutcome::Cancelled);
+            return Ok(StopReason::cancelled());
         }
 
-        Ok(PromptOutcome::Completed(Box::new(prompt_res?)))
+        match prompt_res {
+            Ok(res) => Ok(StopReason::end_turn(res)),
+            Err(err) => match err {
+                PromptError::MaxTurns { max_turns, chat_history: _, prompt: _ } => {
+                    Ok(StopReason::max_turn_requests(max_turns))
+                },
+                PromptError::Cancelled { chat_history: _, reason: _ } => {
+                    Ok(StopReason::cancelled())
+                },
+                _ => Err(err),
+            },
+        }
     }
 
-    async fn spawn_session_title_task(
+    async fn async_update_session_title(
         &self,
         prompt: Vec<UserContent>,
         history: impl IntoIterator<Item = impl Into<Message>> + Send + 'static,
