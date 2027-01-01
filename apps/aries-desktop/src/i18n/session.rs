@@ -134,6 +134,10 @@ messages! {
     unsupported_version: ("Agent 未协商 ACP v1", "The agent didn’t negotiate ACP v1"),
     repeated_cursor: ("Agent 返回了重复的会话分页游标", "The agent returned a repeated session page cursor"),
     stop_timeout: ("Agent 未响应停止请求", "The agent didn’t respond to the stop request"),
+    stop_max_tokens: ("回复已达最大 token 限制，可能被截断", "The reply hit the token limit and may be truncated"),
+    stop_max_turn_requests: ("已达最大请求轮数限制", "The agent reached the maximum number of requests for this turn"),
+    stop_refusal: ("Agent 拒绝继续本轮请求", "The agent refused to continue this turn"),
+    stop_cancelled_unexpected: ("Agent 意外取消了本轮请求", "The agent cancelled this turn unexpectedly"),
 }
 
 messages! {

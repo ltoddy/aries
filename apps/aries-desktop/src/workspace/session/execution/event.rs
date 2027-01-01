@@ -110,17 +110,37 @@ impl Execution {
             },
             Event::Finished(result) => {
                 self.dismiss_permissions();
+                let stopping = self.stopping;
                 let result = result.map(|response| response.stop_reason);
-                let automatic = matches!(&result, Ok(StopReason::EndTurn)) && !self.stopping;
-                if automatic || (result.is_err() && !self.stopping) {
+                let (error, notice, completed) = match result {
+                    Ok(StopReason::EndTurn) => (None, None, true),
+                    Ok(StopReason::MaxTokens) => (None, Some(text::stop_max_tokens()), true),
+                    Ok(StopReason::MaxTurnRequests) => {
+                        (None, Some(text::stop_max_turn_requests()), true)
+                    },
+                    Ok(StopReason::Refusal) => (Some(text::stop_refusal().into()), None, false),
+                    Ok(StopReason::Cancelled) if !stopping => {
+                        (None, Some(text::stop_cancelled_unexpected()), false)
+                    },
+                    Ok(StopReason::Cancelled) => (None, None, false),
+                    Ok(_) => (None, None, true),
+                    Err(error) => {
+                        crate::error::log("Agent 执行失败", &error);
+                        (Some(crate::error::details(&error)), None, false)
+                    },
+                };
+                if !stopping && (completed || error.is_some()) {
                     self.pet_completion += 1;
                 }
                 self.stopping = false;
-                self.conversation.finish(result.err().map(|error| {
-                    crate::error::log("Agent 执行失败", &error);
-                    crate::error::details(&error)
-                }));
-                if automatic && self.prompt_queue().is_some_and(PromptQueue::is_automatic) {
+                self.conversation.finish(error);
+                if let Some(notice) = notice {
+                    window.push_notification(Notification::warning(notice), cx);
+                }
+                if completed
+                    && !stopping
+                    && self.prompt_queue().is_some_and(PromptQueue::is_automatic)
+                {
                     self.send_prompt_queue(ui, window, cx);
                 } else {
                     self.with_prompt_queue(PromptQueue::pause);
