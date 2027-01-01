@@ -8576,9 +8576,9 @@ dependencies = [
 
 [[package]]
 name = "rig"
-version = "0.48.0-rc.5"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a9cca26f96e19776e83df1d68200340a2f4b298fe7f3c140164609a654c17c59"
+checksum = "14a4cad15d4d6e4ebd870243125f7d987d01f42afc6b8eb9652b093140d6f8b9"
 dependencies = [
  "rig-agent",
  "rig-cassette",
