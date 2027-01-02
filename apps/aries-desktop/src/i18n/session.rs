@@ -17,7 +17,7 @@ messages! {
     #[cfg(not(target_os = "macos"))]
     new_session_hint: ("通过左侧的“新建会话…”选择项目目录", "Choose “New session…” in the sidebar to select a project folder."),
     #[cfg(target_os = "macos")]
-    new_session_shortcut_hint(shortcut): ("通过左侧的“新建会话…”选择项目目录，或按 {shortcut} 使用当前目录新建会话", "Choose “New session…” in the sidebar to select a project folder, or press {shortcut} to start in the current folder."),
+    new_session_shortcut_hint(shortcut): ("通过左侧的“新建会话…”选择项目目录，或按 {shortcut} 在游乐场新建会话", "Choose “New session…” in the sidebar to select a project folder, or press {shortcut} to start in the playground."),
     git_branch(branch): ("Git：{branch}", "Git: {branch}"),
     session_id(id): ("会话 ID：{id}", "Session ID: {id}"),
     loading_system_prompt: ("正在读取系统提示词", "Loading system prompt"),

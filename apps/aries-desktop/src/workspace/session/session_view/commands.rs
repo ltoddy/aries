@@ -96,12 +96,6 @@ impl SessionView {
             self.execution.new_chat_in_directory(directory, window, cx);
         }
     }
-    pub fn new_chat_in_current_directory(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.can_start_new_chat() {
-            let directory = self.execution.directory().to_owned();
-            self.execution.new_chat_in_directory(directory, window, cx);
-        }
-    }
     pub fn start_new_chat(
         &mut self,
         directory: impl Into<PathBuf>,

@@ -28,6 +28,7 @@ pub struct Sidebar {
     session_states: HashMap<SessionId, ExecutionState>,
     created_session: Option<SessionInfo>,
     expanded_sessions: HashSet<PathBuf>,
+    playground_dir: Option<PathBuf>,
 }
 
 impl Default for Sidebar {
@@ -48,7 +49,14 @@ impl Sidebar {
             session_states: HashMap::new(),
             created_session: None,
             expanded_sessions: HashSet::new(),
+            playground_dir: None,
         }
+    }
+    pub fn set_playground_dir(&mut self, directory: impl Into<PathBuf>) {
+        self.playground_dir = Some(directory.into());
+    }
+    pub fn is_playground(&self, cwd: &Path) -> bool {
+        self.playground_dir.as_deref() == Some(cwd)
     }
     pub fn toggle_archived(&mut self) {
         self.list.toggle_archived();

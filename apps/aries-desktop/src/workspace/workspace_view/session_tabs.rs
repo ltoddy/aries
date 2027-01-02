@@ -115,11 +115,15 @@ impl WorkspaceView {
     }
 
     pub fn new_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let directory = self.playground_dir.clone();
         if let Some(view) = self.selected_session_view() {
-            view.update(cx, |view, cx| view.new_chat_in_current_directory(window, cx));
+            view.update(cx, |view, cx| {
+                view.new_chat_in_directory(directory, window, cx);
+            });
         } else {
-            let directory = self.selected_file_directory(cx).unwrap_or(&self.home_dir).to_owned();
-            self.sidebar.update(cx, |view, cx| view.new_chat_in_directory(directory, window, cx));
+            self.sidebar.update(cx, |view, cx| {
+                view.new_chat_in_directory(directory, window, cx);
+            });
         }
     }
 

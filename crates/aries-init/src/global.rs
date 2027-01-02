@@ -25,9 +25,12 @@ impl Inner {
         let playground_dir = root_dir.join("playground");
         let session_root_dir = root_dir.join("sessions");
 
-        tokio::fs::create_dir_all(&session_root_dir)
-            .await
-            .expect("failed to create session root directory");
+        let (playground_dir_result, session_root_dir_result) = tokio::join!(
+            tokio::fs::create_dir_all(&playground_dir),
+            tokio::fs::create_dir_all(&session_root_dir)
+        );
+        playground_dir_result.expect("failed to create playground dir");
+        session_root_dir_result.expect("failed to create session root directory");
 
         let memory_root_dir = root_dir.join("projects");
 

@@ -161,7 +161,7 @@ impl WorkspacePage {
 
 pub struct WorkspaceView {
     cwd: PathBuf,
-    home_dir: PathBuf,
+    playground_dir: PathBuf,
     backups_dir: PathBuf,
     window: AnyWindowHandle,
     sidebar_pane: Pane,
@@ -224,6 +224,10 @@ impl WorkspaceView {
         let host = cx.weak_entity();
         let root_dir = context.root_dir();
         let backups_dir = root_dir.join("diff-backups");
+        let playground_dir = context
+            .playground_dir()
+            .canonicalize()
+            .unwrap_or_else(|_| context.playground_dir().to_owned());
         let settings =
             cx.new(|cx| SettingsState::new(root_dir, preferences, runtime, host, window, cx));
         let sidebar = Self::create_chat_view(
@@ -234,6 +238,11 @@ impl WorkspaceView {
             window,
             cx,
         );
+        sidebar.update(cx, |view, _| {
+            view.with_sidebar(|sidebar| {
+                sidebar.set_playground_dir(playground_dir.clone());
+            });
+        });
         let sidebar_subscription = Self::observe_tab(&sidebar, window, cx);
         let file_tree = cx.new(|cx| FileTree::new(&cwd, window, cx));
         let file_subscription =
@@ -272,7 +281,7 @@ impl WorkspaceView {
         });
         Self {
             cwd,
-            home_dir: context.home_dir().to_owned(),
+            playground_dir,
             backups_dir,
             window: window.window_handle(),
             sidebar_pane: Pane::sessions(),

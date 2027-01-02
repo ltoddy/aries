@@ -27,6 +27,8 @@ impl<'a> SessionListView<'a> {
         let list = &self.sidebar.list();
         let groups = self.sidebar.motion().projects();
         let empty = groups.is_empty();
+        let (playground, conversations): (Vec<_>, Vec<_>) =
+            groups.into_iter().partition(|(cwd, _)| self.sidebar.is_playground(cwd));
         div()
             .flex_1()
             .min_h_0()
@@ -57,10 +59,27 @@ impl<'a> SessionListView<'a> {
                     .pl_2()
                     .pr(Scrollbar::width())
                     .pb_2()
-                    .children(groups.into_iter().map(|(cwd, sessions)| {
+                    .children(conversations.into_iter().map(|(cwd, sessions)| {
                         ProjectView::new(self.sidebar, self.owner)
                             .render_project(cwd, &sessions, p, cx)
                     }))
+                    .when(!playground.is_empty(), |list| {
+                        list.child(
+                            div()
+                                .px_2()
+                                .pt_2()
+                                .pb_1()
+                                .text_xs()
+                                .text_color(p.muted())
+                                .child(text::playground()),
+                        )
+                        .children(playground.into_iter().map(
+                            |(cwd, sessions)| {
+                                ProjectView::new(self.sidebar, self.owner)
+                                    .render_project(cwd, &sessions, p, cx)
+                            },
+                        ))
+                    })
                     .when(list.is_loading(), |list| {
                         list.child(
                             div()
