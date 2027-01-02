@@ -84,6 +84,7 @@ impl Session {
         }
     }
 
+    #[allow(clippy::result_large_err)]
     async fn loops<F, Fut>(
         &mut self,
         prompt: Vec<UserContent>,

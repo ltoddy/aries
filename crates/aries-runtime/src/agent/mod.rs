@@ -24,6 +24,7 @@ impl AriesAgent {
         Self { inner, notifier }
     }
 
+    #[allow(clippy::result_large_err)]
     pub async fn prompt<I, T>(
         &self,
         prompt: impl Into<Message>,
